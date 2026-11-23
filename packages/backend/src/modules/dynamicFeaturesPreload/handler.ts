@@ -2,187 +2,362 @@ import type { Router } from 'express';
 
 import { createHash } from 'node:crypto';
 
+import {
+  getPreloadContributions,
+  PRELOAD_GATE_EXPOSE_CHUNKS,
+  PRELOAD_GATE_SNAPSHOT,
+  PRELOAD_GATE_STATIC_CHUNKS,
+  type PreloadContributions,
+  type PreloadGate,
+  type PreloadHintsContribution,
+  type PreloadLinkSpec,
+} from './contributions';
 import { DYNAMIC_FEATURES_REMOTES_PATH } from './paths';
 import type { PreloadStore } from './store';
 
-/**
- * Build the preload.js body from the store contents.
- *
- * Single backend-owned script that does all early dynamic-features work:
- * 1. Prefills `window.__FEDERATION__.moduleInfo` — the MF runtime global
- *    snapshot that lets `@module-federation/runtime-core` skip per-plugin
- *    manifest fetches.
- * 2. In a single IIFE that closes over a local `remotes` array:
- *    a. Installs a `fetch` shim that serves the remotes list without a
- *       network hop when the app later requests the remotes endpoint.
- *    b. Injects preload hints for each remoteEntry and for sync chunks of
- *       exposed modules (never executing anything here). Remotes whose
- *       exposed modules were all filtered away are skipped — their entry
- *       would never be consumed. Classic entries
- *       get `<link rel="preload" as="script">`; ESM entries (snapshot
- *       remoteEntryType "module"/"esm", from rhdh-cli's
- *       --shared-esm-runtime emission) get `<link rel="modulepreload">`,
- *       which also pre-compiles the module. Canonical shared-module URLs
- *       (what ESM remote entries' baked relative runtime external
- *       resolves to) are modulepreloaded FIRST — every ESM entry's
- *       evaluation gates on them. Sync-chunk JS hints are emitted at
- *       `fetchpriority="low"`: chunks are consumed after the app shell
- *       mounts, and high-priority chunk links would preempt the app's
- *       own (deferred, medium-priority) module scripts on
- *       connection-limited transports (HTTP/1.1). Sync CSS chunks keep
- *       the default priority — few, and they style the shell.
- *
- * Remotes data is NOT placed on `window` — nothing in the app or
- * `@backstage/frontend-dynamic-feature-loader` reads it as a global.
- * Snapshot modules are already trimmed to the NFS-filtered exposedModules
- * by the collector, so no runtime match against `exposedModules` is needed.
- */
-function buildPreloadBody(store: PreloadStore): string {
-  const remotesPathJson = JSON.stringify(DYNAMIC_FEATURES_REMOTES_PATH);
-
-  return [
-    // --- 1. Prefill MF global snapshot --------------------------------------
-    `window.__FEDERATION__ = window.__FEDERATION__ || {};`,
-    `window.__FEDERATION__.moduleInfo = Object.assign(`,
-    `  window.__FEDERATION__.moduleInfo || {},`,
-    `  ${JSON.stringify(store.moduleInfo)}`,
-    `);`,
-    // --- 2. Fetch shim + script/preload injection ---------------------------
-    `(function() {`,
-    `  var remotesPath = ${remotesPathJson};`,
-    `  var remotes = ${JSON.stringify(store.remotes)};`,
-    `  var info = window.__FEDERATION__.moduleInfo;`,
-    // fetch shim: intercept the remotes endpoint and return from local data
-    `  var originalFetch = window.fetch;`,
-    `  window.fetch = function(input, init) {`,
-    `    var url;`,
-    `    if (typeof input === "string") { url = input; }`,
-    `    else if (input && typeof input.href === "string") { url = input.href; }`,
-    `    else if (input && typeof input.url === "string") { url = input.url; }`,
-    `    else { url = ""; }`,
-    `    if (url.length >= remotesPath.length &&`,
-    `        url.slice(-remotesPath.length) === remotesPath) {`,
-    `      return Promise.resolve(new Response(JSON.stringify(remotes), {`,
-    `        status: 200,`,
-    `        headers: { "Content-Type": "application/json" }`,
-    `      }));`,
-    `    }`,
-    `    return originalFetch.apply(this, arguments);`,
-    `  };`,
-    // remoteEntry preloads + sync-asset preloads — batch into a fragment
-    // so the browser sees a single head mutation instead of N appends.
-    `  var frag = document.createDocumentFragment();`,
-    `  var seen = {};`,
-    // --- Shared modules first, at high priority -----------------------------
-    // Canonical shared-module URLs (backend baseUrl-anchored): what the
-    // ESM remote entries' baked relative runtime external resolves to.
-    // Every ESM entry's evaluation gates on these modules, so they must
-    // be emitted BEFORE the per-remote links — under connection-limited
-    // transports (HTTP/1.1) and real latency, a shared module queued
-    // behind all remote entries and chunks delays every ESM plugin.
-    `  var sharedModules = ${JSON.stringify(store.sharedModuleUrls)};`,
-    `  for (var b = 0; b < sharedModules.length; b++) {`,
-    `    var bh = sharedModules[b];`,
-    `    if (!seen[bh]) {`,
-    `      seen[bh] = 1;`,
-    `      var bl = document.createElement("link");`,
-    // Explicit high priority: the link is already emitted first, but
-    // insertion-order scheduling isn't guaranteed everywhere (Firefox/
-    // Safari, HTTP/2 stream weights).
-    `      bl.rel = "modulepreload"; bl.href = bh; bl.fetchPriority = "high";`,
-    `      frag.appendChild(bl);`,
-    `    }`,
-    `  }`,
-    `  for (var r = 0; r < remotes.length; r++) {`,
-    `    var snap = info[remotes[r].remoteInfo.name];`,
-    `    if (!snap || !snap.publicPath) continue;`,
-    // A remote whose exposed modules were all filtered away (disabled
-    // plugin) is never loadRemote'd by the app — the loader maps over
-    // an empty exposedModules list — so its entry preload would be
-    // guaranteed waste. Skip hint emission for it entirely.
-    `    if (!snap.modules || snap.modules.length === 0) continue;`,
-    // ESM entries (rhdh-cli --shared-esm-runtime): modulepreload fetches
-    // AND pre-compiles the module graph. Classic entries: preload the
-    // script for cache warming only — execution happens later via the MF
-    // runtime (loadRemote). Nothing is ever executed here.
-    `    var isEsm = snap.remoteEntryType === "module" || snap.remoteEntryType === "esm";`,
-    `    var entryHref = snap.publicPath + snap.remoteEntry;`,
-    `    if (!seen[entryHref]) {`,
-    `      seen[entryHref] = 1;`,
-    `      var l = document.createElement("link");`,
-    `      if (isEsm) { l.rel = "modulepreload"; l.href = entryHref; }`,
-    `      else { l.rel = "preload"; l.href = entryHref; l.as = "script"; }`,
-    `      frag.appendChild(l);`,
-    `    }`,
-    // Walk snapshot modules (already trimmed to exposedModules by collector)
-    // to inject preload hints for sync JS/CSS chunks. Sync chunks of ESM
-    // remotes are ES modules too (chunkLoading: "import") — modulepreload
-    // them so the CORS-mode module fetch matches. JS chunks are consumed
-    // after the app shell mounts, so they are warmed at LOW priority:
-    // high-priority chunk links would preempt the app's own (deferred,
-    // medium-priority) module scripts on connection-limited transports.
-    // CSS chunks keep the default priority — see below.
-    `    var mods = snap.modules || [];`,
-    `    for (var m = 0; m < mods.length; m++) {`,
-    `      var a = mods[m].assets;`,
-    `      if (!a) continue;`,
-    // Sync JS chunks
-    `      var js = (a.js && a.js.sync) || [];`,
-    `      for (var j = 0; j < js.length; j++) {`,
-    `        var href = snap.publicPath + js[j];`,
-    `        if (!seen[href]) {`,
-    `          seen[href] = 1;`,
-    `          var l = document.createElement("link");`,
-    `          if (isEsm) { l.rel = "modulepreload"; l.href = href; }`,
-    `          else { l.rel = "preload"; l.href = href; l.as = "script"; }`,
-    `          l.fetchPriority = "low";`,
-    `          frag.appendChild(l);`,
-    `        }`,
-    `      }`,
-    // Sync CSS chunks — kept at default priority: they are few, and they
-    // style the shell (e.g. the theme plugin's CSS), so deprioritizing
-    // them delays the final painted state. No crossorigin attribute: the
-    // plugin runtime inserts its stylesheets without one (no-cors mode),
-    // and CORS mode is part of the preload cache key — a cors-mode
-    // preload can never be matched by the no-cors stylesheet fetch, so
-    // every plugin CSS would be downloaded twice.
-    `      var css = (a.css && a.css.sync) || [];`,
-    `      for (var k = 0; k < css.length; k++) {`,
-    `        var ch = snap.publicPath + css[k];`,
-    `        if (!seen[ch]) {`,
-    `          seen[ch] = 1;`,
-    `          var cl = document.createElement("link");`,
-    `          cl.rel = "preload"; cl.href = ch; cl.as = "style";`,
-    `          frag.appendChild(cl);`,
-    `        }`,
-    `      }`,
-    `    }`,
-    `  }`,
-    `  document.head.appendChild(frag);`,
-    `})();`,
-  ].join('\n');
+/** The fields of a moduleInfo snapshot entry the hint walk reads. */
+interface SnapshotEntry {
+  publicPath?: string;
+  remoteEntryType?: string;
+  remoteEntry?: string;
+  modules?: Array<{
+    assets?: { js?: { sync?: unknown }; css?: { sync?: unknown } };
+  }>;
 }
 
 /**
- * Compute a content hash (8 hex chars) for use as an ETag.
+ * One JS preload spec with the ESM/classic distinction applied: ESM
+ * entries and chunks get `modulepreload` (which also pre-compiles the
+ * module graph), classic ones get `preload as=script` for cache warming
+ * only — execution happens later via the MF runtime.
  */
+function jsLinkSpec(
+  href: string,
+  isEsm: boolean,
+  fetchPriority?: 'low',
+): PreloadLinkSpec {
+  if (isEsm) {
+    return fetchPriority
+      ? { href, rel: 'modulepreload', fetchPriority }
+      : { href, rel: 'modulepreload' };
+  }
+  return fetchPriority
+    ? { href, rel: 'preload', as: 'script', fetchPriority }
+    : { href, rel: 'preload', as: 'script' };
+}
+
+/**
+ * The built-in hint groups, computed from the store in the same shape
+ * the contribution API accepts:
+ * - shared `.mjs` modules: modulepreload, high priority, ungated and
+ *   first — ESM entries' evaluation gates on them, and they are not
+ *   dictionary-covered.
+ * - remote entries: gated by "snapshot" like all remote loading.
+ * - sync JS chunks: low priority — consumed after the app shell mounts —
+ *   split into "expose-chunks" and "static-chunks" groups so each rides
+ *   the gate of the dictionary class that covers it.
+ * - sync CSS: preload as=style, ungated, no crossorigin — the plugin
+ *   runtime inserts its stylesheets without one, and CORS mode is part
+ *   of the preload cache key, so a cors-mode preload would never match.
+ * - remotes with all exposed modules filtered away are skipped: their
+ *   entry would never be loaded.
+ */
+function builtInHintGroups(store: PreloadStore): PreloadHintsContribution[] {
+  const info = store.moduleInfo as unknown as Record<
+    string,
+    SnapshotEntry | undefined
+  >;
+  const seen = new Set<string>();
+
+  const sharedLinks: PreloadLinkSpec[] = [];
+  for (const href of store.sharedModuleUrls) {
+    if (seen.has(href)) continue;
+    seen.add(href);
+    sharedLinks.push({ href, rel: 'modulepreload', fetchPriority: 'high' });
+  }
+
+  const entryLinks: PreloadLinkSpec[] = [];
+  const exposeLinks: PreloadLinkSpec[] = [];
+  const syncLinks: PreloadLinkSpec[] = [];
+  const cssLinks: PreloadLinkSpec[] = [];
+  for (const remote of store.remotes) {
+    const snap = info[remote.remoteInfo.name];
+    if (!snap?.publicPath) continue;
+    if (!snap.modules || snap.modules.length === 0) continue;
+    const isEsm =
+      snap.remoteEntryType === 'module' || snap.remoteEntryType === 'esm';
+    collectRemoteAssetLinks(snap, snap.publicPath, isEsm, seen, {
+      entryLinks,
+      exposeLinks,
+      syncLinks,
+      cssLinks,
+    });
+  }
+
+  const groups: PreloadHintsContribution[] = [];
+  if (sharedLinks.length > 0) groups.push({ links: sharedLinks });
+  if (entryLinks.length > 0) {
+    groups.push({ category: PRELOAD_GATE_SNAPSHOT, links: entryLinks });
+  }
+  if (exposeLinks.length > 0) {
+    groups.push({ category: PRELOAD_GATE_EXPOSE_CHUNKS, links: exposeLinks });
+  }
+  if (syncLinks.length > 0) {
+    groups.push({ category: PRELOAD_GATE_STATIC_CHUNKS, links: syncLinks });
+  }
+  if (cssLinks.length > 0) groups.push({ links: cssLinks });
+  return groups;
+}
+
+/**
+ * Collects one remote's entry and asset links. Snapshot modules are
+ * already trimmed to the filtered exposedModules by the collector; sync
+ * chunks of ESM remotes are ES modules too (chunkLoading: "import") —
+ * modulepreload keeps the CORS-mode fetch matching.
+ */
+function collectRemoteAssetLinks(
+  snap: SnapshotEntry,
+  publicPath: string,
+  isEsm: boolean,
+  seen: Set<string>,
+  buckets: {
+    entryLinks: PreloadLinkSpec[];
+    exposeLinks: PreloadLinkSpec[];
+    syncLinks: PreloadLinkSpec[];
+    cssLinks: PreloadLinkSpec[];
+  },
+): void {
+  const entryHref = `${publicPath}${snap.remoteEntry}`;
+  if (!seen.has(entryHref)) {
+    seen.add(entryHref);
+    buckets.entryLinks.push(jsLinkSpec(entryHref, isEsm));
+  }
+  for (const module of snap.modules ?? []) {
+    const assets = module.assets;
+    if (!assets) continue;
+    collectSyncChunkLinks(assets, publicPath, isEsm, seen, buckets);
+    collectCssLinks(assets.css?.sync, publicPath, seen, buckets);
+  }
+}
+
+/** Classify like the compression dictionary scan, so each chunk hint rides the gate of the dictionary that covers it. */
+function isExposeChunkFile(file: string): boolean {
+  const relative = file.replace(/^\.\//, '');
+  return relative
+    .slice(relative.lastIndexOf('/') + 1)
+    .startsWith('__federation_expose_');
+}
+
+function collectSyncChunkLinks(
+  assets: { js?: { sync?: unknown } },
+  publicPath: string,
+  isEsm: boolean,
+  seen: Set<string>,
+  buckets: { exposeLinks: PreloadLinkSpec[]; syncLinks: PreloadLinkSpec[] },
+): void {
+  const files = assets.js?.sync;
+  if (!Array.isArray(files)) return;
+  for (const file of files) {
+    if (typeof file !== 'string') continue;
+    const href = `${publicPath}${file}`;
+    if (seen.has(href)) continue;
+    seen.add(href);
+    const links = isExposeChunkFile(file)
+      ? buckets.exposeLinks
+      : buckets.syncLinks;
+    links.push(jsLinkSpec(href, isEsm, 'low'));
+  }
+}
+
+function collectCssLinks(
+  files: unknown,
+  publicPath: string,
+  seen: Set<string>,
+  buckets: { cssLinks: PreloadLinkSpec[] },
+): void {
+  if (!Array.isArray(files)) return;
+  for (const file of files) {
+    if (typeof file !== 'string') continue;
+    const href = `${publicPath}${file}`;
+    if (seen.has(href)) continue;
+    seen.add(href);
+    buckets.cssLinks.push({ href, rel: 'preload', as: 'style' });
+  }
+}
+
+/** The data island the served preload script operates on. */
+interface PreloadScriptData {
+  remotesPath: string;
+  remotes: unknown[];
+  info: unknown;
+  gates: PreloadGate[];
+  hintGroups: PreloadHintsContribution[];
+}
+
+type PreloadWindow = Window & {
+  __FEDERATION__?: { moduleInfo?: Record<string, unknown> };
+};
+
+/**
+ * The preload script. The served `preload.js` is this function's source
+ * (`fn.toString()`) invoked with the serialized data island, so its
+ * logic is typed, compiled and tested like any other backend code.
+ *
+ * It must stay self-contained — only its parameter and browser globals
+ * (`window`, `document`, `fetch`, `Response`, `setTimeout`), never
+ * module-scope bindings or syntax that compiles to external helpers —
+ * because it executes in the browser with nothing else in scope. A test
+ * runs the exact served string in a fresh sandbox to enforce that.
+ *
+ * The fetch shim serves the remotes list without a network hop and
+ * holds its response behind the "snapshot" gate, and the MF runtime
+ * snapshot publishes behind the same gate — the loader chains remote
+ * loading on both, and an early publish would let the MF runtime warm
+ * every remote entry full-size before the dictionaries arrive. With no
+ * gates registered the gate resolves in a microtask, so behavior is
+ * identical to the ungated script. Remotes data is not placed on
+ * `window` beyond the MF snapshot — nothing reads it as a global.
+ */
+function runPreloadScript(data: PreloadScriptData): void {
+  const remotesPath = data.remotesPath;
+  const remotes = data.remotes;
+  const info = data.info;
+  const hintGroups = data.hintGroups;
+
+  // --- Gates: per category, Promise.all of every registered URL's
+  // fail-open fetch. The fetch awaits the full body — fetch() resolves
+  // on headers, but a dictionary is stored only once its body has
+  // arrived. Failures and timeouts resolve, never blocking the app.
+  const DEFAULT_GATE_TIMEOUT_MS = 30000;
+  const gatePromises: Record<string, Array<Promise<void>>> = {};
+  for (const spec of data.gates) {
+    const timeoutMs = spec.timeoutMs || DEFAULT_GATE_TIMEOUT_MS;
+    const promise = Promise.all(
+      spec.urls.map(url =>
+        Promise.race([
+          fetch(url)
+            .then(response => response.arrayBuffer())
+            .then(() => undefined)
+            .catch(() => undefined),
+          new Promise<void>(resolve => {
+            setTimeout(resolve, timeoutMs);
+          }),
+        ]),
+      ),
+    ).then(() => undefined);
+    const promises = gatePromises[spec.category] || [];
+    promises.push(promise);
+    gatePromises[spec.category] = promises;
+  }
+  function gate(category: string): Promise<void> {
+    const promises = gatePromises[category];
+    return promises
+      ? Promise.all(promises).then(() => undefined)
+      : Promise.resolve();
+  }
+  const snapshotGate = gate('snapshot');
+
+  // --- Fetch shim: serve the remotes list without a network hop,
+  // behind the snapshot gate — the loader chains remote loading on
+  // this fetch, so no remote entry can be requested before the gated
+  // dictionaries are stored.
+  const originalFetch = window.fetch;
+  window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+    const record = input as { href?: unknown; url?: unknown };
+    let url: string;
+    if (typeof input === 'string') {
+      url = input;
+    } else if (record && typeof record.href === 'string') {
+      url = record.href;
+    } else if (record && typeof record.url === 'string') {
+      url = record.url;
+    } else {
+      url = '';
+    }
+    if (url.endsWith(remotesPath)) {
+      const response = new Response(JSON.stringify(remotes), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+      return snapshotGate.then(() => response);
+    }
+    return originalFetch(input, init);
+  };
+
+  // --- Hint materialization: ungated groups inject immediately, gated
+  // groups after their category's gates resolve. Elements are created
+  // and href assigned inside the callback — assigning href starts the
+  // fetch even on a detached fragment, so it goes last.
+  for (const group of hintGroups) {
+    const inject = () => {
+      const frag = document.createDocumentFragment();
+      for (const link of group.links) {
+        const el = document.createElement('link');
+        el.rel = link.rel;
+        if (link.as) {
+          el.as = link.as;
+        }
+        if (link.fetchPriority) {
+          el.fetchPriority = link.fetchPriority;
+        }
+        el.href = link.href;
+        frag.appendChild(el);
+      }
+      document.head.appendChild(frag);
+    };
+    if (!group.category) {
+      inject();
+      continue;
+    }
+    void gate(group.category).then(inject);
+  }
+
+  // --- MF runtime snapshot, behind the snapshot gate: an early publish
+  // would let the runtime warm every entry full-size. With no gates
+  // this resolves in a microtask, before any later script runs.
+  void snapshotGate.then(() => {
+    const w = window as PreloadWindow;
+    w.__FEDERATION__ = w.__FEDERATION__ || {};
+    w.__FEDERATION__.moduleInfo = Object.assign(
+      w.__FEDERATION__.moduleInfo || {},
+      info,
+    );
+  });
+}
+
+/**
+ * Build the preload.js body: the preload script's source invoked with
+ * the serialized data island (built-in hint groups plus any
+ * contributed ones). The data is an argument rather than embedded
+ * script source, and the function's compiled source is what executes
+ * in the browser.
+ */
+function buildPreloadBody(
+  store: PreloadStore,
+  contributions: PreloadContributions,
+): string {
+  const data: PreloadScriptData = {
+    remotesPath: DYNAMIC_FEATURES_REMOTES_PATH,
+    remotes: store.remotes,
+    info: store.moduleInfo,
+    gates: contributions.gates,
+    hintGroups: [...builtInHintGroups(store), ...contributions.hintGroups],
+  };
+  return `(${runPreloadScript.toString()})(${JSON.stringify(data)});`;
+}
+
+/** Compute a content hash (8 hex chars) for use as an ETag. */
 function contentHash(body: string): string {
   return createHash('sha256').update(body).digest('hex').slice(0, 8);
 }
 
 /**
- * Mount the preload endpoint on the given router.
- *
- * Serves `preload.js` with revalidation caching:
- *   Cache-Control: no-cache   — browser may cache but must revalidate
- *   ETag: "<content-hash>"    — enables 304 Not Modified on revalidation
- *
- * This is the URL referenced in the app's `index.html`
- * `<script defer src="/.../preload.js">` tag.
- *
- * The store is populated by the upstream remotes router during its startup
- * hook. HTTP requests only arrive after all startup hooks complete, so the
- * store is guaranteed to be ready when this handler runs.
+ * Mount the preload endpoint serving `preload.js` — the URL referenced
+ * in the app's `index.html` `<script defer>` tag — with revalidation
+ * caching (no-cache + ETag for 304 responses). The store is populated
+ * by the remotes router's startup hook, which completes before any
+ * request; the registered preload contributions are awaited (bounded)
+ * before the body is built and cached.
  */
 export function mountPreloadEndpoint(
   router: Router,
@@ -191,36 +366,32 @@ export function mountPreloadEndpoint(
   let cachedBody: string | undefined;
   let cachedETag: string | undefined;
 
-  function ensureBody(): { body: string; etag: string } | undefined {
-    if (store.remotes.length === 0) {
-      return undefined;
-    }
-    if (!cachedBody) {
-      cachedBody = buildPreloadBody(store);
-      cachedETag = `"${contentHash(cachedBody)}"`;
-    }
-    return { body: cachedBody, etag: cachedETag! };
-  }
-
   router.get('/preload.js', (req, res) => {
     res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache');
 
-    const result = ensureBody();
-    if (!result) {
-      res.send('// dynamic-features-preload: no preload data available\n');
-      return;
-    }
+    void (async () => {
+      if (store.remotes.length === 0) {
+        res.send('// dynamic-features-preload: no preload data available\n');
+        return;
+      }
+      if (!cachedBody) {
+        const contributions = await getPreloadContributions();
+        cachedBody = buildPreloadBody(store, contributions);
+        cachedETag = `"${contentHash(cachedBody)}"`;
+      }
+      res.setHeader('ETag', cachedETag!);
 
-    res.setHeader('ETag', result.etag);
+      if (req.headers['if-none-match'] === cachedETag) {
+        res.status(304).end();
+        return;
+      }
 
-    // Support conditional requests: if the client already has this version,
-    // respond with 304 and skip sending the body.
-    if (req.headers['if-none-match'] === result.etag) {
-      res.status(304).end();
-      return;
-    }
-
-    res.send(result.body);
+      res.send(cachedBody);
+    })().catch(() => {
+      if (!res.headersSent) {
+        res.status(500).end();
+      }
+    });
   });
 }

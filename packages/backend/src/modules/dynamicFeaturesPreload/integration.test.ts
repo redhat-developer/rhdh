@@ -129,12 +129,12 @@ describe('dynamicFeaturesResolver wiring', () => {
     const remotes = await remotesRes.json();
     const body = await preloadRes.text();
 
-    expect(body).toContain('window.__FEDERATION__.moduleInfo');
+    expect(body).toContain('__FEDERATION__.moduleInfo');
 
-    // Parse the local `var remotes = [...]` inside the IIFE
-    const remotesMatch = body.match(/var remotes = (\[.+?\]);/s);
-    expect(remotesMatch).not.toBeNull();
-    const preloaded = JSON.parse(remotesMatch![1]);
+    // The data island is the invocation argument of the served script.
+    const dataStart = body.indexOf('({"remotesPath":');
+    expect(dataStart).toBeGreaterThan(0);
+    const preloaded = JSON.parse(body.slice(dataStart + 1, -2)).remotes;
 
     expect(preloaded).toHaveLength(remotes.length);
     for (const remote of remotes) {
@@ -206,11 +206,11 @@ describe('dynamicFeaturesResolver wiring', () => {
     const body = await res.text();
     // The canonical URL (backend baseUrl-anchored) is what ESM remote
     // entries' baked relative runtime external resolves to —
-    // modulepreloaded to warm exactly that fetch.
+    // modulepreloaded at high priority in the first, ungated hint group
+    // to warm exactly that fetch.
     expect(body).toContain(
-      `var sharedModules = ["http://localhost:0${DYNAMIC_FEATURES_SHARED_ASSETS_BASE_PATH}/webpack-bundler-runtime@test-rspack-test-0123abcd4567ef89.mjs"]`,
+      `{"href":"http://localhost:0${DYNAMIC_FEATURES_SHARED_ASSETS_BASE_PATH}/webpack-bundler-runtime@test-rspack-test-0123abcd4567ef89.mjs","rel":"modulepreload","fetchPriority":"high"}`,
     );
-    expect(body).toContain('bl.rel = "modulepreload"');
   });
 
   it('does not serve unrecognized filenames from the shared assets route', async () => {
