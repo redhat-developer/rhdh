@@ -10,6 +10,7 @@
 version: "1"
 # code: Backstage upgrade issues via /fs-code
 # cve-reviewer: CVE bump PRs via /fs-cve-pr-review (forks allowed; main harness)
+# dependency-risk-rating: dependency-bump PRs via /fs-risk-rating (same-repo only)
 roles:
     - coder
     - review
@@ -17,11 +18,18 @@ allowed_remote_resources:
     - https://raw.githubusercontent.com/fullsend-ai/fullsend/
     - https://raw.githubusercontent.com/fullsend-ai/agents/
     - https://github.com/redhat-developer/rhdh-skills/
+    - https://github.com/Omar-AlJaljuli/rhdh-skills/
 agents:
     - name: code
       source: harness/code.yaml
     - name: cve-reviewer
       source: rhdh/harness/cve-review.yaml
+    # /fs-risk-rating. Custom agent files live under rhdh/ so the reusable
+    # workflow's overlay of upstream harness/agents/policies does not replace
+    # them.
+    - name: dependency-risk-rating
+      source: rhdh/harness/dependency-risk-rating.yaml
+      model: claude-sonnet-5-5
 mint_url: https://mint.fullsend.sh
 # Inference project and WIF provider are passed from repository secrets by
 # .github/workflows/fullsend.yaml; GitHub expressions are not expanded here.
