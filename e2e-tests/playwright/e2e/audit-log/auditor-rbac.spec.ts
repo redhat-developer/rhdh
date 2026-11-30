@@ -36,7 +36,7 @@ test.describe("Auditor check for RBAC Plugin", () => {
     authSession = rhdhAuthSession;
     const loginResult = await authSession.loginWithKeycloak(
       process.env.GH_USER_ID ?? "",
-      process.env.GH_USER_PASS ?? "",
+      process.env.KEYCLOAK_USER_PASS ?? "",
     );
     expect(loginResult).not.toBe("");
     await navigation.waitForSideBarVisible(rhdhPage);

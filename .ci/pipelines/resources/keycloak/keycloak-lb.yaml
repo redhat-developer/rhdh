@@ -1,0 +1,16 @@
+# Plain-HTTP exposure for AKS, EKS and GKE, where the jobs have no wildcard
+# ingress host to reuse. The realm sets sslRequired to none for this case.
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak-lb
+  labels:
+    app: keycloak
+spec:
+  type: LoadBalancer
+  selector:
+    app: keycloak
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
