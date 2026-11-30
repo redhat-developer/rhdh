@@ -1,9 +1,21 @@
 apiVersion: backstage.io/v1alpha1
+kind: Domain
+metadata:
+  name: developer-hub
+  title: Developer Hub
+  description: Red Hat Developer Hub, local development, and the systems that support them.
+  links:
+    - url: https://www.redhat.com/en/technologies/cloud-computing/developer-hub
+      title: Product website
+spec:
+  owner: group:default/rhdh-team
+---
+apiVersion: backstage.io/v1alpha1
 kind: System
 metadata:
   name: rhdh
   title: Red Hat Developer Hub
-  description: Red Hat Developer Hub is an enterprise-grade Internal Developer Portal based on Backstage.
+  description: The product landing page for RHDH Core, installation options, diagnostics, and the CLI.
   annotations:
     backstage.io/techdocs-ref: url:https://gitlab.cee.redhat.com/rhidp/rhdh-team-docs
     jira/project-key: RHIDP
@@ -20,7 +32,7 @@ metadata:
       title: Red Hat Developer Blog
       icon: catalog
       type: blog
-    - url: https://docs.redhat.com/fr/documentation/red_hat_developer_hub/
+    - url: https://docs.redhat.com/en/documentation/red_hat_developer_hub/
       title: Official documentation
       icon: docs
       type: docs
@@ -32,19 +44,24 @@ metadata:
       title: Sourcecode on GitHub
       icon: github
       type: sourcecode
+    - url: /catalog/default/system/rhdh-plugins
+      title: Browse RHDH Plugins
+      icon: catalog
 spec:
   type: product
-  owner: rhdh-team
+  owner: group:default/rhdh-team
   lifecycle: production
+  domain: developer-hub
 ---
 apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
   name: rhdh
-  title: Red Hat Developer Hub
-  description: Red Hat Developer Hub is an enterprise-grade Internal Developer Portal based on Backstage.
+  title: RHDH Core
+  description: The portal frontend and backend, built and delivered together.
   annotations:
     backstage.io/techdocs-ref: dir:.
+    backstage.io/source-location: url:https://github.com/redhat-developer/rhdh/
     github.com/project-slug: redhat-developer/rhdh
     github.com/team-slug: redhat-developer/rhdh-team
     quay.io/repository-slug: rhdh-community/rhdh
@@ -75,6 +92,6 @@ metadata:
       type: sourcecode
 spec:
   type: repository
-  owner: rhdh-team
   lifecycle: production
+  owner: group:default/rhdh-team
   system: rhdh
