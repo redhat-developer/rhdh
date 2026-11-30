@@ -35,6 +35,7 @@ aliases:
     - imykhno
     - invincibleJai
     - its-mitesh-kumar
+    - jasperchui
     - Jdubrick
     - JessicaJHee
     - jmagak
@@ -50,6 +51,7 @@ aliases:
     - lholmquist
     - lokanandaprabhu
     - Lucifergene
+    - mattreid
     - maysunfaisal
     - michael-valdron
     - NiallTwomey2
@@ -59,7 +61,9 @@ aliases:
     - pabel-rh
     - PatAKnight
     - polasudo
+    - psrna
     - rh-tokeefe
+    - rhdh-bot
     - rm3l
     - rohitkrai03
     - rohitratannagar
@@ -69,6 +73,7 @@ aliases:
     - subhashkhileri
     - teknaS47
     - themr0c
+    - tobiastal
     - yangcao77
     - Zaperex
     - zdrapela
@@ -117,6 +122,7 @@ aliases:
     - rohitratannagar
     - sanketpathak
     - teknaS47
+    - tobiastal
   rhdh-administrators:
     - christoph-jerolimov
     - davidfestal
