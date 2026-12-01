@@ -1,34 +1,42 @@
+# Cleanup runs from the default branch, so it can delete fork PR caches too.
 # based on https://docs.github.com/en/actions/using-workflows/caching-dependencies-to-speed-up-workflows#managing-caches
 
 name: Cleanup caches by a branch
 on:
-  pull_request_target:
-    types:
-      - closed
-      - labeled
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  pull-requests: read
 
 jobs:
   cleanup:
+    # Manual runs must use the trusted workflow on main too.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Cleanup
-        # when the PR is closed or labeled as 'Stale'
-        if: ${{ github.event.action == 'closed' || github.event.label.name == 'Stale' }}
-        run: |
-          gh extension install actions/gh-actions-cache
-
-          echo "Fetching list of cache key"
-          cacheKeysForPR=$(gh actions-cache list -R $REPO -B $BRANCH -L 100 | cut -f 1 )
-
-          ## Setting this to not fail the workflow while deleting cache keys.
-          set +e
-          echo "Deleting caches..."
-          for cacheKey in $cacheKeysForPR
-          do
-              gh actions-cache delete $cacheKey -R $REPO -B $BRANCH --confirm
-          done
-          echo "Done"
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          BRANCH: refs/pull/${{ github.event.pull_request.number }}/merge
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          # Scheduled runs have no PR number. Scan every page of cache refs to
+          # find PRs from forks and release branches as well as main.
+          cache_refs=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/caches?per_page=100" \
+            --jq '.actions_caches[].ref')
+          # Extract each PR number once; ignore ordinary branch caches.
+          pr_numbers=$(sed -nE 's#^refs/pull/([0-9]+)/merge$#\1#p' <<< "$cache_refs" | sort -u)
+
+          for pr_number in $pr_numbers; do
+            # Preserve caches for active PRs unless they have the Stale label.
+            should_delete=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${pr_number}" \
+              --jq '.state == "closed" or any(.labels[]?; .name == "Stale")')
+            if [[ "$should_delete" == true ]]; then
+              # Delete only caches scoped to this PR's merge ref.
+              gh cache delete --repo "$GITHUB_REPOSITORY" --all \
+                --ref "refs/pull/${pr_number}/merge" --succeed-on-no-caches
+            fi
+          done
