@@ -1,0 +1,20 @@
+# Plain-HTTP exposure for AKS, EKS and GKE, where the jobs have no wildcard
+# ingress host to reuse. The realm sets sslRequired to none for this case.
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak-lb
+  labels:
+    app: keycloak
+  annotations:
+    # The AWS Load Balancer Controller creates an internal NLB by default, which the
+    # Prow pod cannot reach. Ignored on AKS and GKE.
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+spec:
+  type: LoadBalancer
+  selector:
+    app: keycloak
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

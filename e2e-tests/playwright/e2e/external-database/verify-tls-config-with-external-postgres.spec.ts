@@ -21,8 +21,8 @@ test.describe("Verify TLS configuration with external PostgreSQL DB", () => {
     const homePage = new HomePage(page);
     const catalogBrowsePage = new CatalogBrowsePage(page);
     await authSession.loginWithKeycloak(
-      process.env.GH_USER2_ID ?? "",
-      process.env.GH_USER2_PASS ?? "",
+      process.env.KEYCLOAK_USER2 ?? "",
+      process.env.KEYCLOAK_USER2_PASS ?? "",
     );
     await homePage.verifyWelcomeHeading();
     await page.getByLabel("Catalog").first().click();
