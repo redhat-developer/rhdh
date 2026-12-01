@@ -24,6 +24,8 @@ handle_aks_operator() {
   K8S_CLUSTER_ROUTER_BASE=$(kubectl get svc nginx --namespace app-routing-system -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
   export K8S_CLUSTER_ROUTER_BASE
 
+  keycloak::deploy || return 1
+
   cluster_setup_k8s_operator
 
   prepare_operator "3"

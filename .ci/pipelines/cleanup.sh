@@ -8,6 +8,8 @@ source "$DIR"/cluster/gke/gcloud.sh
 source "$DIR"/cluster/eks/aws.sh
 # shellcheck source=.ci/pipelines/lib/log.sh
 source "$DIR"/lib/log.sh
+# shellcheck source=.ci/pipelines/lib/keycloak.sh
+source "$DIR"/lib/keycloak.sh
 
 cleanup() {
   if [[ $? -ne 0 ]]; then
@@ -34,6 +36,9 @@ cleanup() {
           log::info "Calling aws::cleanup_dns_record"
           aws::cleanup_dns_record "${EKS_INSTANCE_DOMAIN_NAME}"
         fi
+        # The EKS cluster is pre-created; deleting the namespace releases the Keycloak
+        # load balancer and its security group.
+        keycloak::delete
         ;;
     esac
   fi

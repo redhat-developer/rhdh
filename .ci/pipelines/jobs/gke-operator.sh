@@ -27,6 +27,8 @@ handle_gke_operator() {
   K8S_CLUSTER_ROUTER_BASE=$GKE_INSTANCE_DOMAIN_NAME
   export K8S_CLUSTER_ROUTER_BASE
 
+  keycloak::deploy || return 1
+
   log::info "Starting GKE Operator deployment"
 
   cluster_setup_k8s_operator

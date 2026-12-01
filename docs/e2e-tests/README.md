@@ -80,6 +80,10 @@ The currently supported environment variables are:
 | `KEYCLOAK_REALM`         | Keycloak realm                                             | Tests involving Keycloak authentication |
 | `KEYCLOAK_CLIENT_ID`     | Keycloak client ID                                         | Tests involving Keycloak authentication |
 | `KEYCLOAK_CLIENT_SECRET` | Keycloak client secret                                     | Tests involving Keycloak authentication |
+| `KEYCLOAK_USER`          | Keycloak user used by the RBAC sign-in tests               | Tests involving Keycloak authentication |
+| `KEYCLOAK_USER_PASS`     | Password of `KEYCLOAK_USER`                                | Tests involving Keycloak authentication |
+| `KEYCLOAK_USER2`         | Keycloak user used by the external PostgreSQL TLS test     | Tests involving Keycloak authentication |
+| `KEYCLOAK_USER2_PASS`    | Password of `KEYCLOAK_USER2`                               | Tests involving Keycloak authentication |
 
 ### Running the Tests
 

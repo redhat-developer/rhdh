@@ -25,6 +25,8 @@ handle_gke_helm() {
   K8S_CLUSTER_ROUTER_BASE=$GKE_INSTANCE_DOMAIN_NAME
   export K8S_CLUSTER_ROUTER_BASE
 
+  keycloak::deploy || return 1
+
   K8S_CLUSTER_API_SERVER_URL=$(common::base64_encode "$K8S_CLUSTER_URL")
   export K8S_CLUSTER_API_SERVER_URL
 
