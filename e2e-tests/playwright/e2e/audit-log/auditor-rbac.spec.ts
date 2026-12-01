@@ -35,7 +35,7 @@ test.describe("Auditor check for RBAC Plugin", () => {
     await (await import("./log-utils")).LogUtils.loginToOpenShift();
     authSession = rhdhAuthSession;
     const loginResult = await authSession.loginWithKeycloak(
-      process.env.GH_USER_ID ?? "",
+      process.env.KEYCLOAK_USER ?? "",
       process.env.KEYCLOAK_USER_PASS ?? "",
     );
     expect(loginResult).not.toBe("");

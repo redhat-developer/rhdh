@@ -18,8 +18,8 @@
   ],
   "users": [
     {
-      "username": "rhdh-qe",
-      "email": "rhdh-qe@rhdh.test",
+      "username": "${RHDH_QE_USERNAME}",
+      "email": "${RHDH_QE_USERNAME}@rhdh.test",
       "firstName": "RHDH",
       "lastName": "QE",
       "enabled": true,
@@ -27,8 +27,8 @@
       "credentials": [{ "type": "password", "value": "${RHDH_QE_PASSWORD}", "temporary": false }]
     },
     {
-      "username": "rhdh-qe-2",
-      "email": "rhdh-qe-2@rhdh.test",
+      "username": "${RHDH_QE_2_USERNAME}",
+      "email": "${RHDH_QE_2_USERNAME}@rhdh.test",
       "firstName": "RHDH",
       "lastName": "QE 2",
       "enabled": true,

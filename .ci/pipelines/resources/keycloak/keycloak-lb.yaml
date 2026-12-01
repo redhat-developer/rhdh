@@ -6,6 +6,10 @@ metadata:
   name: keycloak-lb
   labels:
     app: keycloak
+  annotations:
+    # The AWS Load Balancer Controller creates an internal NLB by default, which the
+    # Prow pod cannot reach. Ignored on AKS and GKE.
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
 spec:
   type: LoadBalancer
   selector:

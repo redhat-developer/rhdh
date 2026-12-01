@@ -148,13 +148,17 @@ ephemeral cluster claimed by a CI job for investigation.
   cluster by `keycloak::deploy` ([lib/keycloak.sh](lib/keycloak.sh)), in the `rhdh-keycloak`
   namespace.
 - The realm `rhdh-login-test` is imported from
-  [resources/keycloak/realm.json](resources/keycloak/realm.json). It contains the users `rhdh-qe`
-  and `rhdh-qe-2` (member of `rhdh-qe-2-team`), whose passwords come from the dedicated
-  `KEYCLOAK_USER_PASS` and `KEYCLOAK_USER2_PASS` secrets (not the GitHub account passwords). The
-  client secret and admin password are generated per run.
+  [resources/keycloak/realm.json](resources/keycloak/realm.json). It contains the users
+  `KEYCLOAK_USER` and `KEYCLOAK_USER2` (`rhdh-qe` and `rhdh-qe-2`, the latter a member of
+  `rhdh-qe-2-team`), whose passwords come from the dedicated `KEYCLOAK_USER_PASS` and
+  `KEYCLOAK_USER2_PASS` secrets (not the GitHub account passwords). The client secret and admin
+  password are generated per run.
 - Keycloak is exposed through a Route on OpenShift and a plain-HTTP LoadBalancer Service on AKS,
   EKS, and GKE. `keycloak::deploy` exports the `KEYCLOAK_AUTH_*` variables used by
   `auth/secrets-rhdh-secrets.yaml`.
+- The EKS load balancer is annotated `internet-facing`, because the AWS Load Balancer Controller
+  creates an internal NLB by default. On the long-lived GKE and EKS clusters the `rhdh-keycloak`
+  namespace is deleted in cleanup, which releases the load balancer.
 
 ---
 

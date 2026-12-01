@@ -20,9 +20,15 @@ readonly KEYCLOAK_NAMESPACE="rhdh-keycloak"
 readonly KEYCLOAK_REALM="rhdh-login-test"
 readonly KEYCLOAK_CLIENT_ID="rhdh"
 
+# Realm usernames. Plain values, not secrets; they default to the users defined in
+# resources/keycloak/realm.json. Exported because the sign-in specs log in with them.
+KEYCLOAK_USER="${KEYCLOAK_USER:-rhdh-qe}"
+KEYCLOAK_USER2="${KEYCLOAK_USER2:-rhdh-qe-2}"
+export KEYCLOAK_USER KEYCLOAK_USER2
+
 # Function: keycloak::deploy
-# Description: Deploys Keycloak with the test realm (users rhdh-qe and rhdh-qe-2) and
-#   exports the base64-encoded KEYCLOAK_AUTH_* variables that secrets-rhdh-secrets.yaml
+# Description: Deploys Keycloak with the test realm (users KEYCLOAK_USER and KEYCLOAK_USER2)
+#   and exports the base64-encoded KEYCLOAK_AUTH_* variables that secrets-rhdh-secrets.yaml
 #   renders. The user passwords come from the KEYCLOAK_USER_PASS and KEYCLOAK_USER2_PASS
 #   secrets. Exposed through a Route on OpenShift, a LoadBalancer Service elsewhere.
 #   Call once per cluster, before the first apply_yaml_files.
@@ -44,6 +50,8 @@ keycloak::deploy() {
     --from-literal=KC_BOOTSTRAP_ADMIN_USERNAME=admin \
     --from-literal=KC_BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -hex 16)" \
     --from-literal=RHDH_CLIENT_SECRET="${client_secret}" \
+    --from-literal=RHDH_QE_USERNAME="${KEYCLOAK_USER}" \
+    --from-literal=RHDH_QE_2_USERNAME="${KEYCLOAK_USER2}" \
     --from-literal=RHDH_QE_PASSWORD="${KEYCLOAK_USER_PASS}" \
     --from-literal=RHDH_QE_2_PASSWORD="${KEYCLOAK_USER2_PASS}" > /dev/null || return 1
   common::create_configmap_from_file "keycloak-realm" "${ns}" "realm.json" "${resources}/realm.json" || return 1
@@ -73,9 +81,10 @@ keycloak::deploy() {
     return 1
   fi
 
-  # The load balancer address can take a few minutes to resolve.
+  # The load balancer address can take a few minutes to resolve. The timeouts keep a
+  # stalled connection from blocking the retry loop.
   common::poll_until \
-    "curl -ksSf '${base_url}/auth/realms/${KEYCLOAK_REALM}/.well-known/openid-configuration'" 60 10 \
+    "curl -ksSf --connect-timeout 5 --max-time 10 '${base_url}/auth/realms/${KEYCLOAK_REALM}/.well-known/openid-configuration'" 60 10 \
     "Keycloak realm ${KEYCLOAK_REALM} is reachable at ${base_url}" || return 1
 
   KEYCLOAK_AUTH_BASE_URL=$(common::base64_encode "${base_url}")
