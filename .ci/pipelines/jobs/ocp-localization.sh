@@ -20,6 +20,8 @@ handle_ocp_localization() {
   export K8S_CLUSTER_ROUTER_BASE
 
   cluster_setup_ocp_helm
+  keycloak::deploy || return 1
+
   base_deployment "${PW_PROJECT_SHOWCASE}"
   deploy_test_backstage_customization_provider "${NAME_SPACE}"
 

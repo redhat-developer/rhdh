@@ -30,7 +30,10 @@ test.describe("Auditor check for RBAC Plugin", () => {
     await (await import("./log-utils")).LogUtils.loginToOpenShift();
     const page = (await setupBrowser(browser, testInfo)).page;
     common = new Common(page);
-    await common.loginAsKeycloakUser();
+    await common.loginAsKeycloakUser(
+      process.env.KEYCLOAK_USER,
+      process.env.KEYCLOAK_USER_PASS,
+    );
     rbacApi = await RhdhRbacApi.buildRbacApi(page);
   });
 

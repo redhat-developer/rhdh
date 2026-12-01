@@ -52,6 +52,7 @@ handle_ocp_helm_upgrade() {
   export K8S_CLUSTER_ROUTER_BASE
 
   cluster_setup_ocp_helm
+  keycloak::deploy || return 1
 
   local url="https://${RELEASE_NAME}-developer-hub-${NAME_SPACE}.${K8S_CLUSTER_ROUTER_BASE}"
   initiate_upgrade_base_deployments "${RELEASE_NAME}" "${NAME_SPACE}" "${url}"

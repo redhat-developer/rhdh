@@ -28,6 +28,8 @@ handle_eks_operator() {
 
   cluster_setup_k8s_operator
 
+  keycloak::deploy || return 1
+
   prepare_operator "3"
 
   EKS_INSTANCE_DOMAIN_NAME=$(aws::generate_domain_name)

@@ -24,6 +24,7 @@ handle_ocp_nightly() {
   export K8S_CLUSTER_ROUTER_BASE
 
   cluster_setup_ocp_helm
+  keycloak::deploy || return 1
 
   if [[ "${JOB_NAME}" == *osd-gcp* ]]; then
     log::info "Detected OSD-GCP job, using OSD-GCP specific deployment"

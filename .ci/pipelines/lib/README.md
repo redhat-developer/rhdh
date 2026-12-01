@@ -59,6 +59,13 @@ Testing utilities for CI pipelines including Playwright test execution and healt
 Functions: `testing::run_tests`, `testing::check_backstage_running`, `testing::check_and_test`,
 `testing::check_helm_upgrade`, `testing::check_upgrade_and_test`
 
+### `keycloak.sh`
+
+In-cluster Keycloak for the OIDC sign-in and `keycloakOrg` catalog tests (realm in
+`resources/keycloak/`).
+
+Functions: `keycloak::deploy`, `keycloak::delete`
+
 ## Creating New Modules
 
 ### Structure

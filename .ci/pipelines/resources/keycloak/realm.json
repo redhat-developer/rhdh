@@ -1,0 +1,48 @@
+{
+  "realm": "rhdh-login-test",
+  "enabled": true,
+  "sslRequired": "none",
+  "groups": [{ "name": "rhdh-qe-2-team" }],
+  "clients": [
+    {
+      "clientId": "rhdh",
+      "secret": "${RHDH_CLIENT_SECRET}",
+      "enabled": true,
+      "publicClient": false,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "redirectUris": ["*"],
+      "webOrigins": ["+"]
+    }
+  ],
+  "users": [
+    {
+      "username": "${RHDH_QE_USERNAME}",
+      "email": "${RHDH_QE_USERNAME}@rhdh.test",
+      "firstName": "RHDH",
+      "lastName": "QE",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [{ "type": "password", "value": "${RHDH_QE_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "${RHDH_QE_2_USERNAME}",
+      "email": "${RHDH_QE_2_USERNAME}@rhdh.test",
+      "firstName": "RHDH",
+      "lastName": "QE 2",
+      "enabled": true,
+      "emailVerified": true,
+      "groups": ["/rhdh-qe-2-team"],
+      "credentials": [{ "type": "password", "value": "${RHDH_QE_2_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "service-account-rhdh",
+      "enabled": true,
+      "serviceAccountClientId": "rhdh",
+      "clientRoles": {
+        "realm-management": ["view-users", "query-users", "query-groups"]
+      }
+    }
+  ]
+}

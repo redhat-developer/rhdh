@@ -20,8 +20,8 @@ test.describe("Verify TLS configuration with external PostgreSQL DB", () => {
     const uiHelper = new UIhelper(page);
     const common = new Common(page);
     await common.loginAsKeycloakUser(
-      process.env.GH_USER2_ID,
-      process.env.GH_USER2_PASS,
+      process.env.KEYCLOAK_USER2,
+      process.env.KEYCLOAK_USER2_PASS,
     );
     await uiHelper.verifyHeading("Welcome back!");
     await page.getByLabel("Catalog").first().click();

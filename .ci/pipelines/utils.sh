@@ -18,6 +18,8 @@ source "${DIR}/lib/namespace.sh"
 source "${DIR}/lib/config.sh"
 # shellcheck source=.ci/pipelines/lib/testing.sh
 source "${DIR}/lib/testing.sh"
+# shellcheck source=.ci/pipelines/lib/keycloak.sh
+source "${DIR}/lib/keycloak.sh"
 
 # Constants
 PIPELINES_OPERATOR_WEBHOOK="tekton-pipelines-webhook"
