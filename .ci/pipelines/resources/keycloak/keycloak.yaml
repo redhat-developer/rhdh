@@ -17,6 +17,12 @@ spec:
       labels:
         app: keycloak
     spec:
+      # Lets the pod use AKS spot node pools; has no effect on clusters without the taint.
+      tolerations:
+        - key: "kubernetes.azure.com/scalesetpriority"
+          operator: "Equal"
+          value: "spot"
+          effect: "NoSchedule"
       containers:
         - name: keycloak
           image: quay.io/keycloak/keycloak:26.4.7
