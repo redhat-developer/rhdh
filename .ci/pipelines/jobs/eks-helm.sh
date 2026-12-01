@@ -31,6 +31,8 @@ handle_eks_helm() {
 
   cluster_setup_k8s_helm
 
+  keycloak::deploy || return 1
+
   EKS_INSTANCE_DOMAIN_NAME=$(aws::generate_domain_name)
   K8S_CLUSTER_ROUTER_BASE=$EKS_INSTANCE_DOMAIN_NAME
   export K8S_CLUSTER_ROUTER_BASE EKS_INSTANCE_DOMAIN_NAME
