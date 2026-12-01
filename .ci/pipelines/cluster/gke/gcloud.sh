@@ -39,4 +39,6 @@ gcloud_ssl_cert_create() {
 cleanup_gke() {
   uninstall_olm
   delete_rhdh_operator
+  # The GKE cluster is long-lived; release the Keycloak load balancer.
+  keycloak::delete
 }
