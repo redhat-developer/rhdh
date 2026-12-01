@@ -50,10 +50,10 @@ keycloak::deploy() {
     --from-literal=KC_BOOTSTRAP_ADMIN_USERNAME=admin \
     --from-literal=KC_BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -hex 16)" \
     --from-literal=RHDH_CLIENT_SECRET="${client_secret}" \
-    --from-literal=RHDH_QE_USERNAME="${KEYCLOAK_USER}" \
-    --from-literal=RHDH_QE_2_USERNAME="${KEYCLOAK_USER2}" \
-    --from-literal=RHDH_QE_PASSWORD="${KEYCLOAK_USER_PASS}" \
-    --from-literal=RHDH_QE_2_PASSWORD="${KEYCLOAK_USER2_PASS}" > /dev/null || return 1
+    --from-literal=KEYCLOAK_USER="${KEYCLOAK_USER}" \
+    --from-literal=KEYCLOAK_USER2="${KEYCLOAK_USER2}" \
+    --from-literal=KEYCLOAK_USER_PASS="${KEYCLOAK_USER_PASS}" \
+    --from-literal=KEYCLOAK_USER2_PASS="${KEYCLOAK_USER2_PASS}" > /dev/null || return 1
   common::create_configmap_from_file "keycloak-realm" "${ns}" "realm.json" "${resources}/realm.json" || return 1
   oc apply --namespace="${ns}" -f "${resources}/keycloak.yaml" || return 1
 
