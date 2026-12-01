@@ -2251,13 +2251,13 @@ arches:
     name: shadow-utils-subid
     evr: 2:4.15.0-13.el10
     sourcerpm: shadow-utils-4.15.0-13.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/s/sqlite-libs-3.46.1-6.el10_2.aarch64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/s/sqlite-libs-3.46.1-7.el10_3.aarch64.rpm
     repoid: ubi-10-for-aarch64-baseos-rpms
-    size: 752983
-    checksum: sha256:1a108ada4be98f4ab5ee351d7003b2ee4b24fe364db20b1c21255c4a3eefaacd
+    size: 753247
+    checksum: sha256:7c97e982a633e525a7abb9aa0e41a79f4382e5c87d3e4c9b091fdcae269f7bc3
     name: sqlite-libs
-    evr: 3.46.1-6.el10_2
-    sourcerpm: sqlite-3.46.1-6.el10_2.src.rpm
+    evr: 3.46.1-7.el10_3
+    sourcerpm: sqlite-3.46.1-7.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/s/subscription-manager-1.30.16-1.el10.aarch64.rpm
     repoid: ubi-10-for-aarch64-baseos-rpms
     size: 1016979
@@ -3687,12 +3687,12 @@ arches:
     checksum: sha256:c38f2f54d05a47bb2c85ff0229ba8d9ed469b2096077b0d433dc48d4bd792bbd
     name: shadow-utils
     evr: 2:4.15.0-13.el10
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/source/SRPMS/Packages/s/sqlite-3.46.1-6.el10_2.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/source/SRPMS/Packages/s/sqlite-3.46.1-7.el10_3.src.rpm
     repoid: ubi-10-for-aarch64-baseos-source-rpms
-    size: 27851325
-    checksum: sha256:dce35d08c439f9d2a2b120af2a7eb3d07be7f3cf3e6e0796a9e87cdc6d0f2c19
+    size: 27873494
+    checksum: sha256:722b919078e3f086749f32c86f99095bd6ee6c2b2cf035f6648c54b99659fe48
     name: sqlite
-    evr: 3.46.1-6.el10_2
+    evr: 3.46.1-7.el10_3
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/source/SRPMS/Packages/s/subscription-manager-1.30.16-1.el10.src.rpm
     repoid: ubi-10-for-aarch64-baseos-source-rpms
     size: 2369562
