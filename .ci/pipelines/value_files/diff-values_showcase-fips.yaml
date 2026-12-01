@@ -38,6 +38,9 @@ extraEnv:
     value: "true"
   - name: NODE_TLS_REJECT_UNAUTHORIZED
     value: "1"
+  # FIPS root CA (redis-certs ca.crt); it also signs the ingress wildcard served by the Keycloak Route.
+  - name: NODE_EXTRA_CA_CERTS
+    value: /opt/app-root/src/redis-ca.pem
   - name: NODE_ENV
     value: "production"
 
