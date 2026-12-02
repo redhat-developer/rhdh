@@ -36,7 +36,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.number || github.ref }}
+  # event_name keeps the nightly from cancelling, or being cancelled by, a push to main.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -114,19 +115,18 @@ jobs:
         run: yarn e2e:local:visual
 
       - name: Upload Playwright report (visual)
-        if: ${{ !cancelled() && steps.visual.outcome != 'skipped' }}
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: playwright-report-local-visual
           path: e2e-tests/playwright-report-local-visual
           retention-days: 7
 
-      # On a mismatch, re-render every baseline here and publish them, so a
-      # legitimate change is refreshed by committing this artifact (README).
+      # On failure, re-render the mismatched baselines here and publish the set (README).
       - name: Render visual baselines
         if: ${{ !cancelled() && steps.visual.outcome == 'failure' }}
         working-directory: ./e2e-tests
-        run: yarn e2e:local:visual --update-snapshots=all
+        run: yarn e2e:local:visual --update-snapshots=changed
 
       - name: Upload visual baselines
         if: ${{ !cancelled() && steps.visual.outcome == 'failure' }}

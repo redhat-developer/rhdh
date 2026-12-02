@@ -3,20 +3,11 @@ import { defineConfig } from "@playwright/test";
 import base from "./playwright.local.config";
 import { harnessReporters, isCI } from "./playwright/support/local-harness-servers";
 
-/**
- * Visual regression on the cluster-free harness (RHIDP-16227).
- *
- *   yarn --cwd e2e-tests e2e:local:visual:container   # local, browser in the CI image
- *   yarn --cwd e2e-tests e2e:local:visual             # CI (already in that image)
- *
- * Baselines are only meaningful when rendered by the browser CI uses: the
- * pinned Playwright image of .github/workflows/e2e-cluster-free.yaml. Outside
- * CI the browser must run in that image (local-harness/visual-browser.sh sets
- * PW_TEST_CONNECT_WS_ENDPOINT); a host browser renders different fonts.
- */
-
-const remoteBrowser = process.env.PW_TEST_CONNECT_WS_ENDPOINT;
-if (!isCI && (remoteBrowser === undefined || remoteBrowser === "")) {
+// Visual regression (RHIDP-16227). Baselines come from the CI image's browser, so
+// outside CI a remote browser is required (local-harness/visual-browser.sh).
+const endpoint = process.env.PW_TEST_CONNECT_WS_ENDPOINT;
+const remoteBrowser = endpoint === undefined || endpoint === "" ? undefined : endpoint;
+if (!isCI && remoteBrowser === undefined) {
   throw new Error(
     "Visual tests must render in the pinned CI browser image. Run them through " +
       "`yarn e2e:local:visual:container` (local-harness/visual-browser.sh).",
@@ -38,7 +29,7 @@ export default defineConfig({
     viewport: { width: 1280, height: 800 },
     // The browser in the container reaches the host dev servers through the client.
     connectOptions:
-      remoteBrowser === undefined || remoteBrowser === ""
+      remoteBrowser === undefined
         ? undefined
         : { wsEndpoint: remoteBrowser, exposeNetwork: "<loopback>" },
   },
