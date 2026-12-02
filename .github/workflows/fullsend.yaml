@@ -39,7 +39,7 @@ jobs:
         )
         || (
           github.event.issue.pull_request != null
-          && startsWith(github.event.comment.body, '/fs-cve-pr-review')
+          && github.event.comment.body == '/fs-cve-pr-review'
         )
       )
     permissions:
