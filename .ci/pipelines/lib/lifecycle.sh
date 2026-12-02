@@ -32,21 +32,25 @@ lifecycle::fetch() {
   printf '%s\n' "${body}"
 }
 
-# jq: a phase's end date as YYYY-MM-DD, or empty when it is not a date ("N/A").
-readonly _LIFECYCLE_JQ_PHASE_END_DEF='def phase_end: (.end_date // "") | .[:10] | select(test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"));'
+# jq: phase dates as YYYY-MM-DD, skipping values that are not dates ("N/A").
+readonly _LIFECYCLE_JQ_DATE_DEFS='
+  def day: (. // "") | .[:10] | select(test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"));
+  def phase_end: .end_date | day;
+  def phase_dates: (.start_date, .end_date) | day;
+'
 
 # Print the X.Y versions in support on a date, oldest first.
-# Support comes from the phase end dates, never the lagging "type" field: a
-# version is supported when it has reached GA and any phase still runs on $2.
+# Only phase dates are read, never phase names or the lagging "type" field: a
+# version is supported when its earliest date (GA) has passed and its latest
+# end date has not.
 # Args: $1 - lifecycle JSON; $2 - date (YYYY-MM-DD)
 lifecycle::supported_versions() {
   local json=$1 today=$2 versions
   # Capture first: piping jq into sort would hide a jq failure.
-  versions=$(jq -r --arg today "${today}" "${_LIFECYCLE_JQ_PHASE_END_DEF}"'
+  versions=$(jq -r --arg today "${today}" "${_LIFECYCLE_JQ_DATE_DEFS}"'
     .data[0].versions[]
     | select(.name | test("^[0-9]+\\.[0-9]+$"))
-    | select([.phases[] | select(.name == "General availability")] as $ga
-        | ($ga | length) == 0 or (($ga[0] | phase_end) // "9999") <= $today)
+    | select([.phases[] | phase_dates] | min // "9999" | . <= $today)
     | select([.phases[] | phase_end] | max // "" | . >= $today)
     | .name
   ' <<< "${json}") || return 1
@@ -57,7 +61,7 @@ lifecycle::supported_versions() {
 # Args: $1 - lifecycle JSON; $2 - date (YYYY-MM-DD)
 lifecycle::extended_support_versions() {
   local json=$1 today=$2 versions
-  versions=$(jq -r --arg today "${today}" --arg re "${LIFECYCLE_EXTENDED_PHASE_REGEX}" "${_LIFECYCLE_JQ_PHASE_END_DEF}"'
+  versions=$(jq -r --arg today "${today}" --arg re "${LIFECYCLE_EXTENDED_PHASE_REGEX}" "${_LIFECYCLE_JQ_DATE_DEFS}"'
     .data[0].versions[]
     | select(.name | test("^[0-9]+\\.[0-9]+$"))
     | select(any(.phases[] | select(.name | test($re; "i")); (phase_end // "") >= $today))

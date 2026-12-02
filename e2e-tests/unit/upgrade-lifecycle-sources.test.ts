@@ -142,11 +142,27 @@ function variant(edit: (versions: unknown[]) => unknown[]): string {
 }
 
 describe("lifecycle::upgrade_sources", () => {
-  it("counts a version listed without a GA phase as released", () => {
+  it("reads release and support from dates, not phase names", () => {
     const url = variant((versions) => [
       {
         name: "2.0",
-        phases: [{ name: "Full support", end_date: "2027-01-01T00:00:00.000Z" }],
+        phases: [
+          {
+            name: "Renamed phase",
+            start_date: "2026-08-01T00:00:00.000Z",
+            end_date: "2027-01-01T00:00:00.000Z",
+          },
+        ],
+      },
+      {
+        name: "1.11",
+        phases: [
+          {
+            name: "Renamed phase",
+            start_date: "2027-01-01T00:00:00.000Z",
+            end_date: "2027-06-01T00:00:00.000Z",
+          },
+        ],
       },
       ...versions,
     ]);
