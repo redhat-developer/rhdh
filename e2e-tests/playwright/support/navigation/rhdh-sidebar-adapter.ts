@@ -7,6 +7,11 @@ export function getRhdhSidebarNavigation(page: Page): Locator {
     .first();
 }
 
+/** The rendered sidebar drawer; the sidebar root itself is a zero-width fixed box. */
+export function getRhdhSidebarDrawer(page: Page): Locator {
+  return page.getByTestId("sidebar-root").locator(":scope > div").first();
+}
+
 /**
  * The sidebar menu link labelled `linkName`. The text filter skips the company
  * logo link, which is also named "Home" when no global header hides it (e.g. 404).
