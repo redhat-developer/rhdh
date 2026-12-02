@@ -17,18 +17,6 @@ Common utilities.
 Functions: `common::oc_login`, `common::sed_inplace`, `common::get_release_stream`,
 `common::get_previous_release_version`
 
-### `lifecycle.sh`
-
-RHDH support windows from the Red Hat Product Life Cycles API. Support is computed from phase dates,
-not phase names or the API's `type` field; only the EUS/LTS check matches phase names. The upgrade
-job takes its baseline from here and falls back to `common::get_previous_release_version` when the
-API is unreachable, returns an unparsable response, or lists no older supported version.
-`LIFECYCLE_API_URL` and `LIFECYCLE_TODAY` (YYYY-MM-DD) override the endpoint and the run date.
-
-Functions: `lifecycle::fetch`, `lifecycle::supported_versions`,
-`lifecycle::extended_support_versions`, `lifecycle::upgrade_sources`,
-`lifecycle::resolve_upgrade_source`
-
 ### `k8s-wait.sh`
 
 Kubernetes wait/polling operations.
