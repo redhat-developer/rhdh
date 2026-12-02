@@ -41,7 +41,6 @@ const lineup: Version[] = [
   release("2.1", "2026-11-10", "2027-03-09", "2027-09-10"),
   release("1.10", "2026-06-10", "2026-11-09", "2027-03-09"),
   release("1.9", "2026-03-04", "2026-06-10", "2026-11-09"),
-  release("1.8", "2025-11-11", "2026-03-04", "2026-06-10"),
 ];
 // A released 2.2 is not listed yet; this lineup adds it as announced but unreleased.
 const withUnreleased: Version[] = [
@@ -64,7 +63,7 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-const branches = ["release-1.8", "release-1.9", "release-1.10", "release-2.1", "release-2.2"];
+const branches = ["release-1.9", "release-1.10", "release-2.1", "release-2.2"];
 
 // Sources the real script under errexit and nounset, like the CI entrypoint.
 // `git ls-remote` is stubbed with `branches`; everything else is real.
@@ -175,7 +174,7 @@ describe("lifecycle::previous_y_stream", () => {
   });
 
   it.each([
-    ["the API lists nothing older", "1.8", {}, "no released stream before 1.8"],
+    ["the API lists nothing older", "1.9", {}, "no released stream before 1.9"],
     ["the API is unreachable", "2.1", { api: unreachable }, "API unreachable"],
     ["LIFECYCLE_TODAY is not YYYY-MM-DD", "2.1", { today: "2026/12/02" }, "must be YYYY-MM-DD"],
     ["the stream is not X.Y", "main", {}, "expected an X.Y stream"],
@@ -195,9 +194,7 @@ describe("lifecycle::active_branches", () => {
 
   it("keeps every branch, asking the API once, when it is unreachable", () => {
     const result = run("lifecycle::active_branches", { api: unreachable });
-    expect(result.lines).toEqual([
-      "release-1.8 release-1.9 release-1.10 release-2.1 release-2.2 main",
-    ]);
+    expect(result.lines).toEqual(["release-1.9 release-1.10 release-2.1 release-2.2 main"]);
     expect(result.stderr.match(/API unreachable/gu)).toHaveLength(1);
   });
 
