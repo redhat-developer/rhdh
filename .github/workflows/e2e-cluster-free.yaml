@@ -122,14 +122,25 @@ jobs:
           path: e2e-tests/playwright-report-local-visual
           retention-days: 7
 
-      # On failure, re-render the mismatched baselines here and publish the set (README).
+      # On failure, re-render the mismatched baselines here and publish the set
+      # (README). A failure that is not a mismatch changes no PNG: no artifact.
       - name: Render visual baselines
+        id: render
         if: ${{ !cancelled() && steps.visual.outcome == 'failure' }}
         working-directory: ./e2e-tests
-        run: yarn e2e:local:visual --update-snapshots=changed
+        run: |
+          snapshot() { find playwright/visual/__screenshots__ -type f -exec sha256sum {} + | sort; }
+          before=$(snapshot)
+          yarn e2e:local:visual --update-snapshots=changed
+          if [[ "$(snapshot)" == "${before}" ]]; then
+            echo "::warning::No baseline changed; the visual failure was not a screenshot mismatch"
+            echo "changed=false" >> "${GITHUB_OUTPUT}"
+          else
+            echo "changed=true" >> "${GITHUB_OUTPUT}"
+          fi
 
       - name: Upload visual baselines
-        if: ${{ !cancelled() && steps.visual.outcome == 'failure' }}
+        if: ${{ !cancelled() && steps.render.outputs.changed == 'true' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: visual-baselines

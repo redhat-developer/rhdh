@@ -14,23 +14,29 @@ function dynamicContentMasks(page: Page): Locator[] {
   ];
 }
 
-/** Waits for webfonts and pending images so the first paint is not captured. */
+/**
+ * Waits for webfonts and eager images so the first paint is not captured.
+ * Bounded: a lazy or stalled image must not hang the test; toHaveScreenshot
+ * still waits for two identical frames afterwards.
+ */
 async function waitForStablePaint(page: Page): Promise<void> {
-  await page.waitForLoadState("networkidle");
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await Promise.all(
-      [...document.images]
-        .filter((image) => !image.complete)
-        .map(
-          (image) =>
-            new Promise((resolve) => {
-              image.addEventListener("load", resolve, { once: true });
-              image.addEventListener("error", resolve, { once: true });
-            }),
-        ),
-    );
-  });
+  await page.evaluate(async (timeoutMs) => {
+    const images = [...document.images]
+      .filter((image) => !image.complete && image.loading !== "lazy")
+      .map(
+        (image) =>
+          new Promise((resolve) => {
+            image.addEventListener("load", resolve, { once: true });
+            image.addEventListener("error", resolve, { once: true });
+          }),
+      );
+    await Promise.race([
+      Promise.all([document.fonts.ready, ...images]),
+      new Promise((resolve) => {
+        setTimeout(resolve, timeoutMs);
+      }),
+    ]);
+  }, 10_000);
 }
 
 /** Compares `target` (default: the viewport) to the committed baseline `name`. */
