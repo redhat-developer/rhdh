@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +14,8 @@ const fixtures = fileURLToPath(
 const recorded = `file://${join(fixtures, "rhdh.json")}`;
 // Same data plus an unreleased 2.2 and an extended update support phase on 1.10.
 const withEus = `file://${join(fixtures, "rhdh-eus.json")}`;
+// "N/A" end dates, as OpenShift publishes for EUS phases a version does not get.
+const undated = `file://${join(fixtures, "rhdh-undated.json")}`;
 
 let root: string;
 
@@ -25,14 +27,15 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-// Source the real library; only the release-branch fallback is stubbed.
+// Source the real library under openshift-ci-tests.sh's errexit and nounset;
+// only the release-branch fallback is stubbed.
 function run(script: string, env: Record<string, string> = {}) {
   const result = spawnSync(
     "/bin/bash",
     [
       "--noprofile",
       "--norc",
-      "-ec",
+      "-euc",
       `
 source "$DIR/lib/lifecycle.sh"
 common::get_previous_release_version() { echo "branch-fallback-for-$1"; }
@@ -99,6 +102,23 @@ describe("lifecycle::supported_versions", () => {
   });
 });
 
+describe("undated phases", () => {
+  it("does not treat an N/A extended phase as active", () => {
+    const result = run(
+      `${json(undated)}; lifecycle::extended_support_versions "$json" 2026-12-02`,
+    );
+    expect(result.status).toBe(0);
+    expect(result.lines).toEqual([]);
+  });
+
+  it("treats a version with an N/A GA date as not released", () => {
+    const result = run(
+      `${json(undated)}; lifecycle::supported_versions "$json" 2026-12-02`,
+    );
+    expect(result.lines).toEqual(["1.10", "2.1"]);
+  });
+});
+
 describe("lifecycle::extended_support_versions", () => {
   it("is empty while no RHDH version has an extended phase", () => {
     const result = run(
@@ -116,7 +136,67 @@ describe("lifecycle::extended_support_versions", () => {
   });
 });
 
+function recordedVersions(): unknown[] {
+  const document: unknown = JSON.parse(
+    readFileSync(join(fixtures, "rhdh.json"), "utf8"),
+  );
+  if (
+    typeof document === "object" &&
+    document !== null &&
+    "data" in document &&
+    Array.isArray(document.data)
+  ) {
+    const product: unknown = document.data.at(0);
+    if (
+      typeof product === "object" &&
+      product !== null &&
+      "versions" in product &&
+      Array.isArray(product.versions)
+    ) {
+      return product.versions;
+    }
+  }
+  throw new Error("rhdh.json no longer has data[0].versions");
+}
+
+// Writes the recorded response with `edit` applied to its version list.
+function variant(edit: (versions: unknown[]) => unknown[]): string {
+  const path = join(root, "variant.json");
+  writeFileSync(
+    path,
+    JSON.stringify({ data: [{ versions: edit(recordedVersions()) }] }),
+  );
+  return `file://${path}`;
+}
+
 describe("lifecycle::upgrade_sources", () => {
+  it("counts a version listed without a GA phase as released", () => {
+    const url = variant((versions) => [
+      {
+        name: "2.0",
+        phases: [
+          { name: "Full support", end_date: "2027-01-01T00:00:00.000Z" },
+        ],
+      },
+      ...versions,
+    ]);
+    const result = run(
+      `${json(url)}; lifecycle::upgrade_sources "$json" 2.2 2026-12-02`,
+    );
+    expect(result.lines).toEqual(["1.10", "2.0", "2.1"]);
+  });
+
+  it("fails instead of returning a partial list when a version is malformed", () => {
+    const url = variant((versions) => [
+      ...versions,
+      { name: "1.0", phases: null },
+    ]);
+    const result = run(
+      `${json(url)}; lifecycle::upgrade_sources "$json" 2.2 2026-12-02 || echo failed`,
+    );
+    expect(result.lines).toEqual(["failed"]);
+  });
+
   it("returns supported versions below a stream the API does not list yet", () => {
     const result = run(
       `${json(recorded)}; lifecycle::upgrade_sources "$json" 2.2 2026-12-02`,
@@ -144,6 +224,16 @@ describe("lifecycle::resolve_upgrade_source", () => {
       "Upgrade source 2.1 from the Product Life Cycles API",
     );
     expect(result.stderr).toContain("chained hops): 1.10");
+  });
+
+  it("logs no older or direct hops when the baseline is the only source", () => {
+    const result = run(`lifecycle::resolve_upgrade_source 2.1`, {
+      LIFECYCLE_API_URL: withEus,
+      LIFECYCLE_TODAY: "2027-06-01",
+    });
+    expect(result.lines).toEqual(["1.10"]);
+    expect(result.stderr).not.toContain("chained hops");
+    expect(result.stderr).not.toContain("direct hops");
   });
 
   it("logs extended-support versions for a direct hop", () => {
@@ -175,6 +265,37 @@ describe("lifecycle::resolve_upgrade_source", () => {
     expect(result.status).toBe(0);
     expect(result.lines).toEqual(["branch-fallback-for-2.2"]);
     expect(result.stderr).toContain("returned no RHDH versions");
+  });
+
+  it("rejects a current stream that is not X.Y", () => {
+    const result = run(`lifecycle::resolve_upgrade_source main`, {
+      LIFECYCLE_API_URL: recorded,
+    });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("must be X.Y, got 'main'");
+  });
+
+  it("falls back when a version in the response is malformed", () => {
+    const url = variant((versions) => [
+      ...versions,
+      { name: "1.0", phases: null },
+    ]);
+    const result = run(`lifecycle::resolve_upgrade_source 2.2`, {
+      LIFECYCLE_API_URL: url,
+      LIFECYCLE_TODAY: "2026-12-02",
+    });
+    expect(result.status).toBe(0);
+    expect(result.lines).toEqual(["branch-fallback-for-2.2"]);
+    expect(result.stderr).toContain("Could not parse");
+  });
+
+  it("rejects a LIFECYCLE_TODAY that is not YYYY-MM-DD", () => {
+    const result = run(`lifecycle::resolve_upgrade_source 2.2`, {
+      LIFECYCLE_API_URL: recorded,
+      LIFECYCLE_TODAY: "2026/12/02",
+    });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("must be YYYY-MM-DD");
   });
 
   it("falls back when the API lists nothing older than the current stream", () => {
