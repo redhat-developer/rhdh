@@ -40,7 +40,7 @@ readonly _LIFECYCLE_JQ_DATE_DEFS='
 '
 
 # Print the X.Y versions in support on a date, oldest first.
-# Only phase dates are read, never phase names or the lagging "type" field: a
+# Reads phase dates only, never phase names or the lagging "type" field: a
 # version is supported when its earliest date (GA) has passed and its latest
 # end date has not.
 # Args: $1 - lifecycle JSON; $2 - date (YYYY-MM-DD)
@@ -58,6 +58,7 @@ lifecycle::supported_versions() {
 }
 
 # Print the X.Y versions inside an extended (EUS/LTS) phase on a date, oldest first.
+# The API marks no phase as extended, so this one matches phase names.
 # Args: $1 - lifecycle JSON; $2 - date (YYYY-MM-DD)
 lifecycle::extended_support_versions() {
   local json=$1 today=$2 versions
@@ -70,15 +71,14 @@ lifecycle::extended_support_versions() {
   [[ -z "${versions}" ]] || sort -V <<< "${versions}"
 }
 
-# Print the versions from stdin that are older than $1, keeping their order.
+# Print the versions from stdin that are older than $1, oldest first.
 _lifecycle::older_than() {
-  local current=$1 version
-  while IFS= read -r version; do
-    [[ -z "${version}" || "${version}" == "${current}" ]] && continue
-    if [[ "$(printf '%s\n%s\n' "${version}" "${current}" | sort -V | head -n1)" == "${version}" ]]; then
-      echo "${version}"
-    fi
-  done
+  local current=$1
+  {
+    grep -v '^$' || true
+    echo "${current}"
+  } | sort -uV \
+    | awk -v current="${current}" '$0 == current { exit } { print }'
 }
 
 # Print supported versions older than the current stream, oldest first.
