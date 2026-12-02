@@ -1,10 +1,8 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-/**
- * Content that changes between runs without a layout change. Masked in every
- * visual assertion, so a spec never needs its own ad-hoc mask for these.
- */
-export function dynamicContentMasks(page: Page): Locator[] {
+// Content that changes between runs without a layout change; masked everywhere.
+// MUI gives avatars and badges no role or test id, so classes are the only hook.
+function dynamicContentMasks(page: Page): Locator[] {
   return [
     // timestamps and relative dates
     page.locator("time"),
@@ -35,18 +33,14 @@ async function waitForStablePaint(page: Page): Promise<void> {
   });
 }
 
-/**
- * Compares `target` (the whole viewport by default) to the committed baseline
- * `name`, masking dynamic content. Comparison options live in
- * playwright.local-visual.config.ts.
- */
+/** Compares `target` (default: the viewport) to the committed baseline `name`. */
 export async function expectVisualMatch(
   page: Page,
   name: string,
-  options: { target?: Locator; mask?: Locator[] } = {},
+  options: { target?: Locator } = {},
 ): Promise<void> {
   await waitForStablePaint(page);
-  const mask = [...dynamicContentMasks(page), ...(options.mask ?? [])];
+  const mask = dynamicContentMasks(page);
   if (options.target === undefined) {
     await expect(page).toHaveScreenshot(name, { mask });
   } else {

@@ -25,7 +25,8 @@ config is `playwright.local-visual.config.ts`.
 - **Platform pinning.** A baseline is only valid for the browser that rendered it.
   Baselines are rendered by the Playwright image the workflow job runs in
   (`mcr.microsoft.com/playwright`, pinned by digest). Outside CI the config refuses
-  to run unless the browser runs in that image.
+  to run without a remote browser, which `e2e:local:visual:container` starts in
+  that image.
 - **Masking.** Timestamps, avatars and counters are masked for every screenshot by
   `expectVisualMatch` in `playwright/support/visual/screenshot.ts`. Add dynamic
   content there, not as a per-spec mask. Animations, transitions and the caret are
@@ -35,13 +36,14 @@ config is `playwright.local-visual.config.ts`.
 
 ### Refreshing baselines after an intended UI change
 
-When a visual check fails, the workflow renders every baseline again in the same
-container and uploads them as the `visual-baselines` artifact. Review the diff in
-the `playwright-report-local-visual` artifact first, then commit the new
-baselines:
+When a visual check fails, the workflow re-renders the mismatched baselines in the
+same container and uploads the full set as the `visual-baselines` artifact. Review
+the diff in the `playwright-report-local-visual` artifact first, then replace the
+baselines with it (`gh run download` refuses to overwrite files):
 
 ```bash
-gh run download <run-id> -n visual-baselines -D e2e-tests/playwright/visual/__screenshots__
+rm -rf e2e-tests/playwright/visual/__screenshots__ &&
+  gh run download <run-id> -n visual-baselines -D e2e-tests/playwright/visual/__screenshots__
 ```
 
 ### Running locally
@@ -51,12 +53,12 @@ image with Docker or Podman. The harness servers run on the host:
 
 ```bash
 yarn --cwd e2e-tests e2e:local:visual:container                      # compare
-yarn --cwd e2e-tests e2e:local:visual:container --update-snapshots   # re-render
+yarn --cwd e2e-tests e2e:local:visual:container --update-snapshots   # re-render (amd64 only)
 ```
 
 The container uses the host's native architecture, because Chromium crashes under
 amd64 emulation. CI renders on amd64, so on an arm64 machine, such as Apple
-Silicon, use the local run to debug. Take the baselines you commit from the CI
+Silicon, the script refuses `--update-snapshots`; take the baselines from the CI
 artifact.
 
 ## Local Test Runner
