@@ -27,7 +27,9 @@
     "fmt:check": "oxfmt --check .",
     "shellcheck": "git ls-files -z '*.sh' | xargs -0 shellcheck --severity=warning --color=always",
     "e2e:local": "playwright test --config=playwright.local.config.ts",
-    "e2e:local:default-language": "playwright test --config=playwright.local-default-language.config.ts"
+    "e2e:local:default-language": "playwright test --config=playwright.local-default-language.config.ts",
+    "e2e:local:visual": "playwright test --config=playwright.local-visual.config.ts",
+    "e2e:local:visual:container": "./local-harness/visual-browser.sh"
   },
   "dependencies": {
     "@backstage/types": "1.2.2",
