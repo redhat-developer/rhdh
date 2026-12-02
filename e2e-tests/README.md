@@ -29,17 +29,19 @@ config is `playwright.local-visual.config.ts`.
   that image.
 - **Masking.** Timestamps, avatars and counters are masked for every screenshot by
   `expectVisualMatch` in `playwright/support/visual/screenshot.ts`. Add dynamic
-  content there, not as a per-spec mask. Animations, transitions and the caret are
-  disabled (`playwright/visual/screenshot.css`).
+  content there, not as a per-spec mask. The config disables animations and the
+  caret; `playwright/visual/screenshot.css` also hides scrollbars.
 - **No retries.** The visual run uses `retries: 0`, so a flaky screenshot fails
   instead of passing on a retry.
 
 ### Refreshing baselines after an intended UI change
 
-When a visual check fails, the workflow re-renders the mismatched baselines in the
-same container and uploads the full set as the `visual-baselines` artifact. Review
+When a visual check fails on a screenshot mismatch, the workflow re-renders the
+mismatched baselines in the same container and uploads the full set as the
+`visual-baselines` artifact. Review
 the diff in the `playwright-report-local-visual` artifact first, then replace the
-baselines with it (`gh run download` refuses to overwrite files):
+baselines with it from the repository root (`gh run download` refuses to
+overwrite files):
 
 ```bash
 rm -rf e2e-tests/playwright/visual/__screenshots__ &&
