@@ -9,6 +9,8 @@ readonly UPGRADE_JOBS_SOURCED=1
 source "$DIR"/lib/log.sh
 # shellcheck source=.ci/pipelines/lib/common.sh
 source "$DIR"/lib/common.sh
+# shellcheck source=.ci/pipelines/lib/lifecycle.sh
+source "$DIR"/lib/lifecycle.sh
 # shellcheck source=.ci/pipelines/utils.sh
 source "$DIR"/utils.sh
 # shellcheck source=.ci/pipelines/lib/testing.sh
@@ -104,7 +106,7 @@ handle_ocp_helm_upgrade() {
     save_overall_result 1
     exit 1
   fi
-  previous_release_version=$(common::get_previous_release_version "$current_release_version")
+  previous_release_version=$(lifecycle::resolve_upgrade_source "$current_release_version")
   if [[ -z "$previous_release_version" ]]; then
     log::error "Failed to determine latest release version. Exiting."
     save_overall_result 1
