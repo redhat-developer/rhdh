@@ -9,8 +9,6 @@ readonly UPGRADE_JOBS_SOURCED=1
 source "$DIR"/lib/log.sh
 # shellcheck source=.ci/pipelines/lib/common.sh
 source "$DIR"/lib/common.sh
-# shellcheck source=scripts/lifecycle.sh
-source "$DIR"/../../scripts/lifecycle.sh
 # shellcheck source=.ci/pipelines/utils.sh
 source "$DIR"/utils.sh
 # shellcheck source=.ci/pipelines/lib/testing.sh
@@ -106,10 +104,10 @@ handle_ocp_helm_upgrade() {
     save_overall_result 1
     exit 1
   fi
-  # Baseline: the previous Y-stream from the Product Life Cycles API, or the
-  # release-* branches when the API is unavailable.
-  if previous_release_version=$(lifecycle::previous_y_stream "$current_release_version"); then
-    log::info "Upgrade source ${previous_release_version} from the Product Life Cycles API"
+  # Baseline: the newest stream below this one that the Product Life Cycles API
+  # or a release-* branch knows, so a cut but unreleased stream is never skipped.
+  if previous_release_version=$(node "$DIR"/../../scripts/lifecycle.ts previous-y-stream "$current_release_version"); then
+    log::info "Upgrade source ${previous_release_version} from scripts/lifecycle.ts"
   else
     previous_release_version=$(common::get_previous_release_version "$current_release_version") || true
     log::warn "Upgrade source ${previous_release_version:-unknown} from release-* branches (fallback)"

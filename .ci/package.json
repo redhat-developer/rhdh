@@ -6,7 +6,7 @@
     "node": "24"
   },
   "scripts": {
-    "shellcheck": "git ls-files -z '*.sh' ../scripts/lifecycle.sh | xargs -0 shellcheck --severity=warning --color=always",
+    "shellcheck": "git ls-files -z '*.sh' | xargs -0 shellcheck --severity=warning --color=always",
     "prettier:check": "prettier --check \"**/*.{sh,md,yaml,yml}\"",
     "prettier:fix": "prettier --write \"**/*.{sh,md,yaml,yml}\""
   },
