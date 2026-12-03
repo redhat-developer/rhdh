@@ -200,6 +200,14 @@ handle_ocp_helm_upgrade() {
     log::info "PostgreSQL major versions match; skipping database migration"
     # Keep the target chart's PostgreSQL, as a customer would. Swapping in the CI
     # image can move to an older minor that rejects what the newer one wrote.
+    # The chart must then stay on the same major, or it would start a new major
+    # on the old data directory.
+    local chart_postgres_major
+    chart_postgres_major=$(postgres::chart_major "${HELM_CHART_URL}" "${CHART_VERSION}")
+    if [[ "${chart_postgres_major}" != "${previous_postgres_major}" ]]; then
+      log::error "Chart ${CHART_VERSION} deploys PostgreSQL ${chart_postgres_major}, the baseline runs ${previous_postgres_major}; this upgrade needs a migration"
+      return 1
+    fi
     UPGRADE_PHASE="target-deploy"
     initiate_upgrade_deployments "${RELEASE_NAME}" "${NAME_SPACE}" "${url}" --chart-postgresql
   fi

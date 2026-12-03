@@ -654,6 +654,10 @@ initiate_upgrade_deployments() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --replicas)
+        [[ $# -ge 2 ]] || {
+          log::error "initiate_upgrade_deployments: --replicas needs a value"
+          return 1
+        }
         extra_params+=(--set "replicaCount=$2")
         shift 2
         ;;

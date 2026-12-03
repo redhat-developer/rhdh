@@ -6,8 +6,9 @@ import { describe, expect, it } from "vitest";
 
 const pipelines = fileURLToPath(new URL("../../.ci/pipelines", import.meta.url));
 
-// Sources the real pipeline helpers with helm stubbed to print its arguments.
-function deploy(...options: string[]) {
+// Runs a script against the real pipeline helpers, with helm stubbed to print
+// its arguments unless the script redefines it.
+function run(script: string, ...args: string[]) {
   return spawnSync(
     // bash from PATH: macOS /bin/bash 3.2 rejects empty arrays under nounset.
     "bash",
@@ -17,12 +18,13 @@ function deploy(...options: string[]) {
       "-euc",
       `
 source "$DIR/utils.sh"
+source "$DIR/lib/postgres.sh"
 helm() { printf '%s\\n' "$@"; }
 oc() { :; }
-initiate_upgrade_deployments rhdh showcase url "$@"
+${script}
 `,
-      "deploy",
-      ...options,
+      "run",
+      ...args,
     ],
     {
       encoding: "utf8",
@@ -45,6 +47,10 @@ initiate_upgrade_deployments rhdh showcase url "$@"
       },
     },
   );
+}
+
+function deploy(...options: string[]) {
+  return run('initiate_upgrade_deployments rhdh showcase url "$@"', ...options);
 }
 
 // The --set values helm received, in order.
@@ -89,10 +95,34 @@ describe("initiate_upgrade_deployments", () => {
     expect(sets(result.stdout)).toContain("replicaCount=0");
   });
 
+  it("rejects --replicas without a value", () => {
+    const result = deploy("--replicas");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("--replicas needs a value");
+  });
+
   it("rejects an unknown option without calling helm", () => {
     const result = deploy("0");
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("unknown option '0'");
     expect(result.stdout).not.toContain("upgrade");
+  });
+});
+
+describe("postgres::chart_major", () => {
+  it("reads the major from the chart's default PostgreSQL repository", () => {
+    const result = run(`
+helm() { printf 'postgresql:\\n  image:\\n    repository: rhel10/postgresql-19\\n'; }
+postgres::chart_major oci://quay.io/rhdh/chart 2.3-1-CI`);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout.trim()).toBe("19");
+  });
+
+  it("fails when the chart sets no PostgreSQL repository", () => {
+    const result = run(`
+helm() { printf 'image:\\n  tag: next\\n'; }
+postgres::chart_major oci://quay.io/rhdh/chart 2.3-1-CI`);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("Cannot determine PostgreSQL major");
   });
 });
