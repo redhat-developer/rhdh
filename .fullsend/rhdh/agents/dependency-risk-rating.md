@@ -1,7 +1,7 @@
 ---
 name: dependency-risk-rating
 description: Rate the risk of a dependency update on an issue or pull request.
-tools: Bash(jq,node,tar,mkdir,find,cat,ls), Skill
+tools: Bash(jq,node,tar,mkdir,find,cat,ls,/sandbox/workspace/bin/fullsend-check-output), Skill
 model: claude-sonnet-5-5
 skills:
   - dependency-risk-rating

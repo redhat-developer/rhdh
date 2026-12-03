@@ -70,6 +70,26 @@ host_files:
 pre_script: rhdh/scripts/pre-dependency-risk-rating.sh
 post_script: rhdh/scripts/post-dependency-risk-rating.sh
 
+# Enforce the result contract before the post-script comments. Without it a
+# `complete` payload could omit risk/score/versions and still be posted — the
+# post-script only checks that the JSON parses, that status is allowlisted and
+# that comment is non-empty. The runner skips the post-script entirely when
+# validation does not pass, so nothing reaches the PR.
+# `schema` also exports FULLSEND_OUTPUT_SCHEMA into the sandbox, which is what
+# makes the agent's own `fullsend-check-output` self-check work.
+validation_loop:
+  script: rhdh/scripts/validate-output-schema.sh
+  schema: rhdh/schemas/dependency-risk-rating-result.schema.json
+  max_iterations: 2
+  # Host-side probe: the validator runs on the runner, not in the sandbox.
+  # The fullsend action installs jsonschema>=4.18.0, so this only catches a
+  # runner that skipped that step — and fails before the sandbox is created.
+  preflight_check: 'python3 -c "import jsonschema"'
+  # Without feedback the retry re-rolls blind. Append the failure so the
+  # second iteration knows which field the schema rejected.
+  feedback_mode: append
+
+# Per-iteration; max_iterations: 2 makes the worst case 40 minutes.
 timeout_minutes: 20
 
 overlays:
