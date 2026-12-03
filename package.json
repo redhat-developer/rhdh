@@ -1,6 +1,6 @@
 {
   "name": "root",
-  "version": "1.10.8",
+  "version": "1.10.9",
   "private": true,
   "engines": {
     "node": "24"
