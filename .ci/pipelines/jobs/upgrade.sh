@@ -112,6 +112,7 @@ handle_ocp_helm_upgrade() {
     save_overall_result 1
     exit 1
   fi
+  log::info "Upgrade source ${previous_release_version} from scripts/lifecycle.ts"
   export IMAGE_REPO_BASE="${IMAGE_REPO_BASE:-${QUAY_REPO_BASE:-$(common::default_hub_image_repo "release-${previous_release_version}")}}"
   export QUAY_REPO_BASE="${IMAGE_REPO_BASE}" # Keep QUAY_REPO_BASE in sync for backward compatibility
   if [[ -z "${CHART_VERSION_BASE:-}" ]]; then
