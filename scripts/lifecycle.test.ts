@@ -69,7 +69,7 @@ describe("parseReleases", () => {
       ),
     );
     assert.deepEqual(parsed, [
-      { name: "2.2", end: "" },
+      { name: "2.2", end: undefined },
       { name: "1.10", end: "2026-11-03" },
     ]);
   });
@@ -114,7 +114,7 @@ describe("isEol", () => {
 
   it("treats unlisted and undated versions as supported", () => {
     assert.equal(isEol("2.2", releases, "2030-01-01"), false);
-    assert.equal(isEol("2.2", [{ name: "2.2", end: "" }], "2030-01-01"), false);
+    assert.equal(isEol("2.2", [{ name: "2.2", end: undefined }], "2030-01-01"), false);
   });
 });
 
@@ -167,6 +167,28 @@ describe("parseBranchStreams", () => {
   });
 });
 
+// Serves the given statuses in turn, then 200 with `body`; counts requests.
+async function serve(statuses: number[], body = JSON.stringify(lineup)) {
+  let requests = 0;
+  const server = createServer((_request, reply) => {
+    const status = statuses[requests++] ?? 200;
+    reply.writeHead(status, { "content-type": "application/json" });
+    reply.end(status === 200 ? body : "{}");
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address !== null && typeof address === "object");
+  return {
+    url: `http://127.0.0.1:${address.port}/`,
+    requests: () => requests,
+    close: async () => {
+      server.close();
+      await once(server, "close");
+    },
+  };
+}
+
 async function readAll(stream: NodeJS.ReadableStream): Promise<string> {
   let text = "";
   for await (const chunk of stream) {
@@ -182,7 +204,10 @@ describe("CLI", () => {
     // A real repository, so git ls-remote runs as it does in CI.
     repo = mkdtempSync(join(tmpdir(), "rhdh-lifecycle-"));
     const git = (...args: string[]) =>
-      execFileSync("git", ["-C", repo, "-c", "commit.gpgsign=false", ...args], { stdio: "ignore" });
+      execFileSync("git", ["-C", repo, "-c", "commit.gpgsign=false", ...args], {
+        stdio: "ignore",
+        env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
+      });
     git("init", "-q", "-b", "main");
     git(
       "-c",
@@ -244,28 +269,6 @@ describe("CLI", () => {
     return { status, stdout, stderr };
   }
 
-  // Serves the given statuses in turn, then the lineup; counts requests.
-  async function serve(...statuses: number[]) {
-    let requests = 0;
-    const server = createServer((_request, reply) => {
-      const status = statuses[requests++] ?? 200;
-      reply.writeHead(status, { "content-type": "application/json" });
-      reply.end(status === 200 ? JSON.stringify(lineup) : "{}");
-    });
-    server.listen(0, "127.0.0.1");
-    await once(server, "listening");
-    const address = server.address();
-    assert.ok(address !== null && typeof address === "object");
-    return {
-      url: `http://127.0.0.1:${address.port}/`,
-      requests: () => requests,
-      close: async () => {
-        server.close();
-        await once(server, "close");
-      },
-    };
-  }
-
   it("prints the previous stream from the API and the branches", async () => {
     const result = await run(["previous-y-stream", "2.3"]);
     assert.equal(result.status, 0, result.stderr);
@@ -286,12 +289,15 @@ describe("CLI", () => {
     assert.equal(result.stdout, "1.8\n");
   });
 
-  it("answers from the API alone when git fails", async () => {
-    const missing = join(repo, "missing");
-    const previous = await run(["previous-y-stream", "2.2"], { repoUrl: missing });
-    assert.equal(previous.stdout, "2.1\n", previous.stderr);
-    assert.match(previous.stderr, /cannot list release branches/u);
-    assert.equal((await run(["active-branches"], { repoUrl: missing })).status, 1);
+  it("fails previous-y-stream when git fails, so a cut stream cannot be skipped", async () => {
+    const result = await run(["previous-y-stream", "2.3"], { repoUrl: join(repo, "missing") });
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /cannot list release branches/u);
+  });
+
+  it("fails active-branches when git fails", async () => {
+    assert.equal((await run(["active-branches"], { repoUrl: join(repo, "missing") })).status, 1);
   });
 
   it("fails when no source knows an older stream", async () => {
@@ -319,7 +325,7 @@ describe("CLI", () => {
   });
 
   it("retries a 503 from the API", async () => {
-    const server = await serve(503);
+    const server = await serve([503]);
     try {
       assert.equal((await run(["is-eol", "1.9"], { apiUrl: server.url })).status, 0);
       assert.equal(server.requests(), 2);
@@ -329,7 +335,7 @@ describe("CLI", () => {
   });
 
   it("does not retry a 404", async () => {
-    const server = await serve(404);
+    const server = await serve([404]);
     try {
       const result = await run(["is-eol", "1.9"], { apiUrl: server.url });
       assert.equal(result.status, 1);
@@ -340,17 +346,50 @@ describe("CLI", () => {
     }
   });
 
+  it("gives up after 3 attempts, retrying 429 and 5xx", async () => {
+    const server = await serve([429, 503, 503]);
+    try {
+      const result = await run(["is-eol", "1.9"], { apiUrl: server.url });
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /HTTP 503/u);
+      assert.equal(server.requests(), 3);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("does not retry a payload that is not JSON", async () => {
+    const server = await serve([], "<html>");
+    try {
+      assert.equal((await run(["is-eol", "1.9"], { apiUrl: server.url })).status, 1);
+      assert.equal(server.requests(), 1);
+    } finally {
+      await server.close();
+    }
+  });
+
   it("runs through a symlink", async () => {
-    const link = join(repo, "lifecycle.ts");
-    symlinkSync(script, link);
-    const result = await run(["previous-y-stream", "2.3"], { path: link });
-    assert.equal(result.stdout, "2.2\n", result.stderr);
+    const directory = mkdtempSync(join(tmpdir(), "rhdh-lifecycle-link-"));
+    try {
+      const link = join(directory, "lifecycle.ts");
+      symlinkSync(script, link);
+      const result = await run(["previous-y-stream", "2.3"], { path: link });
+      assert.equal(result.stdout, "2.2\n", result.stderr);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("uses today's date when LIFECYCLE_TODAY is empty", async () => {
+    const api = response(supported("1.9", "1999-01-01", "1999-06-01", "2000-01-01"));
+    assert.equal((await run(["is-eol", "1.9"], { api, today: "" })).status, 0);
   });
 
   it("exits 2 on bad input", async () => {
     assert.equal((await run(["is-eol", "1.9.1"])).status, 2);
     assert.equal((await run(["is-eol", "1.9"], { today: "12/03/2026" })).status, 2);
     assert.equal((await run(["is-eol", "1.9"], { today: "2026-12-03T00:00" })).status, 2);
+    assert.equal((await run(["is-eol"])).status, 2);
     assert.equal((await run(["nope"])).status, 2);
   });
 });

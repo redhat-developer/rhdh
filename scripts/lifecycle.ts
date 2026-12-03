@@ -8,8 +8,9 @@
  *   node scripts/lifecycle.ts previous-y-stream 2.1  # 1.10
  *   node scripts/lifecycle.ts is-eol 1.9             # exit 0 when EOL, 1 when not or unknown
  *
- * Bad input exits 2. Without the API, is-eol exits 1 and active-branches keeps
- * every branch.
+ * Bad input exits 2. Without the API, is-eol exits 1, active-branches keeps every
+ * branch and previous-y-stream answers from the branches. Without git,
+ * previous-y-stream and active-branches fail.
  *
  * Requires Node 22.18+ and git, no packages. LIFECYCLE_API_URL, LIFECYCLE_REPO_URL
  * and LIFECYCLE_TODAY (YYYY-MM-DD) override the endpoint, the repository whose
@@ -33,8 +34,8 @@ const RETRY_DELAY_MS = 2000;
 // /usr/bin/git in the Prow, GitHub Actions and GitLab runner images.
 const GIT = "/usr/bin/git";
 
-/** A listed X.Y version and the day its last support phase ends ("" when undated). */
-export type Release = { name: string; end: string };
+/** A listed X.Y version and the day its last support phase ends, if dated. */
+export type Release = { name: string; end: string | undefined };
 
 class UsageError extends Error {}
 
@@ -73,13 +74,11 @@ function requireStream(stream: string | undefined): string {
 }
 
 function resolveToday(override: string | undefined): string {
-  if (override === undefined || override === "") {
-    return new Date().toISOString().slice(0, 10);
+  const today = envOr(override, new Date().toISOString().slice(0, 10));
+  if (!DAY.test(today)) {
+    throw new UsageError(`LIFECYCLE_TODAY must be YYYY-MM-DD, got '${today}'`);
   }
-  if (!DAY.test(override)) {
-    throw new UsageError(`LIFECYCLE_TODAY must be YYYY-MM-DD, got '${override}'`);
-  }
-  return override;
+  return today;
 }
 
 /** Reads the X.Y versions from an API response. "N/A" and undated phases are skipped. */
@@ -98,7 +97,7 @@ export function parseReleases(body: unknown): Release[] {
     const end = phases
       .map((phase) => (isRecord(phase) ? toDay(phase.end_date) : undefined))
       .reduce<string>((latest, day) => (day !== undefined && day > latest ? day : latest), "");
-    return [{ name: version.name, end }];
+    return [{ name: version.name, end: end === "" ? undefined : end }];
   });
 }
 
@@ -111,9 +110,9 @@ export function parseBranchStreams(lsRemote: string): string[] {
 }
 
 /** True once the last support phase of `stream` has ended. Unlisted or undated is not EOL. */
-export function isEol(stream: string, releases: Release[], day: string): boolean {
+export function isEol(stream: string, releases: Release[], asOf: string): boolean {
   const end = releases.find((release) => release.name === stream)?.end;
-  return end !== undefined && end !== "" && end < day;
+  return end !== undefined && end < asOf;
 }
 
 /**
@@ -132,11 +131,11 @@ export function previousYStream(stream: string, known: Iterable<string>): string
 export function activeBranches(
   branchStreams: string[],
   releases: Release[],
-  day: string,
+  asOf: string,
 ): string[] {
   return [...new Set(branchStreams)]
     .toSorted(compareStreams)
-    .filter((stream) => !isEol(stream, releases, day))
+    .filter((stream) => !isEol(stream, releases, asOf))
     .map((stream) => `release-${stream}`)
     .concat("main");
 }
@@ -193,6 +192,7 @@ function listBranchStreams(repo: string): string[] | undefined {
   return parseBranchStreams(result.stdout);
 }
 
+// today is resolved lazily, so a bad LIFECYCLE_TODAY only fails the commands that read it.
 type Context = { apiUrl: string; repoUrl: string; today: () => string };
 
 async function runIsEol(stream: string, { apiUrl, today }: Context): Promise<number> {
@@ -202,11 +202,16 @@ async function runIsEol(stream: string, { apiUrl, today }: Context): Promise<num
 }
 
 async function runPreviousYStream(stream: string, { apiUrl, repoUrl }: Context): Promise<number> {
-  const releases = await fetchReleases(apiUrl);
+  // The branches are required: the API does not list a cut stream before its
+  // GA, so an API-only answer could skip it.
   const branches = listBranchStreams(repoUrl);
+  if (branches === undefined) {
+    return 1;
+  }
+  const releases = await fetchReleases(apiUrl);
   const previous = previousYStream(stream, [
     ...(releases ?? []).map((release) => release.name),
-    ...(branches ?? []),
+    ...branches,
   ]);
   if (previous === undefined) {
     warn(`neither the API nor the release-* branches list a stream before ${stream}`);
