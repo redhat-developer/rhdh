@@ -641,8 +641,10 @@ initiate_upgrade_deployments() {
   local namespace=$2
   local _url=$3 # unused, kept for interface compatibility
   local backstage_replicas=${4:-}
+  local postgresql_image=${5:-} # empty: the CI PostgreSQL image (POSTGRESQL_IMAGE_*)
   local wait_upgrade="10m"
   local -a extra_params=()
+  local image_params
 
   if [[ -n "${backstage_replicas}" ]]; then
     extra_params+=(--set "replicaCount=${backstage_replicas}")
@@ -651,14 +653,20 @@ initiate_upgrade_deployments() {
   log::info "Initiating upgrade deployment"
   cd "${DIR}" || return 1
 
+  if [[ -n "${postgresql_image}" ]]; then
+    image_params="$(helm::get_image_params) $(helm::postgresql_image_params "${postgresql_image}")" || return 1
+  else
+    image_params=$(helm::get_image_params --internal-postgresql-image)
+  fi
+
   log::info "Deploying image from repository: ${IMAGE_REGISTRY}/${IMAGE_REPO}, TAG_NAME: ${TAG_NAME}, in NAME_SPACE: ${namespace}"
 
-  # shellcheck disable=SC2046
+  # shellcheck disable=SC2086 # image_params is a list of --set flags
   helm upgrade -i "${release_name}" -n "${namespace}" \
     "${HELM_CHART_URL}" --version "${CHART_VERSION}" \
     -f "${DIR}/value_files/${HELM_CHART_VALUE_FILE_NAME}" \
     --set openshift.clusterRouterBase="${K8S_CLUSTER_ROUTER_BASE}" \
-    $(helm::get_image_params --internal-postgresql-image) \
+    ${image_params} \
     "${extra_params[@]}" \
     --wait --timeout=${wait_upgrade}
 

@@ -198,8 +198,17 @@ handle_ocp_helm_upgrade() {
     initiate_upgrade_deployments "${RELEASE_NAME}" "${NAME_SPACE}" "${url}"
   else
     log::info "PostgreSQL major versions match; skipping database migration"
+    # Keep the baseline's PostgreSQL build. Another build of the same major can
+    # be an older minor that rejects what the newer one wrote (pg_attver).
+    local baseline_postgres_image
+    baseline_postgres_image=$(postgres::image "${NAME_SPACE}" "${RELEASE_NAME}") || baseline_postgres_image=""
+    if [[ -n "${baseline_postgres_image}" ]]; then
+      log::info "Keeping the baseline PostgreSQL image ${baseline_postgres_image}"
+    else
+      log::warn "Cannot read the baseline PostgreSQL image; using the CI image"
+    fi
     UPGRADE_PHASE="target-deploy"
-    initiate_upgrade_deployments "${RELEASE_NAME}" "${NAME_SPACE}" "${url}"
+    initiate_upgrade_deployments "${RELEASE_NAME}" "${NAME_SPACE}" "${url}" "" "${baseline_postgres_image}"
   fi
 
   UPGRADE_PHASE="target-rollout"
