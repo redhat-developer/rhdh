@@ -17,6 +17,8 @@ Container Platform (OCP).
 
 ## Access Requirements
 
+### OpenShift CI ephemeral clusters
+
 To access ephemeral clusters, you must:
 
 1. Be a **Cluster Pool Admin**.
