@@ -23,6 +23,18 @@ To access ephemeral clusters, you must:
 2. Join the **Rover Group**:
    [rhdh-pool-admins](https://rover.redhat.com/groups/group/rhdh-pool-admins).
 
+### Google Cloud (`rhdh-qe` project)
+
+The long-running GKE cluster and the OSD-GCP clusters run in the `rhdh-qe` Google Cloud project.
+Access to the project is managed only through the
+[rhdh-qe-gcp](https://rover.redhat.com/groups/group/rhdh-qe-gcp) Rover group, which is synced to a
+Google Group that has the Owner role on the project. Do not grant project access to individual
+users.
+
+To get access, ask one of the group owners listed in Rover to add you. Once the membership syncs,
+sign in with your Red Hat Google account at
+<https://console.cloud.google.com/welcome?project=rhdh-qe>.
+
 ---
 
 ## Cluster Pools
