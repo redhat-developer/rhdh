@@ -25,6 +25,13 @@ To access ephemeral clusters, you must:
 2. Join the **Rover Group**:
    [rhdh-pool-admins](https://rover.redhat.com/groups/group/rhdh-pool-admins).
 
+### Microsoft Azure
+
+The AKS clusters provisioned by Mapt run in the team's Azure subscription. To get access, ask
+`psrna` to give you the rights, as he is the Subscription Operator. See the
+[Microsoft Azure Subscription Operator Guide](https://source.redhat.com/departments/products_and_global_engineering/red_hat_public_cloud_services/public_cloud_services_wiki/microosoft_azure_subscription_operator_guide)
+for how subscription access works.
+
 ### Google Cloud (`rhdh-qe` project)
 
 The long-running GKE cluster and the OSD-GCP clusters run in the `rhdh-qe` Google Cloud project.

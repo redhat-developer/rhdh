@@ -451,6 +451,8 @@ Tests on Azure Kubernetes Service. See [`aks-helm.sh`](../../.ci/pipelines/jobs/
 
 **Test suites**: `showcase-k8s`, `showcase-rbac-k8s`
 
+**Access**: The clusters run in the team's Azure subscription. See [Microsoft Azure access](../../.ci/pipelines/README.md#microsoft-azure) for how to get access.
+
 **Common failures**: Most failures are either [Mapt](https://github.com/redhat-developer/mapt) failing to create the cluster (check the `create` step in artifacts) or the cluster being slower than OCP, causing timeouts during deployment or networking setup. Re-trigger in both cases.
 
 ### EKS Helm / EKS Operator
