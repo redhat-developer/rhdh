@@ -6,15 +6,18 @@
  *
  *   node scripts/lifecycle.ts active-branches        # release-1.10 release-2.1 main
  *   node scripts/lifecycle.ts previous-y-stream 2.1  # 1.10
- *   node scripts/lifecycle.ts is-eol 1.9             # exit 0 when EOL
+ *   node scripts/lifecycle.ts is-eol 1.9             # exit 0 when EOL, 1 when not or unknown
+ *
+ * Bad input exits 2. Without the API, is-eol exits 1 and active-branches keeps
+ * every branch.
  *
  * Requires Node 22.18+ and git, no packages. LIFECYCLE_API_URL, LIFECYCLE_REPO_URL
  * and LIFECYCLE_TODAY (YYYY-MM-DD) override the endpoint, the repository whose
  * release-* branches are read (default: redhat-developer/rhdh), and the date.
  */
 import { spawnSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const DEFAULT_API_URL =
@@ -41,12 +44,16 @@ function toDay(value: unknown): string | undefined {
   return DAY.test(date) ? date : undefined;
 }
 
-function setting(value: string | undefined, fallback: string): string {
+function envOr(value: string | undefined, fallback: string): string {
   return value === undefined || value === "" ? fallback : value;
 }
 
 function warn(message: string): void {
   console.error(`lifecycle: ${message}`);
+}
+
+function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function compareStreams(a: string, b: string): number {
@@ -62,7 +69,7 @@ function requireStream(stream: string | undefined): string {
   return stream;
 }
 
-function today(override: string | undefined): string {
+function resolveToday(override: string | undefined): string {
   if (override === undefined || override === "") {
     return new Date().toISOString().slice(0, 10);
   }
@@ -112,7 +119,7 @@ export function isEol(stream: string, releases: Release[], day: string): boolean
  * new stream yet, and skipping it would test an unsupported n to n+2 upgrade.
  */
 export function previousYStream(stream: string, known: Iterable<string>): string | undefined {
-  return [...new Set(known)]
+  return [...known]
     .filter((candidate) => compareStreams(candidate, stream) < 0)
     .toSorted(compareStreams)
     .at(-1);
@@ -131,26 +138,40 @@ export function activeBranches(
     .concat("main");
 }
 
-/** The API's releases, or undefined (with a warning) when it is unreachable or malformed. */
+/**
+ * The API's releases, or undefined (with a warning) when it is unreachable or
+ * malformed. Network errors, timeouts, 429 and 5xx are retried; a bad payload is not.
+ */
 async function fetchReleases(url: string): Promise<Release[] | undefined> {
-  for (let attempt = 1; ; attempt++) {
+  let failure = "";
+  for (let attempt = 1; attempt <= FETCH_ATTEMPTS; attempt++) {
+    if (attempt > 1) {
+      await sleep(RETRY_DELAY_MS);
+    }
+    let response: Response;
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-      if (response.status >= 500 && attempt < FETCH_ATTEMPTS) {
-        await sleep(RETRY_DELAY_MS);
+      response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+    } catch (error) {
+      failure = describeError(error);
+      continue;
+    }
+    if (!response.ok) {
+      await response.body?.cancel();
+      failure = `HTTP ${response.status}`;
+      if (response.status === 429 || response.status >= 500) {
         continue;
       }
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
+      break;
+    }
+    try {
       return parseReleases(await response.json());
     } catch (error) {
-      warn(
-        `Product Life Cycles API unavailable (${url}): ${error instanceof Error ? error.message : String(error)}`,
-      );
-      return undefined;
+      failure = describeError(error);
+      break;
     }
   }
+  warn(`Product Life Cycles API unavailable (${url}): ${failure}`);
+  return undefined;
 }
 
 /** The release-X.Y streams in `repo`, or undefined (with a warning) when git fails. */
@@ -169,15 +190,15 @@ function listBranchStreams(repo: string): string[] | undefined {
   return parseBranchStreams(result.stdout);
 }
 
-type Sources = { apiUrl: string; repoUrl: string; day: () => string };
+type Context = { apiUrl: string; repoUrl: string; today: () => string };
 
-async function runIsEol(stream: string, { apiUrl, day }: Sources): Promise<number> {
-  const when = day();
+async function runIsEol(stream: string, { apiUrl, today }: Context): Promise<number> {
+  const asOf = today();
   const releases = await fetchReleases(apiUrl);
-  return releases !== undefined && isEol(stream, releases, when) ? 0 : 1;
+  return releases !== undefined && isEol(stream, releases, asOf) ? 0 : 1;
 }
 
-async function runPreviousYStream(stream: string, { apiUrl, repoUrl }: Sources): Promise<number> {
+async function runPreviousYStream(stream: string, { apiUrl, repoUrl }: Context): Promise<number> {
   const releases = await fetchReleases(apiUrl);
   const branches = listBranchStreams(repoUrl);
   const previous = previousYStream(stream, [
@@ -192,8 +213,8 @@ async function runPreviousYStream(stream: string, { apiUrl, repoUrl }: Sources):
   return 0;
 }
 
-async function runActiveBranches({ apiUrl, repoUrl, day }: Sources): Promise<number> {
-  const when = day();
+async function runActiveBranches({ apiUrl, repoUrl, today }: Context): Promise<number> {
+  const asOf = today();
   const branches = listBranchStreams(repoUrl);
   if (branches === undefined) {
     return 1;
@@ -202,26 +223,26 @@ async function runActiveBranches({ apiUrl, repoUrl, day }: Sources): Promise<num
   if (releases === undefined) {
     warn("keeping every release branch");
   }
-  console.log(activeBranches(branches, releases ?? [], when).join(" "));
+  console.log(activeBranches(branches, releases ?? [], asOf).join(" "));
   return 0;
 }
 
 /** Runs one CLI command and returns its exit code: 2 for bad input. */
 async function main(args: string[], env = process.env): Promise<number> {
-  const sources: Sources = {
-    apiUrl: setting(env.LIFECYCLE_API_URL, DEFAULT_API_URL),
-    repoUrl: setting(env.LIFECYCLE_REPO_URL, DEFAULT_REPO_URL),
-    day: () => today(env.LIFECYCLE_TODAY),
+  const context: Context = {
+    apiUrl: envOr(env.LIFECYCLE_API_URL, DEFAULT_API_URL),
+    repoUrl: envOr(env.LIFECYCLE_REPO_URL, DEFAULT_REPO_URL),
+    today: () => resolveToday(env.LIFECYCLE_TODAY),
   };
   const [command, argument] = args;
   try {
     switch (command) {
       case "is-eol":
-        return await runIsEol(requireStream(argument), sources);
+        return await runIsEol(requireStream(argument), context);
       case "previous-y-stream":
-        return await runPreviousYStream(requireStream(argument), sources);
+        return await runPreviousYStream(requireStream(argument), context);
       case "active-branches":
-        return await runActiveBranches(sources);
+        return await runActiveBranches(context);
       default:
         throw new UsageError(
           "usage: lifecycle.ts active-branches | previous-y-stream X.Y | is-eol X.Y",
@@ -236,6 +257,6 @@ async function main(args: string[], env = process.env): Promise<number> {
   }
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === import.meta.filename) {
+if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === import.meta.filename) {
   process.exitCode = await main(process.argv.slice(2));
 }

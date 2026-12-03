@@ -106,7 +106,8 @@ handle_ocp_helm_upgrade() {
   fi
   # Baseline: the newest stream below this one that the Product Life Cycles API
   # or a release-* branch knows, so a cut but unreleased stream is never skipped.
-  if previous_release_version=$(node "$DIR"/../../scripts/lifecycle.ts previous-y-stream "$current_release_version"); then
+  if previous_release_version=$(node "$DIR"/../../scripts/lifecycle.ts previous-y-stream "$current_release_version") \
+    && [[ -n "$previous_release_version" ]]; then
     log::info "Upgrade source ${previous_release_version} from scripts/lifecycle.ts"
   else
     previous_release_version=$(common::get_previous_release_version "$current_release_version") || true

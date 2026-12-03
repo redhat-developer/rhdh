@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -127,7 +129,7 @@ describe("previousYStream", () => {
 
 describe("activeBranches", () => {
   it("drops EOL branches, keeps unlisted ones, oldest first, then main", () => {
-    assert.deepEqual(activeBranches(["2.2", "1.10", "1.9", "2.1"], releases, "2026-12-03"), [
+    assert.deepEqual(activeBranches(["2.2", "1.10", "1.9", "2.1", "2.1"], releases, "2026-12-03"), [
       "release-1.10",
       "release-2.1",
       "release-2.2",
@@ -151,6 +153,14 @@ describe("parseBranchStreams", () => {
     assert.deepEqual(parseBranchStreams(refs), ["1.9", "2.1"]);
   });
 });
+
+async function readAll(stream: NodeJS.ReadableStream): Promise<string> {
+  let text = "";
+  for await (const chunk of stream) {
+    text += String(chunk);
+  }
+  return text;
+}
 
 describe("CLI", () => {
   let repo: string;
@@ -187,57 +197,147 @@ describe("CLI", () => {
     rmSync(repo, { recursive: true, force: true });
   });
 
-  function run(
-    args: string[],
-    { api = lineup, today = "2026-12-03" }: { api?: unknown; today?: string } = {},
-  ) {
-    return spawnSync(process.execPath, [script, ...args], {
-      encoding: "utf8",
+  type RunOptions = {
+    api?: unknown;
+    apiUrl?: string;
+    repoUrl?: string;
+    today?: string;
+    path?: string;
+  };
+
+  // Async, so an HTTP server in this process can answer the child.
+  async function run(args: string[], options: RunOptions = {}) {
+    const { api = lineup, repoUrl = repo, today = "2026-12-03", path = script } = options;
+    const apiUrl =
+      options.apiUrl ?? `data:application/json,${encodeURIComponent(JSON.stringify(api))}`;
+    const child = spawn(process.execPath, [path, ...args], {
       env: {
         PATH: process.env.PATH,
-        LIFECYCLE_API_URL: `data:application/json,${encodeURIComponent(JSON.stringify(api))}`,
-        LIFECYCLE_REPO_URL: repo,
+        LIFECYCLE_API_URL: apiUrl,
+        LIFECYCLE_REPO_URL: repoUrl,
         LIFECYCLE_TODAY: today,
       },
     });
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    const exit = new Promise<number | null>((done) => {
+      child.on("close", done);
+    });
+    const [stdout, stderr, status] = await Promise.all([
+      readAll(child.stdout),
+      readAll(child.stderr),
+      exit,
+    ]);
+    return { status, stdout, stderr };
   }
 
-  it("prints the previous stream from the API and the branches", () => {
-    const result = run(["previous-y-stream", "2.3"]);
+  // Serves the given statuses in turn, then the lineup; counts requests.
+  async function serve(...statuses: number[]) {
+    let requests = 0;
+    const server = createServer((_request, reply) => {
+      const status = statuses[requests++] ?? 200;
+      reply.writeHead(status, { "content-type": "application/json" });
+      reply.end(status === 200 ? JSON.stringify(lineup) : "{}");
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const address = server.address();
+    assert.ok(address !== null && typeof address === "object");
+    return {
+      url: `http://127.0.0.1:${address.port}/`,
+      requests: () => requests,
+      close: async () => {
+        server.close();
+        await once(server, "close");
+      },
+    };
+  }
+
+  it("prints the previous stream from the API and the branches", async () => {
+    const result = await run(["previous-y-stream", "2.3"]);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stdout, "2.2\n");
   });
 
-  it("falls back to the branches when the API is unusable", () => {
-    const result = run(["previous-y-stream", "2.1"], { api: { error: "maintenance" } });
+  it("falls back to the branches when the API is unusable", async () => {
+    const result = await run(["previous-y-stream", "2.1"], { api: { error: "maintenance" } });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stdout, "1.10\n");
     assert.match(result.stderr, /returned no RHDH versions/u);
   });
 
-  it("takes a stream from the API whose branch is gone", () => {
+  it("takes a stream from the API whose branch is gone", async () => {
     const api = response(supported("1.8", "2025-11-11", "2026-03-11", "2026-06-10"));
-    const result = run(["previous-y-stream", "1.9"], { api });
+    const result = await run(["previous-y-stream", "1.9"], { api });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stdout, "1.8\n");
   });
 
-  it("fails when no source knows an older stream", () => {
-    const result = run(["previous-y-stream", "1.9"]);
+  it("answers from the API alone when git fails", async () => {
+    const missing = join(repo, "missing");
+    const previous = await run(["previous-y-stream", "2.2"], { repoUrl: missing });
+    assert.equal(previous.stdout, "2.1\n", previous.stderr);
+    assert.match(previous.stderr, /cannot list release branches/u);
+    assert.equal((await run(["active-branches"], { repoUrl: missing })).status, 1);
+  });
+
+  it("fails when no source knows an older stream", async () => {
+    const result = await run(["previous-y-stream", "1.9"]);
     assert.equal(result.status, 1);
     assert.match(result.stderr, /before 1\.9/u);
   });
 
-  it("lists active branches and reports EOL through the exit code", () => {
-    assert.equal(run(["active-branches"]).stdout, "release-1.10 release-2.1 release-2.2 main\n");
-    assert.equal(run(["is-eol", "1.9"]).status, 0);
-    assert.equal(run(["is-eol", "2.1"]).status, 1);
+  it("lists active branches and reports EOL through the exit code", async () => {
+    assert.equal(
+      (await run(["active-branches"])).stdout,
+      "release-1.10 release-2.1 release-2.2 main\n",
+    );
+    assert.equal((await run(["is-eol", "1.9"])).status, 0);
+    assert.equal((await run(["is-eol", "2.1"])).status, 1);
   });
 
-  it("exits 2 on bad input", () => {
-    assert.equal(run(["is-eol", "1.9.1"]).status, 2);
-    assert.equal(run(["is-eol", "1.9"], { today: "12/03/2026" }).status, 2);
-    assert.equal(run(["is-eol", "1.9"], { today: "2026-12-03T00:00" }).status, 2);
-    assert.equal(run(["nope"]).status, 2);
+  it("keeps every branch, and calls nothing EOL, without the API", async () => {
+    const api = { error: "maintenance" };
+    const branches = await run(["active-branches"], { api });
+    assert.equal(branches.status, 0, branches.stderr);
+    assert.equal(branches.stdout, "release-1.9 release-1.10 release-2.1 release-2.2 main\n");
+    assert.match(branches.stderr, /keeping every release branch/u);
+    assert.equal((await run(["is-eol", "1.9"], { api })).status, 1);
+  });
+
+  it("retries a 503 from the API", async () => {
+    const server = await serve(503);
+    try {
+      assert.equal((await run(["is-eol", "1.9"], { apiUrl: server.url })).status, 0);
+      assert.equal(server.requests(), 2);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("does not retry a 404", async () => {
+    const server = await serve(404);
+    try {
+      const result = await run(["is-eol", "1.9"], { apiUrl: server.url });
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /HTTP 404/u);
+      assert.equal(server.requests(), 1);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("runs through a symlink", async () => {
+    const link = join(repo, "lifecycle.ts");
+    symlinkSync(script, link);
+    const result = await run(["previous-y-stream", "2.3"], { path: link });
+    assert.equal(result.stdout, "2.2\n", result.stderr);
+  });
+
+  it("exits 2 on bad input", async () => {
+    assert.equal((await run(["is-eol", "1.9.1"])).status, 2);
+    assert.equal((await run(["is-eol", "1.9"], { today: "12/03/2026" })).status, 2);
+    assert.equal((await run(["is-eol", "1.9"], { today: "2026-12-03T00:00" })).status, 2);
+    assert.equal((await run(["nope"])).status, 2);
   });
 });
