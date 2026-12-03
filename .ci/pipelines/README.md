@@ -17,11 +17,39 @@ Container Platform (OCP).
 
 ## Access Requirements
 
+### OpenShift CI ephemeral clusters
+
 To access ephemeral clusters, you must:
 
 1. Be a **Cluster Pool Admin**.
 2. Join the **Rover Group**:
    [rhdh-pool-admins](https://rover.redhat.com/groups/group/rhdh-pool-admins).
+
+### Microsoft Azure
+
+The team's Azure subscription hosts, among others:
+
+- the AKS clusters provisioned by Mapt
+- the Test Day cluster
+- the external Azure Database for PostgreSQL used by the external database tests
+- clusters for manual verification on ARO, for example the
+  [disconnected ARO setup](../manual/aro-disconnected/README.md)
+
+To get access, ask `psrna` to give you the rights, as he is the Subscription Operator. See the
+[Microsoft Azure Subscription Operator Guide](https://source.redhat.com/departments/products_and_global_engineering/red_hat_public_cloud_services/public_cloud_services_wiki/microosoft_azure_subscription_operator_guide)
+for how subscription access works.
+
+### Google Cloud (`rhdh-qe` project)
+
+The long-running GKE cluster and the OSD-GCP clusters run in the `rhdh-qe` Google Cloud project.
+Access to the project is managed only through the
+[rhdh-qe-gcp](https://rover.redhat.com/groups/group/rhdh-qe-gcp) Rover group, which is synced to a
+Google Group that has the Owner role on the project. Do not grant project access to individual
+users.
+
+To get access, ask one of the group owners listed in Rover to add you. Once the membership syncs,
+sign in with your Red Hat Google account at
+<https://console.cloud.google.com/welcome?project=rhdh-qe>.
 
 ---
 
