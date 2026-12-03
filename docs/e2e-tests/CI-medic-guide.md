@@ -449,6 +449,8 @@ Tests on Azure Kubernetes Service. See [`aks-helm.sh`](../../.ci/pipelines/jobs/
 
 **Test suites**: `showcase-k8s`, `showcase-rbac-k8s`
 
+**Access**: The clusters run in the team's Azure subscription. See [Microsoft Azure access](../../.ci/pipelines/README.md#microsoft-azure) for how to get access.
+
 **Common failures**: Most failures are either [Mapt](https://github.com/redhat-developer/mapt) failing to create the cluster (check the `create` step in artifacts) or the cluster being slower than OCP, causing timeouts during deployment or networking setup. Re-trigger in both cases.
 
 ### EKS Helm / EKS Operator
@@ -479,6 +481,8 @@ Tests on Google Kubernetes Engine. See [`gke-helm.sh`](../../.ci/pipelines/jobs/
 - Uses a **long-running cluster** (not ephemeral like OCP)
 - Google-managed SSL certificates via `gcloud`
 - GCE ingress class with FrontendConfig for SSL policy and HTTPS redirect -- see [`frontend-config.yaml`](../../.ci/pipelines/cluster/gke/manifest/frontend-config.yaml) and [`gke-operator-ingress.yaml`](../../.ci/pipelines/cluster/gke/manifest/gke-operator-ingress.yaml)
+
+**Access**: The cluster runs in the `rhdh-qe` Google Cloud project. See [Google Cloud access](../../.ci/pipelines/README.md#google-cloud-rhdh-qe-project) for how to get access.
 
 **Common failures**: Since GKE uses a long-running shared cluster, most issues stem from stale state -- a previous job exited without proper cleanup, or two jobs were triggered at the same time and collided on shared resources (namespaces, certificates, static IP). If jobs overlap, adjust the cron schedule in the [ci-operator config](https://github.com/openshift/release/tree/master/ci-operator/config/redhat-developer/rhdh) to space them out.
 
