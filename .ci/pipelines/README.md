@@ -27,8 +27,15 @@ To access ephemeral clusters, you must:
 
 ### Microsoft Azure
 
-The AKS clusters provisioned by Mapt run in the team's Azure subscription. To get access, ask
-`psrna` to give you the rights, as he is the Subscription Operator. See the
+The team's Azure subscription hosts, among others:
+
+- the AKS clusters provisioned by Mapt
+- the Test Day cluster
+- the external Azure Database for PostgreSQL used by the external database tests
+- clusters for manual verification on ARO, for example the
+  [disconnected ARO setup](../manual/aro-disconnected/README.md)
+
+To get access, ask `psrna` to give you the rights, as he is the Subscription Operator. See the
 [Microsoft Azure Subscription Operator Guide](https://source.redhat.com/departments/products_and_global_engineering/red_hat_public_cloud_services/public_cloud_services_wiki/microosoft_azure_subscription_operator_guide)
 for how subscription access works.
 
