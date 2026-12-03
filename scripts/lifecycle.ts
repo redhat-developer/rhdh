@@ -17,9 +17,9 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-export const DEFAULT_API_URL =
+const DEFAULT_API_URL =
   "https://access.redhat.com/product-life-cycles/api/v1/products?name=Red%20Hat%20Developer%20Hub";
-export const DEFAULT_REPO_URL = "https://github.com/redhat-developer/rhdh";
+const DEFAULT_REPO_URL = "https://github.com/redhat-developer/rhdh";
 
 const STREAM = /^\d+\.\d+$/u;
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
@@ -30,7 +30,7 @@ const RETRY_DELAY_MS = 2000;
 /** A listed X.Y version and the day its last support phase ends ("" when undated). */
 export type Release = { name: string; end: string };
 
-export class UsageError extends Error {}
+class UsageError extends Error {}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -49,20 +49,20 @@ function warn(message: string): void {
   console.error(`lifecycle: ${message}`);
 }
 
-export function compareStreams(a: string, b: string): number {
+function compareStreams(a: string, b: string): number {
   const [aMajor = 0, aMinor = 0] = a.split(".").map(Number);
   const [bMajor = 0, bMinor = 0] = b.split(".").map(Number);
   return aMajor - bMajor || aMinor - bMinor;
 }
 
-export function requireStream(stream: string | undefined): string {
+function requireStream(stream: string | undefined): string {
   if (stream === undefined || !STREAM.test(stream)) {
     throw new UsageError(`expected an X.Y stream, got '${stream ?? ""}'`);
   }
   return stream;
 }
 
-export function today(override = process.env.LIFECYCLE_TODAY): string {
+function today(override: string | undefined): string {
   if (override === undefined || override === "") {
     return new Date().toISOString().slice(0, 10);
   }
@@ -132,7 +132,7 @@ export function activeBranches(
 }
 
 /** The API's releases, or undefined (with a warning) when it is unreachable or malformed. */
-export async function fetchReleases(url: string): Promise<Release[] | undefined> {
+async function fetchReleases(url: string): Promise<Release[] | undefined> {
   for (let attempt = 1; ; attempt++) {
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
@@ -154,7 +154,7 @@ export async function fetchReleases(url: string): Promise<Release[] | undefined>
 }
 
 /** The release-X.Y streams in `repo`, or undefined (with a warning) when git fails. */
-export function listBranchStreams(repo: string): string[] | undefined {
+function listBranchStreams(repo: string): string[] | undefined {
   // Run outside the checkout: git refuses some CI workspaces as "dubious ownership".
   const result = spawnSync("git", ["ls-remote", "--heads", repo, "refs/heads/release-*"], {
     cwd: tmpdir(),
@@ -207,7 +207,7 @@ async function runActiveBranches({ apiUrl, repoUrl, day }: Sources): Promise<num
 }
 
 /** Runs one CLI command and returns its exit code: 2 for bad input. */
-export async function main(args: string[], env = process.env): Promise<number> {
+async function main(args: string[], env = process.env): Promise<number> {
   const sources: Sources = {
     apiUrl: setting(env.LIFECYCLE_API_URL, DEFAULT_API_URL),
     repoUrl: setting(env.LIFECYCLE_REPO_URL, DEFAULT_REPO_URL),

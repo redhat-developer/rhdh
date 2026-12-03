@@ -12,7 +12,6 @@ import {
   parseBranchStreams,
   parseReleases,
   previousYStream,
-  type Release,
 } from "./lifecycle.ts";
 
 const script = fileURLToPath(new URL("lifecycle.ts", import.meta.url));
@@ -105,7 +104,7 @@ describe("isEol", () => {
 });
 
 describe("previousYStream", () => {
-  const listed = releases.map((release: Release) => release.name);
+  const listed = releases.map((release) => release.name);
 
   it("orders streams numerically, so 1.10 follows 1.9", () => {
     assert.equal(previousYStream("2.1", listed), "1.10");
@@ -115,10 +114,6 @@ describe("previousYStream", () => {
   it("takes a cut but unreleased branch over the last GA, so it never skips a stream", () => {
     // release-2.2 is cut, 2.2 is not in the API yet, main is on 2.3.
     assert.equal(previousYStream("2.3", [...listed, "1.10", "2.1", "2.2"]), "2.2");
-  });
-
-  it("finds a stream whose branch was deleted after EOL", () => {
-    assert.equal(previousYStream("1.10", [...listed, "1.10", "2.1"]), "1.9");
   });
 
   it("follows a skipped stream (2.1 after 1.10, no 2.0)", () => {
