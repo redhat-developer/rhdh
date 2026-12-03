@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - 'e2e-tests/**'
+      - 'scripts/lifecycle*.ts'
+      - 'scripts/package.json'
+      - 'scripts/tsconfig.lifecycle.json'
       - '.shellcheckrc'
   push:
     branches:
@@ -11,6 +14,9 @@ on:
       - 'release-[0-9]+.[0-9]+'
     paths:
       - 'e2e-tests/**'
+      - 'scripts/lifecycle*.ts'
+      - 'scripts/package.json'
+      - 'scripts/tsconfig.lifecycle.json'
       - '.shellcheckrc'
 
 permissions:
@@ -51,6 +57,11 @@ jobs:
       - name: Run unit tests
         working-directory: ./e2e-tests
         run: yarn test:unit
+
+      - name: Type-check and test the lifecycle script
+        run: |
+          yarn --cwd e2e-tests tsc -p ../scripts/tsconfig.lifecycle.json
+          node --test scripts/lifecycle.test.ts
 
       - name: Run ShellCheck
         working-directory: ./e2e-tests
