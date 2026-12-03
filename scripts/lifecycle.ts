@@ -29,6 +29,9 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/u;
 const FETCH_ATTEMPTS = 3;
 const FETCH_TIMEOUT_MS = 30_000;
 const RETRY_DELAY_MS = 2000;
+// Absolute, so a writable directory early in PATH cannot shadow git. It is
+// /usr/bin/git in the Prow, GitHub Actions and GitLab runner images.
+const GIT = "/usr/bin/git";
 
 /** A listed X.Y version and the day its last support phase ends ("" when undated). */
 export type Release = { name: string; end: string };
@@ -91,11 +94,11 @@ export function parseReleases(body: unknown): Release[] {
       return [];
     }
     const phases: unknown[] = Array.isArray(version.phases) ? version.phases : [];
-    const ends = phases
+    // YYYY-MM-DD strings order like the dates they hold.
+    const end = phases
       .map((phase) => (isRecord(phase) ? toDay(phase.end_date) : undefined))
-      .filter((end) => end !== undefined)
-      .toSorted();
-    return [{ name: version.name, end: ends.at(-1) ?? "" }];
+      .reduce<string>((latest, day) => (day !== undefined && day > latest ? day : latest), "");
+    return [{ name: version.name, end }];
   });
 }
 
@@ -177,7 +180,7 @@ async function fetchReleases(url: string): Promise<Release[] | undefined> {
 /** The release-X.Y streams in `repo`, or undefined (with a warning) when git fails. */
 function listBranchStreams(repo: string): string[] | undefined {
   // Run outside the checkout: git refuses some CI workspaces as "dubious ownership".
-  const result = spawnSync("git", ["ls-remote", "--heads", repo, "refs/heads/release-*"], {
+  const result = spawnSync(GIT, ["ls-remote", "--heads", repo, "refs/heads/release-*"], {
     cwd: tmpdir(),
     encoding: "utf8",
   });

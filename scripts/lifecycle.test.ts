@@ -74,6 +74,19 @@ describe("parseReleases", () => {
     ]);
   });
 
+  it("takes the latest end date whatever the phase order", () => {
+    const parsed = parseReleases(
+      response(
+        version(
+          "1.9",
+          phase("Maintenance support", "2026-07-03", "2026-11-09"),
+          phase("Full support", "2026-03-04", "2026-07-03"),
+        ),
+      ),
+    );
+    assert.deepEqual(parsed, [{ name: "1.9", end: "2026-11-09" }]);
+  });
+
   it("rejects a response without versions", () => {
     assert.throws(() => parseReleases({ data: [] }), /no RHDH versions/u);
     assert.throws(() => parseReleases("<html>"), /no RHDH versions/u);
