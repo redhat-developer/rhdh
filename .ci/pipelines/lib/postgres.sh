@@ -68,15 +68,6 @@ postgres::server_major() {
   echo "$((10#${version_num} / 10000))"
 }
 
-# Prints the image the release's PostgreSQL StatefulSet runs.
-postgres::image() {
-  local namespace=$1
-  local release_name=$2
-
-  oc get "statefulset/${release_name}-postgresql" -n "${namespace}" \
-    -o jsonpath='{.spec.template.spec.containers[?(@.name=="postgresql")].image}'
-}
-
 postgres::major_from_image_repository() {
   local repository=$1
 

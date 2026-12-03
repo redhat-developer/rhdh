@@ -185,7 +185,7 @@ handle_ocp_helm_upgrade() {
     # Install the target PostgreSQL with the hub stopped so it cannot initialize
     # empty application databases before the logical restore completes.
     UPGRADE_PHASE="target-postgres-deploy"
-    initiate_upgrade_deployments "${RELEASE_NAME}" "${NAME_SPACE}" "${url}" 0
+    initiate_upgrade_deployments "${RELEASE_NAME}" "${NAME_SPACE}" "${url}" --replicas 0
     postgres::wait_ready "${NAME_SPACE}" "${RELEASE_NAME}" "${target_postgres_major}"
     upgrade::save_phase_artifacts "target-postgres"
     UPGRADE_PHASE="postgres-restore"
@@ -198,17 +198,10 @@ handle_ocp_helm_upgrade() {
     initiate_upgrade_deployments "${RELEASE_NAME}" "${NAME_SPACE}" "${url}"
   else
     log::info "PostgreSQL major versions match; skipping database migration"
-    # Keep the baseline's PostgreSQL build. Another build of the same major can
-    # be an older minor that rejects what the newer one wrote (pg_attver).
-    local baseline_postgres_image
-    baseline_postgres_image=$(postgres::image "${NAME_SPACE}" "${RELEASE_NAME}") || baseline_postgres_image=""
-    if [[ -n "${baseline_postgres_image}" ]]; then
-      log::info "Keeping the baseline PostgreSQL image ${baseline_postgres_image}"
-    else
-      log::warn "Cannot read the baseline PostgreSQL image; using the CI image"
-    fi
+    # Keep the target chart's PostgreSQL, as a customer would. Swapping in the CI
+    # image can move to an older minor that rejects what the newer one wrote.
     UPGRADE_PHASE="target-deploy"
-    initiate_upgrade_deployments "${RELEASE_NAME}" "${NAME_SPACE}" "${url}" "" "${baseline_postgres_image}"
+    initiate_upgrade_deployments "${RELEASE_NAME}" "${NAME_SPACE}" "${url}" --chart-postgresql
   fi
 
   UPGRADE_PHASE="target-rollout"

@@ -636,37 +636,49 @@ initiate_upgrade_base_deployments() {
   return "${status}"
 }
 
+# Deploy the target release over the baseline.
+# Args:
+#   $1 release_name, $2 namespace, $3 url (unused, kept for interface compatibility)
+#   --replicas <n>      Set replicaCount (0 keeps the hub stopped)
+#   --chart-postgresql  Keep the chart's PostgreSQL image instead of the CI one
+#                       (POSTGRESQL_IMAGE_*), as a customer upgrading the chart would
 initiate_upgrade_deployments() {
   local release_name=$1
   local namespace=$2
-  local _url=$3 # unused, kept for interface compatibility
-  local backstage_replicas=${4:-}
-  local postgresql_image=${5:-} # empty: the CI PostgreSQL image (POSTGRESQL_IMAGE_*)
+  local _url=$3
+  shift 3
   local wait_upgrade="10m"
   local -a extra_params=()
-  local image_params
+  local -a image_options=(--internal-postgresql-image)
 
-  if [[ -n "${backstage_replicas}" ]]; then
-    extra_params+=(--set "replicaCount=${backstage_replicas}")
-  fi
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --replicas)
+        extra_params+=(--set "replicaCount=$2")
+        shift 2
+        ;;
+      --chart-postgresql)
+        image_options=()
+        shift
+        ;;
+      *)
+        log::error "initiate_upgrade_deployments: unknown option '$1'"
+        return 1
+        ;;
+    esac
+  done
 
   log::info "Initiating upgrade deployment"
   cd "${DIR}" || return 1
 
-  if [[ -n "${postgresql_image}" ]]; then
-    image_params="$(helm::get_image_params) $(helm::postgresql_image_params "${postgresql_image}")" || return 1
-  else
-    image_params=$(helm::get_image_params --internal-postgresql-image)
-  fi
-
   log::info "Deploying image from repository: ${IMAGE_REGISTRY}/${IMAGE_REPO}, TAG_NAME: ${TAG_NAME}, in NAME_SPACE: ${namespace}"
 
-  # shellcheck disable=SC2086 # image_params is a list of --set flags
+  # shellcheck disable=SC2046
   helm upgrade -i "${release_name}" -n "${namespace}" \
     "${HELM_CHART_URL}" --version "${CHART_VERSION}" \
     -f "${DIR}/value_files/${HELM_CHART_VALUE_FILE_NAME}" \
     --set openshift.clusterRouterBase="${K8S_CLUSTER_ROUTER_BASE}" \
-    ${image_params} \
+    $(helm::get_image_params "${image_options[@]}") \
     "${extra_params[@]}" \
     --wait --timeout=${wait_upgrade}
 

@@ -315,35 +315,6 @@ helm::get_image_params() {
   return 0
 }
 
-# Helm flags that pin the integrated PostgreSQL to one image reference.
-# Args:
-#   $1 - image: registry/repository@digest or registry/repository[:tag]
-# Returns:
-#   Prints the --set flags; 1 when the reference has no registry
-helm::postgresql_image_params() {
-  local image=$1
-  local registry=${image%%/*}
-  local rest=${image#*/}
-  local repository tag="" digest=""
-
-  if [[ -z "${image}" || "${rest}" == "${image}" ]]; then
-    log::error "helm::postgresql_image_params: expected registry/repository, got '${image}'"
-    return 1
-  fi
-  if [[ "${rest}" == *@* ]]; then
-    repository=${rest%@*}
-    digest=${rest#*@}
-  elif [[ "${rest}" == *:* ]]; then
-    repository=${rest%:*}
-    tag=${rest##*:}
-  else
-    repository=${rest}
-    tag=latest
-  fi
-
-  echo "--set postgresql.image.registry=${registry} --set postgresql.image.repository=${repository} --set postgresql.image.tag=${tag} --set postgresql.image.digest=${digest}"
-}
-
 # Perform Helm install/upgrade with standard parameters
 # Args:
 #   $1 - release_name: The name for the Helm release
