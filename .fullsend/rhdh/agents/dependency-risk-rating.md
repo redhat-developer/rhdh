@@ -1,7 +1,7 @@
 ---
 name: dependency-risk-rating
 description: Rate the risk of a dependency update on an issue or pull request.
-tools: Bash(jq,node,tar,mkdir,find,cat,ls,/sandbox/workspace/bin/fullsend-check-output), Skill
+tools: Bash(jq,node,tar,mkdir,find,cat,ls,printf,fullsend-check-output), Skill
 model: claude-sonnet-5-5
 skills:
   - dependency-risk-rating
@@ -67,10 +67,10 @@ After extracting `pr-data.tar` to `/tmp/pr-data`:
 You **must** write `$FULLSEND_OUTPUT_DIR/${FULLSEND_OUTPUT_FILE:-agent-result.json}`
 before exiting, regardless of outcome. As your very first Bash call, create
 an error placeholder so the file exists even if you crash mid-run. Use the
-Bash tool to execute:
+Bash tool to execute it as one command — keep `printf` the first word, the
+path expanded inline, and do not split it into a separate assignment:
 
-    _OUT="${FULLSEND_OUTPUT_DIR:?}/${FULLSEND_OUTPUT_FILE:-agent-result.json}"
-    printf '{"status":"error","comment":"Agent exited before producing a result."}\n' > "$_OUT"
+    printf '{"status":"error","comment":"Agent exited before producing a result."}\n' > "${FULLSEND_OUTPUT_DIR:?}/${FULLSEND_OUTPUT_FILE:-agent-result.json}"
 
 Overwrite this placeholder with the real result once scoring completes. If
 any step fails unrecoverably, overwrite it with a proper error result (see
