@@ -4,6 +4,8 @@
 # https://access.redhat.com/support/policy/updates/developerhub. Only phase dates
 # are read, never phase names or the lagging "type" field.
 #
+# Requires: jq
+#
 # Source it for the lifecycle:: functions, or run it:
 #   scripts/lifecycle.sh active-branches      # release-1.10 release-2.1 main
 #   scripts/lifecycle.sh previous-y-stream 2.1 # 1.10
