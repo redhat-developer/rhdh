@@ -40,6 +40,10 @@ handle_gke_operator() {
 
   prepare_operator
 
+  # An Ingress left in the RBAC namespace by an interrupted job keeps the shared
+  # static IP and would serve the first test suite, so remove it first.
+  namespace::delete "${NAME_SPACE_RBAC}"
+
   initiate_gke_operator_deployment "${NAME_SPACE}" "https://${K8S_CLUSTER_ROUTER_BASE}"
   testing::check_and_test "${RELEASE_NAME}" "${NAME_SPACE}" "${PW_PROJECT_SHOWCASE_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30
   namespace::delete "${NAME_SPACE}"

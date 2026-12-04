@@ -48,6 +48,8 @@ initiate_gke_helm_deployment() {
     log::error "Helm upgrade failed for ${RELEASE_NAME} in ${NAME_SPACE}"
     return 1
   fi
+
+  wait_for_gke_ingress_ip "${NAME_SPACE}"
 }
 
 initiate_rbac_gke_helm_deployment() {
@@ -78,4 +80,6 @@ initiate_rbac_gke_helm_deployment() {
     log::error "Helm upgrade failed for ${RELEASE_NAME_RBAC} in ${NAME_SPACE_RBAC}"
     return 1
   fi
+
+  wait_for_gke_ingress_ip "${NAME_SPACE_RBAC}"
 }
