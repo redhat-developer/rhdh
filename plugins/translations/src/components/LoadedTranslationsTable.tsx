@@ -13,11 +13,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { useMemo } from 'react';
+
 import { Table } from '@backstage/core-components';
 import { coreApis, useApi } from '@backstage/frontend-plugin-api';
 
 import type { i18n as I18n, Resource } from 'i18next';
-import { useMemo } from 'react';
+
 import { useTranslation } from '../hooks/useTranslation';
 
 function getI18nInstance(translationApi: unknown): I18n | undefined {

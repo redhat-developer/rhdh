@@ -1,0 +1,55 @@
+import { expect, test } from "@support/coverage/test";
+
+import { SettingsPage } from "../../support/pages/settings-page";
+import { TranslationsPage } from "../../support/pages/translations-page";
+
+/**
+ * Covers the in-tree translations foundation debug page (`/translations`).
+ * Unit tests for the plugin stay colocated under plugins/translations (*.test.ts).
+ */
+test.describe("Translations plugin debug page", { tag: "@layer3-equivalent" }, () => {
+  test.beforeAll(() => {
+    test.info().annotations.push({
+      type: "component",
+      description: "plugins",
+    });
+  });
+
+  test(
+    "serves JSON catalogs from /api/translations",
+    { tag: "@cluster-free-capable" },
+    async ({ request }) => {
+      const response = await request.get("/api/translations");
+      expect(response.ok()).toBeTruthy();
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toEqual(expect.any(Object));
+      expect(Object.keys(body).length).toBeGreaterThan(0);
+    },
+  );
+
+  test(
+    "loads the translations debug page for a guest user",
+    { tag: "@cluster-free-capable" },
+    async ({ guestPage }) => {
+      const translationsPage = new TranslationsPage(guestPage);
+      await translationsPage.open();
+      await translationsPage.verifyPageLoaded();
+    },
+  );
+
+  test(
+    "updates the translations page when switching language to French",
+    { tag: "@cluster-free-capable" },
+    async ({ guestPage }) => {
+      const settingsPage = new SettingsPage(guestPage);
+      await settingsPage.open();
+      await settingsPage.openLanguageSelect();
+      await settingsPage.selectLanguage("Français");
+      await settingsPage.verifySelectedLanguage("Français");
+
+      const translationsPage = new TranslationsPage(guestPage);
+      await translationsPage.open();
+      await translationsPage.verifyFrenchPageLoaded();
+    },
+  );
+});
