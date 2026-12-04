@@ -327,6 +327,7 @@ common::normalize_chart_image_ref() {
 # disconnected pipeline image default: bare --in-place) and the python
 # jq-wrapper yq (developer environments: --in-place requires an output
 # format, and it has no eval subcommand). $1 = python-yq-only extra flags
+# should allow this to run on both Macs and Linux dev / VM machines
 # (may be empty), $2 = expression, $3 = file.
 common::yq_inplace() {
   local py_flags="$1" expr="$2" file="$3"
