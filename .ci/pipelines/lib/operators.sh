@@ -35,8 +35,8 @@ operator::olm_healthy() {
 }
 
 # `operator-sdk olm uninstall` resolves resources from its manifest and leftovers
-# of a partial installation break it; the names below are OLM's cluster-scoped
-# resources, in OLM's documented uninstall order.
+# of a partial installation break it, so OLM's cluster-scoped resources are
+# removed by name instead.
 operator::uninstall_olm() {
   if [[ "${IS_OPENSHIFT:-}" == "true" ]]; then
     log::warn "OLM is managed by the platform on OpenShift; not removing it."
@@ -48,6 +48,12 @@ operator::uninstall_olm() {
   kubectl delete deployment olm-operator catalog-operator packageserver \
     --namespace=olm --ignore-not-found --cascade=foreground --timeout=120s || return 1
   kubectl delete apiservice v1.packages.operators.coreos.com --ignore-not-found || return 1
+  # olm-operator is gone, so nothing else removes the finalizer it puts on every CSV.
+  kubectl get csv --all-namespaces \
+    -o jsonpath='{range .items[*]}{.metadata.namespace}{" "}{.metadata.name}{"\n"}{end}' 2> /dev/null \
+    | while read -r ns name; do
+      kubectl patch csv "${name}" --namespace="${ns}" --type=merge -p '{"metadata":{"finalizers":null}}'
+    done
   kubectl get crd -o name | grep '\.operators\.coreos\.com$' | xargs -r kubectl delete --timeout=120s || return 1
   kubectl delete clusterrolebinding olm-operator-binding-olm --ignore-not-found || return 1
   kubectl delete clusterrole aggregate-olm-edit aggregate-olm-view \
