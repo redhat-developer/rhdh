@@ -15,7 +15,7 @@ inputs:
     default: ""
 outputs:
   result:
-    description: "active-branches: space-separated branches, oldest first, then main. previous-y-stream: X.Y. is-eol: true or false"
+    description: "Three possible outputs, depending on command used. 1. active-branches: space-separated list of branches, from oldest to newest, then main. 2. previous-y-stream: X.Y. 3. is-eol: true or false"
     value: ${{ steps.run.outputs.result }}
 
 runs:
