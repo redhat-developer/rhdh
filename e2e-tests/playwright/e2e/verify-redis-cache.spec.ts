@@ -29,7 +29,7 @@ test.describe("Verify Redis Cache DB", () => {
       `
       oc login --token="${process.env.K8S_CLUSTER_TOKEN}" --server="${process.env.K8S_CLUSTER_URL}" --insecure-skip-tls-verify=true &&
       kubectl config set-context --current --namespace="${process.env.NAME_SPACE}" &&
-      kubectl port-forward service/redis 6379:6379 --namespace="${process.env.NAME_SPACE}"
+      exec kubectl port-forward service/redis 6379:6379 --namespace="${process.env.NAME_SPACE}"
     `,
     ]);
 
@@ -73,8 +73,10 @@ test.describe("Verify Redis Cache DB", () => {
     );
     console.log("Verifying Redis keys...");
     await expect(async () => {
-      const keys = (await redis.keys("*")).filter((k) =>
-        k.includes("techdocs"),
+      const allKeys = await redis.keys("*");
+      const keys = allKeys.filter((k) => k.includes("techdocs"));
+      console.log(
+        `Redis DBSIZE: ${allKeys.length}, techdocs keys: ${keys.join(", ")}`,
       );
       expect(keys).toContainEqual(expect.stringContaining("techdocs"));
       const key = keys[0];
