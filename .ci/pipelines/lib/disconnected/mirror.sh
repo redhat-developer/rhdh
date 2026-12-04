@@ -5,26 +5,6 @@
 [[ -n "${_DISCONNECTED_MIRROR_SOURCED:-}" ]] && return 0
 readonly _DISCONNECTED_MIRROR_SOURCED=1
 
-# In-place yq edit that works with both yq flavors: mikefarah yq (the
-# disconnected pipeline image default: bare --in-place) and the python
-# jq-wrapper yq (developer environments: --in-place requires an output
-# format, and it has no eval subcommand). $1 = python-yq-only extra flags
-# (may be empty), $2 = expression, $3 = file.
-disconnected::yq_inplace() {
-  local py_flags="$1" expr="$2" file="$3"
-  if yq --help 2>&1 | grep -q -- --yaml-roundtrip; then
-    # shellcheck disable=SC2086
-    yq --yaml-roundtrip ${py_flags} --in-place "${expr}" "${file}"
-  else
-    yq -i "${expr}" "${file}"
-  fi
-}
-
-# ---------------------------------------------------------------------------
-# Hooks — overridable by local.sh (or other consumers) to customise CI-only
-# behaviour for local-disconnected or alternative registry setups.
-# ---------------------------------------------------------------------------
-
 # Whether to add the hub image (IMAGE_REGISTRY/IMAGE_REPO:TAG_NAME) to the
 # oc-mirror additionalImages list. Return 0 (yes) or 1 (skip).
 # Local override: the integrated registry cannot store docker manifest lists
@@ -246,7 +226,7 @@ disconnected::patch_idms() {
       continue
     fi
 
-    disconnected::yq_inplace "" \
+    common::yq_inplace "" \
       ".spec.imageDigestMirrors += [{\"mirrors\": [\"${mirror}\"], \"source\": \"${source}\"}]" \
       "${idms_file}"
     log::info "Added IDMS entry: ${source} -> ${mirror}"
@@ -258,7 +238,7 @@ disconnected::patch_idms() {
     local pg_mirror="${mirror_host}/${PG_REPO}"
 
     if ! yq ".spec.imageDigestMirrors[].source" "${idms_file}" 2> /dev/null | grep -qF "${pg_source}"; then
-      disconnected::yq_inplace "" \
+      common::yq_inplace "" \
         ".spec.imageDigestMirrors += [{\"mirrors\": [\"${pg_mirror}\"], \"source\": \"${pg_source}\"}]" \
         "${idms_file}"
       log::info "Added IDMS entry: ${pg_source} -> ${pg_mirror}"
