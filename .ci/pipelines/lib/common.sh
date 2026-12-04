@@ -334,7 +334,7 @@ common::yq_inplace() {
   local -a py_args=()
   [[ -n "${py_flags}" ]] && py_args+=("${py_flags}")
   if yq --help 2>&1 | grep -q -- --yaml-roundtrip; then
-    yq --yaml-roundtrip "${py_args[@]}" --in-place "${expr}" "${file}"
+    yq --yaml-roundtrip ${py_args[@]+"${py_args[@]}"} --in-place "${expr}" "${file}"
   else
     yq -i "${expr}" "${file}"
   fi
