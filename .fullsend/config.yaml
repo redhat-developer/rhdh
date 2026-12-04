@@ -19,6 +19,10 @@ agents:
     - name: dependency-risk-rating
       source: rhdh/harness/dependency-risk-rating.yaml
       model: claude-sonnet-5-5
+    # Dependabot CVE lockfile bumps via Fullsend CVE schedule
+    # (.github/workflows/fullsend-cve-schedule.yml → matrix cells).
+    - name: cve-bump
+      source: rhdh/harness/cve-bump.yaml
 allowed_remote_resources:
     - https://raw.githubusercontent.com/fullsend-ai/fullsend/
     - https://raw.githubusercontent.com/fullsend-ai/agents/

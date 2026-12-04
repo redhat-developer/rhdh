@@ -46,3 +46,13 @@ hand-edit `package.json` or `yarn.lock` entries from a version manifest as a
 substitute for a real install: the result is unverifiable and desynchronizes
 the lockfile. On run 34879198625 this consumed the remaining time budget
 without producing a usable commit.
+
+## CVE schedule (`cve-bump`)
+
+Scheduled / manual Dependabot lockfile bumps use the sibling workflow
+`.github/workflows/fullsend-cve-schedule.yml` (not `fullsend.yaml`). Scope is
+the **product root `yarn.lock`** only (`packages/*` + `plugins/*`; not
+`e2e-tests/` / `.ci/`). Matrix is per git base (`release-2.1`, `main` —
+extend Z-stream bases in `.fullsend/rhdh/cve-schedule.yaml`). There is no
+`workspaces/<name>/` fan-out. Do **not** run `yarn dedupe` as a side effect
+of CVE bumps on core. See `docs/fullsend.md`.
