@@ -510,7 +510,7 @@ app:
           defaultLanguage: en
 ```
 
-- **Translation messages** are `translation:*` extensions (`TranslationBlueprint`), usually auto-discovered with the plugin or registered by a frontend module with `pluginId: 'app'`. This RHDH NFS app also supports JSON catalogs from the repository-root `/translations` directory and files listed in `i18n.overrides` when `translationsApiModule` and the translations backend are enabled. See [Customizing the Language dropdown](../customization.md#adding-or-overriding-translation-strings-in-nfs) for file format and placement.
+- **Translation messages** are `translation:*` extensions (`TranslationBlueprint`), usually auto-discovered with the plugin or registered by a frontend module with `pluginId: 'app'`. This RHDH NFS app also supports JSON catalogs from the repository-root `/translations` directory and files listed in `i18n.overrides`. The translations frontend API module and translations backend are part of the RHDH foundation stack and are enabled by default. See [Customizing the Language dropdown](../customization.md#adding-or-overriding-translation-strings-in-nfs) for file format and placement.
 - `i18n.locales` and `i18n.defaultLocale` remain **legacy OFS only**. NFS language selection uses `api:app/app-language` as shown above.
 
 Language preference persistence still uses `userSettings.persistence` (`database` or `browser`). See [Customizing the look of your showcase instance](../customization.md#customizing-the-language-dropdown).
@@ -758,7 +758,7 @@ Extensible user settings is tracked as product work. Until upstream adds extensi
 | Arbitrary homepage `mountPoints` (`Headline`, `Placeholder`, `Markdown`, `WorldClock`) | No NFS widgets — only `home-page-widget:*` from plugins |
 | Random Joke / Toolkit homepage cards | Upstream widgets exist; RHDH homepage plugin disables them |
 | `i18n.locales` / `i18n.defaultLocale` | Ignored by NFS; use `api:app/app-language` |
-| `i18n.overrides` JSON translation files | Supported with the translations frontend module and backend; see [customization](../customization.md#adding-or-overriding-translation-strings-in-nfs) |
+| `i18n.overrides` JSON translation files | Supported with the in-tree translations frontend module and backend (foundation stack); see [customization](../customization.md#adding-or-overriding-translation-strings-in-nfs) |
 | Application drawer mount points | `AppDrawerContentBlueprint` available — requires plugin update (see [plugins guide](migrating-plugins-to-new-frontend-system.md#adding-application-drawers-applicationinternaldrawer-)) |
 | `global.header/help` and similar header slots | Migrating in RHDH global-header plugins |
 | `mountPoints[].config.layout` (MUI grid) | Not configurable via YAML |

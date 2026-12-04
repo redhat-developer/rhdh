@@ -267,15 +267,15 @@ app:
 
 - List at least two languages or `UserSettingsLanguageToggle` hides itself (`languages.length <= 1`).
 - Include every locale you want users to select. RHDH ships translation resources for `en`, `de`, `es`, `fr`, `it`, and `ja`; JSON catalogs can add other locales, which must also be listed in `availableLanguages`.
-- `i18n.locales` and `i18n.defaultLocale` are **legacy OFS only**. `i18n.overrides` is supported for NFS JSON message overrides when the translations backend and `translationsApiModule` are enabled.
+- `i18n.locales` and `i18n.defaultLocale` are **legacy OFS only**. `i18n.overrides` is supported for NFS JSON message overrides. The translations frontend API module and translations backend ship in the RHDH foundation stack (`plugins/translations`, `plugins/translations-backend`) and are enabled by default — no optional dynamic-plugin install or customer import is required.
 
 ### Adding or overriding translation strings in NFS
 
-The NFS app supports JSON translation catalogs when `translationsApiModule` is registered and the translations backend is enabled. The frontend module fetches the merged catalog from `/api/translations` and applies matching messages over NFS translation resources. The backend discovers JSON files in the repository-root `translations/` directory or a mounted `/opt/app-root/src/translations/` directory. Use `i18n.overrides` to add explicit files or give them priority over discovered catalogs, as described below. JSON catalogs supplement `TranslationBlueprint` resources; see [Migrating Plugins to the New Frontend System](dynamic-plugins/migrating-plugins-to-new-frontend-system.md) and the [Backstage i18n frontend-system documentation](https://backstage.io/docs/frontend-system/building-plugins/internationalization/).
+The NFS app supports JSON translation catalogs through the in-tree `translationsApiModule` and translations backend. The frontend module fetches the merged catalog from `/api/translations` and applies matching messages over NFS translation resources. The backend discovers JSON files in the repository-root `translations/` directory or a mounted `/opt/app-root/src/translations/` directory. Use `i18n.overrides` to add explicit files or give them priority over discovered catalogs, as described below. JSON catalogs supplement `TranslationBlueprint` resources; see [Migrating Plugins to the New Frontend System](dynamic-plugins/migrating-plugins-to-new-frontend-system.md) and the [Backstage i18n frontend-system documentation](https://backstage.io/docs/frontend-system/building-plugins/internationalization/).
 
 ## Language and translation overrides
 
-> `i18n.locales` and `i18n.defaultLocale` configure language selection only for the legacy OFS app shell. NFS uses `api:app/app-language` as shown above. The translations backend reads `i18n.overrides` for JSON catalogs in NFS when `translationsApiModule` and the backend plugin are enabled.
+> `i18n.locales` and `i18n.defaultLocale` configure language selection only for the legacy OFS app shell. NFS uses `api:app/app-language` as shown above. The in-tree translations backend reads `i18n.overrides` for JSON catalogs in NFS.
 
 To customize the language dropdown on the legacy OFS app, configure the list of locales in the `app-config.yaml` file.
 
