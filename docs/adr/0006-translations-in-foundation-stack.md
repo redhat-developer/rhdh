@@ -31,7 +31,6 @@ not need additional imports or app-config to get foundation i18n behavior.
 Customer JSON overrides continue to use `i18n.overrides` and files under
 `translations/` as documented in `docs/customization.md`.
 
-The independent Translations workspace is removed from `rhdh-plugins`.
 
 ## Consequences
 

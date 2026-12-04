@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import { createElement, Fragment, isValidElement, ReactNode } from 'react';
+
 import {
   AppLanguageApi,
   TranslationApi,
@@ -23,6 +25,8 @@ import {
   TranslationResource,
   TranslationSnapshot,
 } from '@backstage/core-plugin-api/alpha';
+import { Observable } from '@backstage/types';
+
 import {
   createInstance as createI18n,
   FormatFunction,
@@ -32,8 +36,6 @@ import {
 } from 'i18next';
 import ObservableImpl from 'zen-observable';
 
-import { Observable } from '@backstage/types';
-import { createElement, Fragment, ReactNode, isValidElement } from 'react';
 import {
   InternalTranslationRef,
   toInternalTranslationRef,
