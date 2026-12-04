@@ -1,0 +1,10 @@
+/* Applied only while a baseline screenshot is taken. */
+*,
+*::before,
+*::after {
+  scroll-behavior: auto !important;
+}
+
+::-webkit-scrollbar {
+  display: none;
+}

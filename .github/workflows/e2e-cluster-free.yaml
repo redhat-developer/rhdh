@@ -30,9 +30,14 @@ on:
       - ".github/actions/setup-cluster-free-harness/**"
       - ".github/actions/resolve-catalog-index-image/**"
       - "e2e-tests/local-harness/resolve-catalog-index-image.sh"
+  # Nightly: the visual suite must stay flake-free over consecutive runs (RHIDP-16227).
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.number || github.ref }}
+  # event_name keeps the nightly from cancelling, or being cancelled by, a push to main.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -83,7 +88,7 @@ jobs:
 
       - name: Upload Playwright report
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report-local
           path: e2e-tests/playwright-report-local
@@ -96,8 +101,48 @@ jobs:
 
       - name: Upload Playwright report (defaultLanguage fr)
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report-local-default-language
           path: e2e-tests/playwright-report-local-default-language
+          retention-days: 7
+
+      # RHIDP-16227: baselines are rendered by this container's browser.
+      - name: Run cluster-free visual regression
+        id: visual
+        if: ${{ !cancelled() }}
+        working-directory: ./e2e-tests
+        run: yarn e2e:local:visual
+
+      - name: Upload Playwright report (visual)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-local-visual
+          path: e2e-tests/playwright-report-local-visual
+          retention-days: 7
+
+      # On failure, re-render the mismatched baselines here and publish the set
+      # (README). A failure that is not a mismatch changes no PNG: no artifact.
+      - name: Render visual baselines
+        id: render
+        if: ${{ !cancelled() && steps.visual.outcome == 'failure' }}
+        working-directory: ./e2e-tests
+        run: |
+          snapshot() { find playwright/visual/__screenshots__ -type f -exec sha256sum {} + | sort; }
+          before=$(snapshot)
+          yarn e2e:local:visual --update-snapshots=changed
+          if [[ "$(snapshot)" == "${before}" ]]; then
+            echo "::warning::No baseline changed; the visual failure was not a screenshot mismatch"
+            echo "changed=false" >> "${GITHUB_OUTPUT}"
+          else
+            echo "changed=true" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Upload visual baselines
+        if: ${{ !cancelled() && steps.render.outputs.changed == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-baselines
+          path: e2e-tests/playwright/visual/__screenshots__
           retention-days: 7

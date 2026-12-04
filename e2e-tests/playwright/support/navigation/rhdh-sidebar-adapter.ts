@@ -8,6 +8,14 @@ export function getRhdhSidebarNavigation(page: Page): Locator {
 }
 
 /**
+ * The rendered sidebar drawer. The root is a zero-width fixed box and Backstage
+ * gives the drawer no role or test id, hence the structural selector.
+ */
+export function getRhdhSidebarDrawer(page: Page): Locator {
+  return page.getByTestId("sidebar-root").locator(":scope > div").first();
+}
+
+/**
  * The sidebar menu link labelled `linkName`. The text filter skips the company
  * logo link, which is also named "Home" when no global header hides it (e.g. 404).
  */
