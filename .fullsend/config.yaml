@@ -28,7 +28,6 @@ agents:
     # them.
     - name: dependency-risk-rating
       source: rhdh/harness/dependency-risk-rating.yaml
-      model: claude-sonnet-5-5
 mint_url: https://mint.fullsend.sh
 # Inference project and WIF provider are passed from repository secrets by
 # .github/workflows/fullsend.yaml; GitHub expressions are not expanded here.

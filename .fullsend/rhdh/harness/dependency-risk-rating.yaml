@@ -55,11 +55,11 @@ host_files:
     optional: true
   - src: rhdh/bin/yarn
     dest: /sandbox/workspace/bin/yarn
-  # Shared with harness/code.yaml — one copy of each env file per repo.
+  # Shared with harness/code.yaml — one copy per repo. Must be a file, not an
+  # env.sandbox entry: the values expand from HTTP_PROXY, which only exists
+  # once OpenShell has injected it into the sandbox.
   - src: env/yarn-proxy.env
     dest: /sandbox/workspace/.env.d/yarn-proxy.env
-  - src: env/node-proxy.env
-    dest: /sandbox/workspace/.env.d/node-proxy.env
   - src: /tmp/workspace/pr-context.json
     dest: /sandbox/workspace/pr-context.json
     optional: true
@@ -106,6 +106,9 @@ overlays:
       sandbox:
         ISSUE_URL: "${GITHUB_ISSUE_URL}"
         REPO_FULL_NAME: "${REPO_FULL_NAME}"
+        # Node's built-in fetch ignores HTTP_PROXY unless this is set
+        # (Node >= 22). Needed by the skill scripts that call npm / OSV /
+        # Scorecard / Codecov from the sandbox.
         NODE_USE_ENV_PROXY: "1"
         FULLSEND_OUTPUT_FILE: agent-result.json
         # Vertex AI env vars (ADR 0055) — forwarded from runner env set by
