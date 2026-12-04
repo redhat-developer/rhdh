@@ -8,8 +8,7 @@ do **not** add cron there.
 
 The [Fullsend CVE schedule](../.github/workflows/fullsend-cve-schedule.yml)
 workflow plans a **per-base** matrix, runs the `cve-bump` agent per cell, and
-opens `chore/cve-bumps-<base>` PRs (`chore/cve-bumps-main`,
-`chore/cve-bumps-release-2.1`, …).
+opens `chore/cve-bumps-<base>` PRs (e.g. `chore/cve-bumps-main`).
 
 ### Scope
 
@@ -19,8 +18,10 @@ opens `chore/cve-bumps-<base>` PRs (`chore/cve-bumps-main`,
 - Out of scope: `e2e-tests/`, `.ci/` (separate lockfiles; not bumped here)
 - No `workspaces/<name>/` fan-out — this repo is not an `rhdh-plugins`-style monorepo
 
-Extend future Z-stream lines by adding bases under
-[`.fullsend/rhdh/cve-schedule.yaml`](../.fullsend/rhdh/cve-schedule.yaml).
+`bases` in [`.fullsend/rhdh/cve-schedule.yaml`](../.fullsend/rhdh/cve-schedule.yaml)
+must name branches that exist on **this** repo (Parasol today: `main`; add
+`release-*` when those branches exist). On `redhat-developer/rhdh`, use
+`release-2.1` (+ future Z-stream) and `main`.
 
 Skill pin: `rhdh-package-impact` from
 [`redhat-developer/rhdh-skills`](https://github.com/redhat-developer/rhdh-skills)
@@ -61,12 +62,13 @@ Fan-out uses GHA `max-parallel` plus concurrency `fullsend-cve-<base>`.
 1. Set secret `DEPENDABOT_TOKEN` (Dependabot alerts: read on `redhat-developer/rhdh`).
 2. On forks / Parasol, keep schedule `dependabot_repo: redhat-developer/rhdh` (or set repo var `CVE_DEPENDABOT_REPO`).
 3. Actions → **Fullsend CVE schedule** with `dry_run=true`.
-4. Then a single-base dispatch: `bases=release-2.1`.
-5. Confirm head `chore/cve-bumps-release-2.1`; main cells use `…-main` + hold.
+4. Then a prod dispatch (default bases, or `bases=main`).
+5. Confirm head `chore/cve-bumps-main` (and hold label when base is `main` and a z-stream cell also ran).
 
 ### Extending Z-stream bases
 
-In [`.fullsend/rhdh/cve-schedule.yaml`](../.fullsend/rhdh/cve-schedule.yaml):
+Only list branches that exist on the remote. Example for upstream
+`redhat-developer/rhdh`:
 
 ```yaml
 bases:
@@ -75,7 +77,7 @@ bases:
   - main
 ```
 
-Or pass `bases=release-2.1,release-2.2` on `workflow_dispatch`.
+Or pass `bases=main` / `bases=release-1.10,main` on `workflow_dispatch` when those refs exist.
 
 ## Other agents
 

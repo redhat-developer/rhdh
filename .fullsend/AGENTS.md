@@ -52,7 +52,7 @@ without producing a usable commit.
 Scheduled / manual Dependabot lockfile bumps use the sibling workflow
 `.github/workflows/fullsend-cve-schedule.yml` (not `fullsend.yaml`). Scope is
 the **product root `yarn.lock`** only (`packages/*` + `plugins/*`; not
-`e2e-tests/` / `.ci/`). Matrix is per git base (`release-2.1`, `main` —
-extend Z-stream bases in `.fullsend/rhdh/cve-schedule.yaml`). There is no
-`workspaces/<name>/` fan-out. Do **not** run `yarn dedupe` as a side effect
-of CVE bumps on core. See `docs/fullsend.md`.
+`e2e-tests/` / `.ci/`). Matrix is per git base listed in
+`.fullsend/rhdh/cve-schedule.yaml` (must exist on this remote; Parasol is
+`main` today). There is no `workspaces/<name>/` fan-out. Do **not** run
+`yarn dedupe` as a side effect of CVE bumps on core. See `docs/fullsend.md`.
