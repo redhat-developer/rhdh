@@ -27,26 +27,46 @@ operator::install_tekton() {
   return 0
 }
 
-# Install Operator Lifecycle Manager if not present
+# `operator-sdk olm status` fetches the release manifests and fails on a partial
+# installation, which used to leave the shared GKE cluster unusable.
+operator::olm_healthy() {
+  kubectl wait deployment/olm-operator deployment/catalog-operator deployment/packageserver \
+    --namespace=olm --for=condition=Available --timeout=120s > /dev/null 2>&1
+}
+
+# `operator-sdk olm uninstall` resolves resources from its manifest and leftovers
+# of a partial installation break it; the names below are OLM's cluster-scoped
+# resources, in OLM's documented uninstall order.
+operator::uninstall_olm() {
+  if [[ "${IS_OPENSHIFT:-}" == "true" ]]; then
+    log::warn "OLM is managed by the platform on OpenShift; not removing it."
+    return 0
+  fi
+
+  log::info "Removing OLM resources"
+  # Stop the operators first, otherwise they recreate the APIService after it is deleted.
+  kubectl delete deployment olm-operator catalog-operator packageserver \
+    --namespace=olm --ignore-not-found --cascade=foreground --timeout=120s || return 1
+  kubectl delete apiservice v1.packages.operators.coreos.com --ignore-not-found || return 1
+  kubectl get crd -o name | grep '\.operators\.coreos\.com$' | xargs -r kubectl delete --timeout=120s || return 1
+  kubectl delete clusterrolebinding olm-operator-binding-olm --ignore-not-found || return 1
+  kubectl delete clusterrole aggregate-olm-edit aggregate-olm-view \
+    system:controller:operator-lifecycle-manager --ignore-not-found || return 1
+  kubectl delete namespace olm operators --ignore-not-found --timeout=300s
+}
+
+# `operator-sdk olm install` refuses to run over resources left by a failed attempt.
+operator::reinstall_olm() {
+  operator::uninstall_olm \
+    && operator-sdk olm install --timeout=5m
+}
+
 operator::install_olm() {
-  if operator-sdk olm status > /dev/null 2>&1; then
+  if operator::olm_healthy; then
     log::info "OLM is already installed."
     return 0
   fi
 
-  log::info "OLM is not installed. Installing..."
-  operator-sdk olm install
-  return $?
-}
-
-# Uninstall Operator Lifecycle Manager if present
-operator::uninstall_olm() {
-  if operator-sdk olm status > /dev/null 2>&1; then
-    log::info "OLM is installed. Uninstalling..."
-    operator-sdk olm uninstall
-    return 0
-  fi
-
-  log::info "OLM is not installed. Nothing to uninstall."
-  return 0
+  log::info "Installing OLM..."
+  common::retry 3 30 operator::reinstall_olm
 }
