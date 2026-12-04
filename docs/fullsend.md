@@ -8,7 +8,8 @@ do **not** add cron there.
 
 The [Fullsend CVE schedule](../.github/workflows/fullsend-cve-schedule.yml)
 workflow plans a **per-base** matrix, runs the `cve-bump` agent per cell, and
-opens `chore/cve-bumps-<base>` PRs (e.g. `chore/cve-bumps-main`).
+opens `chore/cve-bumps-<base>` PRs (`chore/cve-bumps-main`,
+`chore/cve-bumps-release-2.1`, …).
 
 ### Scope
 
@@ -19,9 +20,8 @@ opens `chore/cve-bumps-<base>` PRs (e.g. `chore/cve-bumps-main`).
 - No `workspaces/<name>/` fan-out — this repo is not an `rhdh-plugins`-style monorepo
 
 `bases` in [`.fullsend/rhdh/cve-schedule.yaml`](../.fullsend/rhdh/cve-schedule.yaml)
-must name branches that exist on **this** repo (Parasol today: `main`; add
-`release-*` when those branches exist). On `redhat-developer/rhdh`, use
-`release-2.1` (+ future Z-stream) and `main`.
+must exist on this remote (`release-2.1`, `main`; add future Z-stream lines
+when those branches exist).
 
 Skill pin: `rhdh-package-impact` from
 [`redhat-developer/rhdh-skills`](https://github.com/redhat-developer/rhdh-skills)
@@ -62,13 +62,12 @@ Fan-out uses GHA `max-parallel` plus concurrency `fullsend-cve-<base>`.
 1. Set secret `DEPENDABOT_TOKEN` (Dependabot alerts: read on `redhat-developer/rhdh`).
 2. On forks / Parasol, keep schedule `dependabot_repo: redhat-developer/rhdh` (or set repo var `CVE_DEPENDABOT_REPO`).
 3. Actions → **Fullsend CVE schedule** with `dry_run=true`.
-4. Then a prod dispatch (default bases, or `bases=main`).
-5. Confirm head `chore/cve-bumps-main` (and hold label when base is `main` and a z-stream cell also ran).
+4. Then a single-base dispatch: `bases=release-2.1`.
+5. Confirm head `chore/cve-bumps-release-2.1`; main cells use `…-main` + hold.
 
 ### Extending Z-stream bases
 
-Only list branches that exist on the remote. Example for upstream
-`redhat-developer/rhdh`:
+In [`.fullsend/rhdh/cve-schedule.yaml`](../.fullsend/rhdh/cve-schedule.yaml):
 
 ```yaml
 bases:
@@ -77,7 +76,7 @@ bases:
   - main
 ```
 
-Or pass `bases=main` / `bases=release-1.10,main` on `workflow_dispatch` when those refs exist.
+Or pass `bases=release-2.1,release-2.2` on `workflow_dispatch`.
 
 ## Other agents
 
