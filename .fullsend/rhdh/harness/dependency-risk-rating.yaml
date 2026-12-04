@@ -1,0 +1,120 @@
+# Standalone custom agent: dependency-update risk rating on /fs-risk-rating.
+# Reuses the code sandbox (image, yarn, node→GitHub/npm) and the review mint
+# role so the post-script can comment. Does not inherit review/code pre/post
+# scripts or skills (those assume a different job).
+#
+# Skill: redhat-developer/rhdh-skills dependency-risk-rating at
+# 57551aebd490d24d8bb70ac49df71313ec87a621 (ComputeTreeHash of
+# skills/security/dependency-risk-rating).
+agent: rhdh/agents/dependency-risk-rating.md
+model: claude-sonnet-5-5
+# Pinned to the same fullsend release as the reusable-dispatch ref in
+# .github/workflows/fullsend.yaml; bump both together.
+image: ghcr.io/fullsend-ai/fullsend-code:0.43.0
+policy: rhdh/policies/dependency-risk-rating.yaml
+
+# providers: vertex-ai.yaml removed — the fullsend-vertex-ai provider type is
+# unsupported in per-repo mode. Vertex AI env vars are passed via env.sandbox
+# (ADR 0055), same fix as rhdh-plugin-export-overlays#3527.
+
+role: review
+slug: rhdh-dependency-risk-rating
+
+# issue_comment on a PR is entity.kind=work_item with linked_change_proposal
+# from the webhook. state.change_proposal is filled only if GetPullRequestInfo
+# succeeds; requiring it made /fs-risk-rating a silent no-op. Skip only
+# when the API did populate a real fork (empty head/base repos are fail-closed
+# is_fork=true in fullsend — do not treat that as a fork).
+trigger: >
+  event.transition.kind == "comment_added"
+    && has(event.transition.comment.command)
+    && event.transition.comment.command == "/fs-risk-rating"
+    && event.entity.kind == "work_item"
+    && has(event.entity.linked_change_proposal)
+    && event.actor.kind != "bot"
+    && (!has(event.state.change_proposal)
+        || event.state.change_proposal.head_repo == ""
+        || event.state.change_proposal.head_repo == event.state.change_proposal.base_repo)
+
+skills:
+  - https://github.com/redhat-developer/rhdh-skills/tree/57551aebd490d24d8bb70ac49df71313ec87a621/skills/security/dependency-risk-rating#sha256=be0c2e0e86e07f68348bebb1eb3c4a109c8253aa2955703b22986781e86fef09
+
+# Harness-level allowlist required for URL skills (not inherited from
+# config.yaml). Must also be covered by config.yaml allowed_remote_resources.
+allowed_remote_resources:
+  - https://github.com/redhat-developer/rhdh-skills/
+
+host_files:
+  # common/env/gcp-vertex.env removed — Vertex env vars passed via env.sandbox
+  # (ADR 0055). The reusable workflow sets them on the runner; OpenShell does
+  # not inherit them, so they must be forwarded explicitly.
+  - src: ${GOOGLE_APPLICATION_CREDENTIALS}
+    dest: /tmp/.gcp-credentials.json
+  - src: ${GCP_OIDC_TOKEN_FILE}
+    dest: /sandbox/workspace/.gcp-oidc-token
+    optional: true
+  - src: rhdh/bin/yarn
+    dest: /sandbox/workspace/bin/yarn
+  # Shared with harness/code.yaml — one copy per repo. Must be a file, not an
+  # env.sandbox entry: the values expand from HTTP_PROXY, which only exists
+  # once OpenShell has injected it into the sandbox.
+  - src: env/yarn-proxy.env
+    dest: /sandbox/workspace/.env.d/yarn-proxy.env
+  - src: /tmp/workspace/pr-context.json
+    dest: /sandbox/workspace/pr-context.json
+    optional: true
+  - src: /tmp/workspace/pr-data.tar
+    dest: /sandbox/workspace/pr-data.tar
+    optional: true
+
+pre_script: rhdh/scripts/pre-dependency-risk-rating.sh
+post_script: rhdh/scripts/post-dependency-risk-rating.sh
+
+# Enforce the result contract before the post-script comments. Without it a
+# `complete` payload could omit risk/score/versions and still be posted — the
+# post-script only checks that the JSON parses, that status is allowlisted and
+# that comment is non-empty. The runner skips the post-script entirely when
+# validation does not pass, so nothing reaches the PR.
+# `schema` also exports FULLSEND_OUTPUT_SCHEMA into the sandbox, which is what
+# makes the agent's own `fullsend-check-output` self-check work.
+validation_loop:
+  script: rhdh/scripts/validate-output-schema.sh
+  schema: rhdh/schemas/dependency-risk-rating-result.schema.json
+  max_iterations: 2
+  # Host-side probe: the validator runs on the runner, not in the sandbox.
+  # The fullsend action installs jsonschema>=4.18.0, so this only catches a
+  # runner that skipped that step — and fails before the sandbox is created.
+  preflight_check: 'python3 -c "import jsonschema"'
+  # Without feedback the retry re-rolls blind. Append the failure so the
+  # second iteration knows which field the schema rejected.
+  feedback_mode: append
+
+# Per-iteration; max_iterations: 2 makes the worst case 40 minutes.
+timeout_minutes: 20
+
+overlays:
+  - when: 'runtime.forge == "github"'
+    env:
+      runner:
+        GH_TOKEN: "${GH_TOKEN}"
+        REVIEW_TOKEN: "${REVIEW_TOKEN}"
+        REPO_FULL_NAME: "${REPO_FULL_NAME}"
+        ISSUE_NUMBER: "${ISSUE_NUMBER}"
+        ISSUE_URL: "${GITHUB_ISSUE_URL}"
+        GITHUB_ISSUE_URL: "${GITHUB_ISSUE_URL}"
+        FULLSEND_OUTPUT_FILE: agent-result.json
+      sandbox:
+        ISSUE_URL: "${GITHUB_ISSUE_URL}"
+        REPO_FULL_NAME: "${REPO_FULL_NAME}"
+        # Node's built-in fetch ignores HTTP_PROXY unless this is set
+        # (Node >= 22). Needed by the skill scripts that call npm / OSV /
+        # Scorecard / Codecov from the sandbox.
+        NODE_USE_ENV_PROXY: "1"
+        FULLSEND_OUTPUT_FILE: agent-result.json
+        # Vertex AI env vars (ADR 0055) — forwarded from runner env set by
+        # setup-gcp + setup-agent-env in the reusable workflow.
+        CLAUDE_CODE_USE_VERTEX: "1"
+        ANTHROPIC_VERTEX_PROJECT_ID: "${ANTHROPIC_VERTEX_PROJECT_ID}"
+        CLOUD_ML_REGION: "${CLOUD_ML_REGION}"
+        GOOGLE_APPLICATION_CREDENTIALS: /tmp/.gcp-credentials.json
+        GOOGLE_CLOUD_PROJECT: "${GOOGLE_CLOUD_PROJECT}"

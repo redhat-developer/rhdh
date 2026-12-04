@@ -1,6 +1,7 @@
 # Based on fullsend scaffold; customized for RHDH:
 # - /fs-code on open Backstage upgrade issues (existing)
 # - /fs-cve-pr-review on PRs (CVE dependency-bump assessment; forks allowed)
+# - /fs-risk-rating on PRs (dependency-update risk rating; same-repo only)
 # Upstream: https://github.com/fullsend-ai/fullsend/blob/main/internal/scaffold/fullsend-repo/templates/shim-per-repo.yaml
 ---
 # fullsend shim workflow (per-repo installation mode)
@@ -27,6 +28,12 @@ permissions: {}
 
 jobs:
   dispatch:
+    # Three commands are allowed, each on one kind of target:
+    #   /fs-code          — open issue labelled backstage-upgrade-automation
+    #   /fs-cve-pr-review — pull request (forks allowed)
+    #   /fs-risk-rating   — pull request (fork PRs are skipped again by the
+    #                       dependency-risk-rating harness trigger; the
+    #                       pre-script exits 78 on a non-open PR)
     if: >-
       github.event_name == 'issue_comment'
       && github.event.comment.user.type != 'Bot'
@@ -39,7 +46,10 @@ jobs:
         )
         || (
           github.event.issue.pull_request != null
-          && github.event.comment.body == '/fs-cve-pr-review'
+          && (
+            github.event.comment.body == '/fs-cve-pr-review'
+            || github.event.comment.body == '/fs-risk-rating'
+          )
         )
       )
     permissions:
