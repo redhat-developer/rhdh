@@ -14,8 +14,10 @@ Functions: `log::info`, `log::warn`, `log::error`, `log::success`, `log::debug`,
 
 Common utilities.
 
-Functions: `common::oc_login`, `common::sed_inplace`, `common::get_release_stream`,
-`common::get_previous_release_version`
+Functions: `common::oc_login`, `common::sed_inplace`, `common::get_release_stream`
+
+The previous Y-stream of a release comes from `previous-y-stream` in
+[`scripts/lifecycle.ts`](../../../scripts/lifecycle.ts).
 
 ### `k8s-wait.sh`
 

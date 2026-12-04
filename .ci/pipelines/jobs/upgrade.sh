@@ -106,18 +106,13 @@ handle_ocp_helm_upgrade() {
   fi
   # Baseline: the newest stream below this one that the Product Life Cycles API
   # or a release-* branch knows, so a cut but unreleased stream is never skipped.
-  if previous_release_version=$(node "$DIR"/../../scripts/lifecycle.ts previous-y-stream "$current_release_version") \
-    && [[ -n "$previous_release_version" ]]; then
-    log::info "Upgrade source ${previous_release_version} from scripts/lifecycle.ts"
-  else
-    previous_release_version=$(common::get_previous_release_version "$current_release_version") || true
-    log::warn "Upgrade source ${previous_release_version:-unknown} from release-* branches (fallback)"
-  fi
+  previous_release_version=$(node "$DIR"/../../scripts/lifecycle.ts previous-y-stream "$current_release_version") || true
   if [[ -z "$previous_release_version" ]]; then
     log::error "Failed to determine latest release version. Exiting."
     save_overall_result 1
     exit 1
   fi
+  log::info "Upgrade source ${previous_release_version} from scripts/lifecycle.ts"
   export IMAGE_REPO_BASE="${IMAGE_REPO_BASE:-${QUAY_REPO_BASE:-$(common::default_hub_image_repo "release-${previous_release_version}")}}"
   export QUAY_REPO_BASE="${IMAGE_REPO_BASE}" # Keep QUAY_REPO_BASE in sync for backward compatibility
   if [[ -z "${CHART_VERSION_BASE:-}" ]]; then
