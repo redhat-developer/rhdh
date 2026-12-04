@@ -325,15 +325,16 @@ common::normalize_chart_image_ref() {
 
 # In-place yq edit that works with both yq flavors: mikefarah yq (the
 # disconnected pipeline image default: bare --in-place) and the python
-# jq-wrapper yq (developer environments: --in-place requires an output
-# format, and it has no eval subcommand). $1 = python-yq-only extra flags
-# should allow this to run on both Macs and Linux dev / VM machines
-# (may be empty), $2 = expression, $3 = file.
+# jq-wrapper yq (developer environments on Mac/Linux: --in-place requires
+# an output format, and it has no eval subcommand) — should allow this to
+# run on both Macs and Linux dev / VM machines.
+# $1 = expression, $2 = file, $3 = optional python-yq-only extra flags.
 common::yq_inplace() {
-  local py_flags="$1" expr="$2" file="$3"
+  local expr="$1" file="$2" py_flags="${3:-}"
+  local -a py_args=()
+  [[ -n "${py_flags}" ]] && py_args+=("${py_flags}")
   if yq --help 2>&1 | grep -q -- --yaml-roundtrip; then
-    # shellcheck disable=SC2086
-    yq --yaml-roundtrip ${py_flags} --in-place "${expr}" "${file}"
+    yq --yaml-roundtrip "${py_args[@]}" --in-place "${expr}" "${file}"
   else
     yq -i "${expr}" "${file}"
   fi
