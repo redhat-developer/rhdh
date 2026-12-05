@@ -90,27 +90,10 @@ jobs:
           delete-branch: true
           draft: false
           sign-commits: true
-          labels: |
-            lgtm
-            approved
+          # auto-approve-bot-prs.yaml checks the bot actor, branch, commits and
+          # changed file before adding merge labels or approving the PR.
           add-paths: |
             rpms.lock.yaml
-
-      - name: Add /lgtm and /approved comment
-        uses: actions/github-script@v7
-        env:
-          PR_NUMBER: ${{ steps.create-pull-request.outputs.pull-request-number }}
-        with:
-          github-token: ${{ secrets.RHDH_BOT_TOKEN }}
-          script: |
-            const body = "/lgtm\n/approved";
-            const prNumber = process.env.PR_NUMBER;
-            github.rest.issues.createComment({
-              issue_number: parseInt(prNumber),
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              body: body
-            })
 
       - name: Summary
         env:
