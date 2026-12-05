@@ -198,15 +198,14 @@ else
     if ALERTS_RAW="$(GH_TOKEN="${_ALERT_TOKEN}" gh api --paginate \
       "repos/${DEPENDABOT_REPO}/dependabot/alerts?state=open" 2>"${ERRFILE}")"; then
       printf '%s\n' "${ALERTS_RAW}" > "${WORKSPACE_DIR}/dependabot-alerts.raw.json"
-      # Flatten paginated arrays then keep product manifests only.
+      # Normalize gh --paginate output into one flat array, then keep product manifests only.
       jq -c '
-        if type == "array" then
-          if length == 0 then []
-          elif (.[0] | type) == "array" then add
+        reduce inputs as $item ([.];
+          if ($item | type) == "array" then . + $item
+          elif ($item | type) == "object" then . + [$item]
           else .
           end
-        else []
-        end
+        )
       ' "${WORKSPACE_DIR}/dependabot-alerts.raw.json" \
         > "${WORKSPACE_DIR}/dependabot-alerts.flat.json"
       filter_product_alerts "${WORKSPACE_DIR}/dependabot-alerts.flat.json" \
