@@ -159,6 +159,19 @@ filter_product_alerts() {
   ' "${src}" > "${dest}"
 }
 
+log_dropped_product_alerts() {
+  local src="$1" kept="$2"
+  jq -r '
+    def alert_key:
+      [(.number // ""), (.dependency.package.name // ""), (.dependency.manifest_path // "")] | join("::");
+    (if (input | type) == "array" then input else [] end) as $kept
+    | (if type == "array" then . else [] end)
+    | map(select(($kept | map(alert_key) | index(alert_key)) | not))
+    | .[]
+    | "::notice::dropped alert #\((.number // "(no-alert-number)")) package=\((.dependency.package.name // "(unknown-package)")) manifest_path=\((.dependency.manifest_path // "(no-manifest-path)"))"
+  ' "${src}" "${kept}" || true
+}
+
 DEPENDABOT_STATUS="skipped"
 DEPENDABOT_SOURCE="none"
 printf '%s\n' '[]' > "${WORKSPACE_DIR}/dependabot-alerts.json"
@@ -169,6 +182,8 @@ elif [[ -f "${EVENT_FILE}" ]] \
   && jq -e '.dependabot_alerts | type == "array"' "${EVENT_FILE}" >/dev/null 2>&1; then
   jq -c '.dependabot_alerts' "${EVENT_FILE}" > "${WORKSPACE_DIR}/dependabot-alerts.raw.json"
   filter_product_alerts "${WORKSPACE_DIR}/dependabot-alerts.raw.json" \
+    "${WORKSPACE_DIR}/dependabot-alerts.json"
+  log_dropped_product_alerts "${WORKSPACE_DIR}/dependabot-alerts.raw.json" \
     "${WORKSPACE_DIR}/dependabot-alerts.json"
   rm -f "${WORKSPACE_DIR}/dependabot-alerts.raw.json"
   DEPENDABOT_STATUS="embedded"
@@ -195,6 +210,8 @@ else
       ' "${WORKSPACE_DIR}/dependabot-alerts.raw.json" \
         > "${WORKSPACE_DIR}/dependabot-alerts.flat.json"
       filter_product_alerts "${WORKSPACE_DIR}/dependabot-alerts.flat.json" \
+        "${WORKSPACE_DIR}/dependabot-alerts.json"
+      log_dropped_product_alerts "${WORKSPACE_DIR}/dependabot-alerts.flat.json" \
         "${WORKSPACE_DIR}/dependabot-alerts.json"
       rm -f "${WORKSPACE_DIR}/dependabot-alerts.raw.json" \
         "${WORKSPACE_DIR}/dependabot-alerts.flat.json"
