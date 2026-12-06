@@ -228,13 +228,13 @@ arches:
     name: hunspell-filesystem
     evr: 1.7.2-9.el10
     sourcerpm: hunspell-1.7.2-9.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/os/Packages/k/kernel-headers-6.12.0-264.22.1.el10_3.aarch64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/os/Packages/k/kernel-headers-6.12.0-264.24.1.el10_3.aarch64.rpm
     repoid: ubi-10-for-aarch64-appstream-rpms
-    size: 3565981
-    checksum: sha256:16db81d3f6f71654b7c96f4c4ed5011155d6505b751fd5b451bdb8725ac84c6c
+    size: 3573293
+    checksum: sha256:2ec5b4166fa7e927467675dc3232f2b77f107968640b59ecbc63441eed17d394
     name: kernel-headers
-    evr: 6.12.0-264.22.1.el10_3
-    sourcerpm: kernel-6.12.0-264.22.1.el10_3.src.rpm
+    evr: 6.12.0-264.24.1.el10_3
+    sourcerpm: kernel-6.12.0-264.24.1.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/os/Packages/l/langpacks-core-en-4.1-3.el10.noarch.rpm
     repoid: ubi-10-for-aarch64-appstream-rpms
     size: 12204
@@ -4003,13 +4003,13 @@ arches:
     name: hunspell-filesystem
     evr: 1.7.2-9.el10
     sourcerpm: hunspell-1.7.2-9.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/k/kernel-headers-6.12.0-264.22.1.el10_3.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/k/kernel-headers-6.12.0-264.24.1.el10_3.x86_64.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
-    size: 3604509
-    checksum: sha256:395e8878f60267e90eb4dde543202fe9d95a5dc7909e49907766e2d88824dff2
+    size: 3611797
+    checksum: sha256:ca1116371b3ad9c6bff73c98d929de754c0d6a971635a2ab42e8d9af688dee23
     name: kernel-headers
-    evr: 6.12.0-264.22.1.el10_3
-    sourcerpm: kernel-6.12.0-264.22.1.el10_3.src.rpm
+    evr: 6.12.0-264.24.1.el10_3
+    sourcerpm: kernel-6.12.0-264.24.1.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/l/langpacks-core-en-4.1-3.el10.noarch.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
     size: 12204
