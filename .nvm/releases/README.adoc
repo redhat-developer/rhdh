@@ -8,7 +8,7 @@ v24.22.3
 
 Or, go to https://catalog.redhat.com/en/software/containers/ubi10/nodejs-24/67f6288d9700d2bde865192a#packages, and search for `nodejs` to get the version.
 
-As of 2026/12/03, this version is `v24.22.3`
+As of the last commit, this version is `v24.22.3`
 
 The latest RPM is `v24.22.3`.
 
