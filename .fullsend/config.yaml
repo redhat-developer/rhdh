@@ -10,7 +10,7 @@
 version: "1"
 # code: Backstage upgrade issues via /fs-code
 # cve-reviewer: CVE bump PRs via /fs-cve-pr-review (forks allowed; main harness)
-# dependency-risk-rating: dependency-bump PRs via /fs-risk-rating (same-repo only)
+# dependency-risk-rating: dependency-bump PRs via /fs-risk-rating (forks allowed)
 roles:
     - coder
     - review
