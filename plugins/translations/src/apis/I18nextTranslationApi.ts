@@ -74,11 +74,11 @@ function removeNulls(
  */
 class ResourceLoader {
   /** Loaded resources by loader key */
-  #loaded = new Set<string>();
+  readonly #loaded = new Set<string>();
   /** Resource loading promises by loader key */
-  #loading = new Map<string, Promise<void>>();
+  readonly #loading = new Map<string, Promise<void>>();
   /** Loaders for each resource language */
-  #loaders = new Map<string, InternalTranslationResourceLoader>();
+  readonly #loaders = new Map<string, InternalTranslationResourceLoader>();
 
   constructor(
     private readonly onLoad: (loaded: {
@@ -144,18 +144,7 @@ class ResourceLoader {
           this.#loaded.add(key);
 
           if (this.loadJsonTranslations) {
-            void Promise.resolve()
-              .then(() => this.loadJsonTranslations?.())
-              .then(jsonTranslations => {
-                const overrides = jsonTranslations?.[namespace]?.[language];
-                if (overrides) {
-                  this.onLoad({ language, namespace, messages: overrides });
-                  this.onJsonTranslationsLoaded();
-                }
-              })
-              .catch(() => {
-                // JSON loading is optional; keep local translations available.
-              });
+            void this.#applyJsonOverrides(language, namespace);
           }
         },
         error => {
@@ -165,6 +154,22 @@ class ResourceLoader {
       );
     this.#loading.set(key, load);
     await load;
+  }
+
+  async #applyJsonOverrides(
+    language: string,
+    namespace: string,
+  ): Promise<void> {
+    try {
+      const jsonTranslations = await this.loadJsonTranslations?.();
+      const overrides = jsonTranslations?.[namespace]?.[language];
+      if (overrides) {
+        this.onLoad({ language, namespace, messages: overrides });
+        this.onJsonTranslationsLoaded();
+      }
+    } catch {
+      // JSON loading is optional; keep local translations available.
+    }
   }
 }
 
@@ -209,7 +214,7 @@ export class JsxInterpolator {
   ) {
     this.#setFormatHook = setFormatHook;
     this.#marker = marker;
-    this.#pattern = new RegExp(`\\$${marker}\\(([^)]+)\\)`);
+    this.#pattern = new RegExp(String.raw`\$${marker}\(([^)]+)\)`);
   }
 
   wrapT<TMessages extends { [key in string]: string }>(
@@ -224,9 +229,7 @@ export class JsxInterpolator {
       // rely on synchronous execution.
       this.#setFormatHook(value => {
         if (isValidElement(value)) {
-          if (!elementsMap) {
-            elementsMap = new Map();
-          }
+          elementsMap ??= new Map();
           const elementKey = elementsMap.size.toString();
           elementsMap.set(elementKey, value);
 
@@ -350,15 +353,15 @@ export class I18nextTranslationApi implements TranslationApi {
     return instance;
   }
 
-  #i18n: I18n;
-  #loader: ResourceLoader;
+  readonly #i18n: I18n;
+  readonly #loader: ResourceLoader;
   #language: string;
-  #jsxInterpolator: JsxInterpolator;
+  readonly #jsxInterpolator: JsxInterpolator;
 
   /** Keep track of which refs we have registered default resources for */
-  #registeredRefs = new Set<string>();
+  readonly #registeredRefs = new Set<string>();
   /** Notify observers when language changes */
-  #languageChangeListeners = new Set<() => void>();
+  readonly #languageChangeListeners = new Set<() => void>();
 
   private constructor(
     i18n: I18n,

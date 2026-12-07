@@ -46,7 +46,8 @@ const getLanguageDisplayName = (language: string) => {
       return `${languageDisplayName} (${language})`;
     }
     return language;
-  } catch (err) {
+  } catch {
+    // Intl.DisplayNames throws RangeError for unsupported/invalid tags.
     return language;
   }
 };
@@ -64,6 +65,68 @@ const getTranslation = (
   return translation;
 };
 
+const buildRow = (
+  resources: Resource,
+  languages: string[],
+  ref: string,
+  key: string,
+): Row =>
+  languages.reduce(
+    (row, lang) => {
+      row[lang] = getTranslation(resources, lang, ref, key);
+      return row;
+    },
+    { ref, key } as Row,
+  );
+
+const hasEnglishKey = (resources: Resource, ref: string, key: string) => {
+  const resourceKey = resources.en?.[ref];
+  return typeof resourceKey === 'object' && Boolean(resourceKey?.[key]);
+};
+
+const collectRowsFromEnglish = (
+  resources: Resource,
+  languages: string[],
+): Row[] => {
+  const rows: Row[] = [];
+  if (!resources.en) {
+    return rows;
+  }
+  for (const ref of Object.keys(resources.en)) {
+    for (const key of Object.keys(resources.en[ref])) {
+      rows.push(buildRow(resources, languages, ref, key));
+    }
+  }
+  return rows;
+};
+
+const collectRowsFromOtherLanguages = (
+  resources: Resource,
+  languages: string[],
+  rows: Row[],
+): void => {
+  for (const otherLang of Object.keys(resources)) {
+    if (otherLang === 'en') {
+      continue;
+    }
+    for (const ref of Object.keys(resources[otherLang])) {
+      for (const key of Object.keys(resources[otherLang][ref])) {
+        if (hasEnglishKey(resources, ref, key)) {
+          continue;
+        }
+        const existingRow = rows.find(r => r.ref === ref && r.key === key);
+        if (existingRow) {
+          for (const lang of languages) {
+            existingRow[lang] = getTranslation(resources, lang, ref, key);
+          }
+          continue;
+        }
+        rows.push(buildRow(resources, languages, ref, key));
+      }
+    }
+  }
+};
+
 export const LoadedTranslationsTable = () => {
   const { t } = useTranslation();
   const appLanguageApi = useApi(coreApis.appLanguage);
@@ -72,7 +135,7 @@ export const LoadedTranslationsTable = () => {
 
   const resources = i18n?.store.data;
 
-  // FIXME: the available languages are not yet loaded...
+  // Prefer configured app languages, always listing English first for stable columns.
   const showLanguages = useMemo(
     () =>
       i18n
@@ -102,62 +165,11 @@ export const LoadedTranslationsTable = () => {
   );
 
   const data = useMemo(() => {
-    if (!resources) return [];
-    const rows: Row[] = [];
-
-    if (resources.en) {
-      for (const ref of Object.keys(resources.en)) {
-        for (const key of Object.keys(resources.en[ref])) {
-          rows.push(
-            showLanguages.reduce(
-              (row, lang) => {
-                row[lang] = getTranslation(resources, lang, ref, key);
-                return row;
-              },
-              {
-                ref,
-                key,
-              } as Row,
-            ),
-          );
-        }
-      }
+    if (!resources) {
+      return [];
     }
-
-    for (const otherLang of Object.keys(resources)) {
-      if (otherLang === 'en') {
-        continue;
-      }
-      for (const ref of Object.keys(resources[otherLang])) {
-        for (const key of Object.keys(resources[otherLang][ref])) {
-          const resourceLang = resources.en;
-          const resourceKey = resourceLang?.[ref];
-          if (typeof resourceKey === 'object' && resourceKey?.[key]) {
-            continue;
-          }
-          const existingRow = rows.find(r => r.ref === ref && r.key === key);
-          if (existingRow) {
-            showLanguages.forEach(lang => {
-              existingRow[lang] = getTranslation(resources, lang, ref, key);
-            });
-            continue;
-          }
-          rows.push(
-            showLanguages.reduce(
-              (row, lang) => {
-                row[lang] = getTranslation(resources, lang, ref, key);
-                return row;
-              },
-              {
-                ref,
-                key,
-              } as Row,
-            ),
-          );
-        }
-      }
-    }
-
+    const rows = collectRowsFromEnglish(resources, showLanguages);
+    collectRowsFromOtherLanguages(resources, showLanguages, rows);
     return rows;
   }, [resources, showLanguages]);
 

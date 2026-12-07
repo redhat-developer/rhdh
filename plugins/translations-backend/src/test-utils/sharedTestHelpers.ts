@@ -18,22 +18,12 @@ import express from 'express';
 import { createRouter } from '../service/router';
 
 /**
- * Creates a mock implementation for existsSync that excludes src/translations directories
+ * Creates a mock implementation for existsSync that excludes src/translations directories.
+ * Always returns false so no internal catalogs are discovered.
  */
 export const createExcludeSrcTranslationsMock = () => {
-  return (path: string) => {
-    // Don't find any 'src' or 'translations' folders
-    if (
-      path.endsWith('/src') ||
-      path.endsWith('\\src') ||
-      path.endsWith('/translations') ||
-      path.endsWith('\\translations')
-    ) {
-      return false;
-    }
-    // Don't find any files by default
-    return false;
-  };
+  // Intentional constant false: tests must not discover any filesystem catalogs.
+  return (_path: string) => false; // NOSONAR
 };
 
 /**
@@ -41,19 +31,19 @@ export const createExcludeSrcTranslationsMock = () => {
  * This is used in tests that need to simulate finding internal translation directories
  */
 export const createIncludeSrcTranslationsMock = () => {
-  return (path: string) => {
+  return (filePath: string) => {
     // Mock the directory traversal finding 'src' folder
-    if (path.endsWith('/src') || path.endsWith('\\src')) {
+    if (filePath.endsWith('/src') || filePath.endsWith(String.raw`\src`)) {
       return true;
     }
     // Mock the translations folder inside src
     if (
-      path.endsWith('/src/translations') ||
-      path.endsWith('\\src\\translations')
+      filePath.endsWith('/src/translations') ||
+      filePath.endsWith(String.raw`\src\translations`)
     ) {
       return true;
     }
-    return path.endsWith('.json');
+    return filePath.endsWith('.json');
   };
 };
 

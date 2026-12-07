@@ -13,8 +13,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { tmpdir } from 'os';
-import { join } from 'path';
+import { existsSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 /**
  * Helper function to create safe test paths
@@ -43,9 +44,8 @@ export const createSafeTestDir = (
  */
 export const cleanupTestDir = (testDir: string) => {
   try {
-    const fs = require('fs');
-    if (fs.existsSync(testDir)) {
-      fs.rmSync(testDir, { recursive: true, force: true });
+    if (existsSync(testDir)) {
+      rmSync(testDir, { recursive: true, force: true });
     }
   } catch (error) {
     // Ignore cleanup errors in tests
@@ -58,18 +58,18 @@ export const cleanupTestDir = (testDir: string) => {
  * @returns Mock implementation function
  */
 export const createExistsSyncMock = (safeTestPaths: string[]) => {
-  return (path: string) => {
+  return (filePath: string) => {
     // Don't find any 'src' or 'translations' folders
     if (
-      path.endsWith('/src') ||
-      path.endsWith('\\src') ||
-      path.endsWith('/translations') ||
-      path.endsWith('\\translations')
+      filePath.endsWith('/src') ||
+      filePath.endsWith(String.raw`\src`) ||
+      filePath.endsWith('/translations') ||
+      filePath.endsWith(String.raw`\translations`)
     ) {
       return false;
     }
     // Find the override files using safe test paths
-    return safeTestPaths.includes(path);
+    return safeTestPaths.includes(filePath);
   };
 };
 
@@ -137,7 +137,7 @@ export const createSingleFileReadFileSyncMock = (safeTestPaths: string[]) => {
  * @returns Mock implementation function
  */
 export const createSpecificExistsSyncMock = (paths: string[]) => {
-  return (path: string) => {
-    return paths.includes(path);
+  return (filePath: string) => {
+    return paths.includes(filePath);
   };
 };

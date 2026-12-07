@@ -101,4 +101,22 @@ describe('deepMergeTranslations', () => {
 
     expect(result).toEqual({ hello: 'world' });
   });
+
+  it('should ignore prototype-pollution keys from untrusted catalogs', () => {
+    const target: Record<string, any> = { safe: { en: { a: '1' } } };
+    const source = JSON.parse(
+      '{"safe":{"en":{"b":"2"}},"__proto__":{"polluted":true},"constructor":{"prototype":{"x":1}},"prototype":{"y":1}}',
+    );
+
+    const result = deepMergeTranslations(target, source);
+
+    expect(result).toEqual({
+      safe: { en: { a: '1', b: '2' } },
+    });
+    expect(({} as any).polluted).toBeUndefined();
+    expect(({} as any).x).toBeUndefined();
+    expect(Object.prototype.hasOwnProperty.call(result, '__proto__')).toBe(
+      false,
+    );
+  });
 });

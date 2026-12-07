@@ -13,33 +13,52 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isMessageMap(messages: unknown): boolean {
+  if (!isPlainObject(messages)) {
+    return false;
+  }
+  return Object.entries(messages).every(
+    ([key, value]) => typeof key === 'string' && typeof value === 'string',
+  );
+}
+
+function isLocaleMap(locales: unknown): boolean {
+  if (!isPlainObject(locales)) {
+    return false;
+  }
+  return Object.entries(locales).every(
+    ([locale, messages]) =>
+      typeof locale === 'string' && isMessageMap(messages),
+  );
+}
+
 export function isValidJSONTranslation(json: Record<string, any>): boolean {
-  if (typeof json !== 'object' || json === null) return false;
-
-  for (const [pluginRef, locales] of Object.entries(json)) {
-    if (typeof pluginRef !== 'string') return false;
-    if (typeof locales !== 'object' || locales === null) return false;
-
-    for (const [locale, messages] of Object.entries(locales)) {
-      if (typeof locale !== 'string') return false;
-      if (typeof messages !== 'object' || messages === null) return false;
-
-      for (const [k, v] of Object.entries(messages)) {
-        if (typeof k !== 'string' || typeof v !== 'string') {
-          return false;
-        }
-      }
-    }
+  if (!isPlainObject(json)) {
+    return false;
   }
 
-  return true;
+  return Object.entries(json).every(
+    ([pluginRef, locales]) =>
+      typeof pluginRef === 'string' && isLocaleMap(locales),
+  );
 }
+
+const DANGEROUS_MERGE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 export function deepMergeTranslations(
   target: Record<string, any>,
   source: Record<string, any>,
 ): Record<string, any> {
   for (const key of Object.keys(source)) {
+    // Customer-mounted catalogs must not be able to pollute Object.prototype.
+    if (DANGEROUS_MERGE_KEYS.has(key)) {
+      continue;
+    }
     if (
       source[key] &&
       typeof source[key] === 'object' &&

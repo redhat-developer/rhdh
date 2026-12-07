@@ -5,6 +5,8 @@
 plugins
 !plugins/dynamic-plugins-info-backend
 !plugins/licensed-users-info-backend
+!plugins/translations
+!plugins/translations-backend
 *.local.yaml
 *.local-e2e.yaml
 coverage

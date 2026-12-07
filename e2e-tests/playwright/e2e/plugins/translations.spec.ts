@@ -1,5 +1,6 @@
 import { expect, test } from "@support/coverage/test";
 
+import { backendUrl, frontendUrl } from "../../support/local-harness-servers";
 import { SettingsPage } from "../../support/pages/settings-page";
 import { TranslationsPage } from "../../support/pages/translations-page";
 
@@ -22,9 +23,15 @@ test.describe("Translations plugin debug page", { tag: "@layer3-equivalent" }, (
   test(
     "serves JSON catalogs from /api/translations",
     { tag: "@cluster-free-capable" },
-    async ({ request }) => {
-      const response = await request.get("/api/translations");
+    async ({ request, baseURL }) => {
+      // Local harness: UI on :3000, API on :7007 (discovery uses backend.baseUrl).
+      // Cluster: single origin — relative /api/translations is enough.
+      // packages/app only proxies /healthcheck; do not rely on webpack /api proxy.
+      const translationsUrl =
+        baseURL === frontendUrl ? `${backendUrl}/api/translations` : "/api/translations";
+      const response = await request.get(translationsUrl);
       expect(response.ok()).toBeTruthy();
+      expect(response.headers()["content-type"] ?? "").toMatch(/json/iu);
       const body: unknown = await response.json();
       expect(isJsonObject(body)).toBeTruthy();
       if (isJsonObject(body)) {

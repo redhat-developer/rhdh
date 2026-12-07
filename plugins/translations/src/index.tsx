@@ -20,6 +20,8 @@ import {
   createExtensionInput,
   createFrontendModule,
   createFrontendPlugin,
+  DiscoveryApi,
+  FetchApi,
   PageBlueprint,
 } from '@backstage/frontend-plugin-api';
 import {
@@ -36,12 +38,39 @@ import {
 } from './apis/jsonTranslations';
 import { attachPseudolocalizationIfEnabled } from './apis/pseudolocalization';
 import { PseudoLocalizationProvider } from './components/PseudoLocalizationProvider';
-import {
-  translationsPluginTranslationRef,
-  translationsPluginTranslations,
-} from './translations';
+import { translationsPluginTranslations } from './translations';
 
 const JSON_TRANSLATIONS_TIMEOUT_MS = 10_000;
+
+async function fetchJsonTranslationsCatalog(
+  discoveryApi: DiscoveryApi,
+  fetchApi: FetchApi,
+): Promise<JsonTranslations> {
+  const controller = new AbortController();
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(() => {
+      controller.abort();
+      reject(new Error(`Timed out after ${JSON_TRANSLATIONS_TIMEOUT_MS}ms`));
+    }, JSON_TRANSLATIONS_TIMEOUT_MS);
+  });
+
+  try {
+    const baseUrl = await discoveryApi.getBaseUrl('translations');
+    const response = await Promise.race([
+      fetchApi.fetch(baseUrl, { signal: controller.signal }),
+      timeout,
+    ]);
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    return (await response.json()) as JsonTranslations;
+  } finally {
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+    }
+  }
+}
 
 const translationsPage = PageBlueprint.make({
   params: {
@@ -83,42 +112,8 @@ const translationsApiExtension = ApiBlueprint.makeWithOverrides({
           const resources = inputs.translations.map(i =>
             i.get(TranslationBlueprint.dataRefs.translation),
           );
-          const requestJsonTranslations =
-            async (): Promise<JsonTranslations> => {
-              const controller = new AbortController();
-              let timeoutId: ReturnType<typeof setTimeout> | undefined;
-              const timeout = new Promise<never>((_, reject) => {
-                timeoutId = setTimeout(() => {
-                  controller.abort();
-                  reject(
-                    new Error(
-                      `Timed out after ${JSON_TRANSLATIONS_TIMEOUT_MS}ms`,
-                    ),
-                  );
-                }, JSON_TRANSLATIONS_TIMEOUT_MS);
-              });
-              const request = discoveryApi
-                .getBaseUrl('translations')
-                .then((baseUrl: string) =>
-                  fetchApi.fetch(baseUrl, { signal: controller.signal }),
-                )
-                .then((response: Response) => {
-                  if (!response.ok) {
-                    throw new Error(`HTTP ${response.status}`);
-                  }
-                  return response.json();
-                });
-
-              try {
-                return await Promise.race([request, timeout]);
-              } finally {
-                if (timeoutId) {
-                  clearTimeout(timeoutId);
-                }
-              }
-            };
           const loadJsonTranslations = createJsonTranslationsLoader(
-            requestJsonTranslations,
+            () => fetchJsonTranslationsCatalog(discoveryApi, fetchApi),
             (error: unknown) => {
               // Keep plugin resources usable when the backend is unavailable.
               // eslint-disable-next-line no-console
@@ -181,4 +176,7 @@ export const translationsPseudoLocalizationModule = createFrontendModule({
   extensions: [pseudoLocalizationWrapper],
 });
 
-export { translationsPluginTranslationRef, translationsPluginTranslations };
+export {
+  translationsPluginTranslationRef,
+  translationsPluginTranslations,
+} from './translations';
