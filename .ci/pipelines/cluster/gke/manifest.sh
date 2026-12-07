@@ -62,7 +62,7 @@ wait_for_gke_ingress_ip() {
   log::error "GKE Ingress in namespace '${namespace}' did not get the static IP within ${timeout}s."
   local holders
   holders=$(kubectl get ingress --all-namespaces \
-    -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,ADDRESS:.status.loadBalancer.ingress[0].ip' \
+    -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,ADDRESS:.status.loadBalancer.ingress[0].ip' --no-headers \
     2> /dev/null | grep -v '<none>' || true)
   if [[ -n "${holders}" ]]; then
     log::error "An Ingress in another namespace probably holds the static IP. Ingresses with an address:"
