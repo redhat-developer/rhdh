@@ -9,7 +9,9 @@
   "proxy": [
     {
       "context": [
-        "/healthcheck"
+        "/healthcheck",
+        "/api",
+        "/.backstage"
       ],
       "target": "http://localhost:7007"
     }

@@ -70,7 +70,7 @@ yarn start
 Use this to verify that `/api/translations` merges override files over
 discovered catalogs and blueprint defaults.
 
-1. Create a JSON file (for example `translations/local-overrides.json`):
+1. Create a JSON file (for example `plugins/translations/dev/local-overrides.json`):
 
 ```json
 {
@@ -98,7 +98,7 @@ discovered catalogs and blueprint defaults.
 ```yaml
 i18n:
   overrides:
-    - ../../translations/local-overrides.json
+    - ../../plugins/translations/dev/local-overrides.json
 ```
 
 3. Restart the backend (catalogs load at startup), then check:

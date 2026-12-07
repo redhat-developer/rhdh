@@ -3,6 +3,10 @@ import { expect, test } from "@support/coverage/test";
 import { SettingsPage } from "../../support/pages/settings-page";
 import { TranslationsPage } from "../../support/pages/translations-page";
 
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 /**
  * Covers the in-tree translations foundation debug page (`/translations`).
  * Unit tests for the plugin stay colocated under plugins/translations (*.test.ts).
@@ -21,9 +25,11 @@ test.describe("Translations plugin debug page", { tag: "@layer3-equivalent" }, (
     async ({ request }) => {
       const response = await request.get("/api/translations");
       expect(response.ok()).toBeTruthy();
-      const body = (await response.json()) as Record<string, unknown>;
-      expect(body).toEqual(expect.any(Object));
-      expect(Object.keys(body).length).toBeGreaterThan(0);
+      const body: unknown = await response.json();
+      expect(isJsonObject(body)).toBeTruthy();
+      if (isJsonObject(body)) {
+        expect(Object.keys(body).length).toBeGreaterThan(0);
+      }
     },
   );
 

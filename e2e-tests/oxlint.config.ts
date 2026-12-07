@@ -58,6 +58,8 @@ const playwrightAssertFunctions = [
   "verifyLanguageSelectShowsOptions",
   "verifyLanguageOptionsList",
   "verifySelectedLanguage",
+  "verifyPageLoaded",
+  "verifyFrenchPageLoaded",
   "verifySignOutMenuLabel",
   "verifySidebarMenuItemHidden",
   "verifyLocalizedUserSettingsLabelsWithOwnership",

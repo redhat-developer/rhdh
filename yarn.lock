@@ -5164,6 +5164,7 @@ __metadata:
     "@backstage/cli-defaults": "npm:0.1.8"
     "@backstage/config": "npm:1.3.11"
     "@backstage/errors": "npm:1.4.0"
+    "@backstage/plugin-catalog-node": "npm:3.0.0"
     "@types/express": "npm:4.17.25"
     "@types/supertest": "npm:6.0.3"
     express: "npm:4.22.3"
