@@ -39,6 +39,7 @@ initiate_gke_operator_deployment() {
   deploy_rhdh_operator "${namespace}" "${DIR}/resources/rhdh-operator/rhdh-start_K8s.yaml"
 
   apply_gke_operator_ingress "$namespace" "backstage-$RELEASE_NAME"
+  wait_for_gke_ingress_ip "${namespace}"
 }
 
 initiate_rbac_gke_operator_deployment() {
@@ -65,4 +66,5 @@ initiate_rbac_gke_operator_deployment() {
   deploy_rhdh_operator "${namespace}" "${DIR}/resources/rhdh-operator/rhdh-start-rbac_K8s.yaml"
 
   apply_gke_operator_ingress "$namespace" "backstage-$RELEASE_NAME_RBAC"
+  wait_for_gke_ingress_ip "${namespace}"
 }
