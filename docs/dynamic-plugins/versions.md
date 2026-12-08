@@ -21,7 +21,7 @@ npx @backstage/create-app@0.9.4
 | `@backstage/catalog-model` | `1.10.3` |
 | `@backstage/config` | `1.3.11` |
 | `@backstage/core-app-api` | `1.20.7` |
-| `@backstage/core-components` | `0.18.16` |
+| `@backstage/core-components` | `patch:@backstage/core-components@npm%3A0.18.16#~/.yarn/patches/@backstage-core-components-npm-0.18.16-4062a0d526.patch` |
 | `@backstage/core-plugin-api` | `1.13.0` |
 | `@backstage/integration-react` | `1.3.0` |
 

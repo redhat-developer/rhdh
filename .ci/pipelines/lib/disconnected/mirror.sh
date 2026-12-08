@@ -226,12 +226,12 @@ disconnected::patch_idms() {
     local source="${source_registry}/${IMAGE_REPO}"
     local mirror="${mirror_host}/${IMAGE_REPO}"
 
-    if yq eval ".spec.imageDigestMirrors[].source" "${idms_file}" 2> /dev/null | grep -qF "${source}"; then
+    if yq ".spec.imageDigestMirrors[].source" "${idms_file}" 2> /dev/null | grep -qF "${source}"; then
       log::debug "IDMS already contains entry for ${source}"
       continue
     fi
 
-    yq eval -i \
+    common::yq_inplace \
       ".spec.imageDigestMirrors += [{\"mirrors\": [\"${mirror}\"], \"source\": \"${source}\"}]" \
       "${idms_file}"
     log::info "Added IDMS entry: ${source} -> ${mirror}"
@@ -242,8 +242,8 @@ disconnected::patch_idms() {
     local pg_source="${PG_REGISTRY}/${PG_REPO}"
     local pg_mirror="${mirror_host}/${PG_REPO}"
 
-    if ! yq eval ".spec.imageDigestMirrors[].source" "${idms_file}" 2> /dev/null | grep -qF "${pg_source}"; then
-      yq eval -i \
+    if ! yq ".spec.imageDigestMirrors[].source" "${idms_file}" 2> /dev/null | grep -qF "${pg_source}"; then
+      common::yq_inplace \
         ".spec.imageDigestMirrors += [{\"mirrors\": [\"${pg_mirror}\"], \"source\": \"${pg_source}\"}]" \
         "${idms_file}"
       log::info "Added IDMS entry: ${pg_source} -> ${pg_mirror}"

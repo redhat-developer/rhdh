@@ -104,12 +104,15 @@ handle_ocp_helm_upgrade() {
     save_overall_result 1
     exit 1
   fi
-  previous_release_version=$(common::get_previous_release_version "$current_release_version")
+  # Baseline: the newest stream below this one that the Product Life Cycles API
+  # or a release-* branch knows, so a cut but unreleased stream is never skipped.
+  previous_release_version=$(node "$DIR"/../../scripts/lifecycle.ts previous-y-stream "$current_release_version") || true
   if [[ -z "$previous_release_version" ]]; then
     log::error "Failed to determine latest release version. Exiting."
     save_overall_result 1
     exit 1
   fi
+  log::info "Upgrade source ${previous_release_version} from scripts/lifecycle.ts"
   export IMAGE_REPO_BASE="${IMAGE_REPO_BASE:-${QUAY_REPO_BASE:-$(common::default_hub_image_repo "release-${previous_release_version}")}}"
   export QUAY_REPO_BASE="${IMAGE_REPO_BASE}" # Keep QUAY_REPO_BASE in sync for backward compatibility
   if [[ -z "${CHART_VERSION_BASE:-}" ]]; then
@@ -185,7 +188,7 @@ handle_ocp_helm_upgrade() {
     # Install the target PostgreSQL with the hub stopped so it cannot initialize
     # empty application databases before the logical restore completes.
     UPGRADE_PHASE="target-postgres-deploy"
-    initiate_upgrade_deployments "${RELEASE_NAME}" "${NAME_SPACE}" "${url}" 0
+    initiate_upgrade_deployments "${RELEASE_NAME}" "${NAME_SPACE}" "${url}" --replicas 0
     postgres::wait_ready "${NAME_SPACE}" "${RELEASE_NAME}" "${target_postgres_major}"
     upgrade::save_phase_artifacts "target-postgres"
     UPGRADE_PHASE="postgres-restore"
@@ -198,8 +201,18 @@ handle_ocp_helm_upgrade() {
     initiate_upgrade_deployments "${RELEASE_NAME}" "${NAME_SPACE}" "${url}"
   else
     log::info "PostgreSQL major versions match; skipping database migration"
+    # Keep the target chart's PostgreSQL, as a customer would. Swapping in the CI
+    # image can move to an older minor that rejects what the newer one wrote.
+    # The chart must then stay on the same major, or it would start a new major
+    # on the old data directory.
+    local chart_postgres_major
+    chart_postgres_major=$(postgres::chart_major "${HELM_CHART_URL}" "${CHART_VERSION}")
+    if [[ "${chart_postgres_major}" != "${previous_postgres_major}" ]]; then
+      log::error "Chart ${CHART_VERSION} deploys PostgreSQL ${chart_postgres_major}, the baseline runs ${previous_postgres_major}; this upgrade needs a migration"
+      return 1
+    fi
     UPGRADE_PHASE="target-deploy"
-    initiate_upgrade_deployments "${RELEASE_NAME}" "${NAME_SPACE}" "${url}"
+    initiate_upgrade_deployments "${RELEASE_NAME}" "${NAME_SPACE}" "${url}" --chart-postgresql
   fi
 
   UPGRADE_PHASE="target-rollout"

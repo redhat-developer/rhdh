@@ -228,13 +228,13 @@ arches:
     name: hunspell-filesystem
     evr: 1.7.2-9.el10
     sourcerpm: hunspell-1.7.2-9.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/os/Packages/k/kernel-headers-6.12.0-264.22.1.el10_3.aarch64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/os/Packages/k/kernel-headers-6.12.0-264.24.1.el10_3.aarch64.rpm
     repoid: ubi-10-for-aarch64-appstream-rpms
-    size: 3565981
-    checksum: sha256:16db81d3f6f71654b7c96f4c4ed5011155d6505b751fd5b451bdb8725ac84c6c
+    size: 3573293
+    checksum: sha256:2ec5b4166fa7e927467675dc3232f2b77f107968640b59ecbc63441eed17d394
     name: kernel-headers
-    evr: 6.12.0-264.22.1.el10_3
-    sourcerpm: kernel-6.12.0-264.22.1.el10_3.src.rpm
+    evr: 6.12.0-264.24.1.el10_3
+    sourcerpm: kernel-6.12.0-264.24.1.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/os/Packages/l/langpacks-core-en-4.1-3.el10.noarch.rpm
     repoid: ubi-10-for-aarch64-appstream-rpms
     size: 12204
@@ -571,20 +571,20 @@ arches:
     name: podman-sequoia
     evr: 0.4.0~pqc.3-1.el10_2
     sourcerpm: rust-podman-sequoia-0.4.0~pqc.3-1.el10_2.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/os/Packages/p/python-unversioned-command-3.12.16-2.el10_3.noarch.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/os/Packages/p/python-unversioned-command-3.12.16-3.el10_3.noarch.rpm
     repoid: ubi-10-for-aarch64-appstream-rpms
-    size: 17392
-    checksum: sha256:009773fd79b48c3b25e61fbb1320cfd9d11a752c121c89345395753184cdd9e8
+    size: 17464
+    checksum: sha256:6971746124cfa107a7e167fba0680020c805f4ba008e1ca791813f22d9eaa2d7
     name: python-unversioned-command
-    evr: 3.12.16-2.el10_3
-    sourcerpm: python3.12-3.12.16-2.el10_3.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/os/Packages/p/python3-devel-3.12.16-2.el10_3.aarch64.rpm
+    evr: 3.12.16-3.el10_3
+    sourcerpm: python3.12-3.12.16-3.el10_3.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/os/Packages/p/python3-devel-3.12.16-3.el10_3.aarch64.rpm
     repoid: ubi-10-for-aarch64-appstream-rpms
-    size: 344049
-    checksum: sha256:5baf65b1681292699242006cb841b04d8466576c8fbec3cf3d55b4fb69fd5689
+    size: 344119
+    checksum: sha256:89cf49796fce12284bbfa29b5712bf31f0b8dbac29b0a3a30263d8f9c9d06244
     name: python3-devel
-    evr: 3.12.16-2.el10_3
-    sourcerpm: python3.12-3.12.16-2.el10_3.src.rpm
+    evr: 3.12.16-3.el10_3
+    sourcerpm: python3.12-3.12.16-3.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/os/Packages/p/python3-pip-23.3.2-11.el10_2.noarch.rpm
     repoid: ubi-10-for-aarch64-appstream-rpms
     size: 3397397
@@ -1922,13 +1922,13 @@ arches:
     name: psmisc
     evr: 23.6-8.el10
     sourcerpm: psmisc-23.6-8.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/p/python3-3.12.16-2.el10_3.aarch64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/p/python3-3.12.16-3.el10_3.aarch64.rpm
     repoid: ubi-10-for-aarch64-baseos-rpms
-    size: 35090
-    checksum: sha256:a815ecedfa2ef29f66140d0b1444f349118f2b23213fe395a3a7a43bdbf6179b
+    size: 35172
+    checksum: sha256:a9226e1cdf981b4bae15f27517fbf5c6c3dbfae73eddab20e02ef16bfb51af81
     name: python3
-    evr: 3.12.16-2.el10_3
-    sourcerpm: python3.12-3.12.16-2.el10_3.src.rpm
+    evr: 3.12.16-3.el10_3
+    sourcerpm: python3.12-3.12.16-3.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/p/python3-charset-normalizer-3.4.2-1.el10.noarch.rpm
     repoid: ubi-10-for-aarch64-baseos-rpms
     size: 114631
@@ -2048,13 +2048,13 @@ arches:
     name: python3-librepo
     evr: 1.19.0-1.el10
     sourcerpm: librepo-1.19.0-1.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/p/python3-libs-3.12.16-2.el10_3.aarch64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/p/python3-libs-3.12.16-3.el10_3.aarch64.rpm
     repoid: ubi-10-for-aarch64-baseos-rpms
-    size: 9758653
-    checksum: sha256:584cfc3b2901283baa555cdbe55f9e111a246231e3cd3ea811210b21ce35755f
+    size: 9758062
+    checksum: sha256:aaa69a69377be532b3a8bd48407f721b824fe3f35481ef38a3e0ff9274002789
     name: python3-libs
-    evr: 3.12.16-2.el10_3
-    sourcerpm: python3.12-3.12.16-2.el10_3.src.rpm
+    evr: 3.12.16-3.el10_3
+    sourcerpm: python3.12-3.12.16-3.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/p/python3-pip-wheel-23.3.2-11.el10_2.noarch.rpm
     repoid: ubi-10-for-aarch64-baseos-rpms
     size: 1549827
@@ -3602,12 +3602,12 @@ arches:
     checksum: sha256:41233a2b532b4d231ceb209d9b5c26089ed6ce33551e9c4b7eb26df6ed77aac8
     name: python-urllib3
     evr: 1.26.19-4.el10_2.2
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/source/SRPMS/Packages/p/python3.12-3.12.16-2.el10_3.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/source/SRPMS/Packages/p/python3.12-3.12.16-3.el10_3.src.rpm
     repoid: ubi-10-for-aarch64-baseos-source-rpms
-    size: 20991461
-    checksum: sha256:4743c20628c5bf3f567151432db20d4f6feb8537b6f2abd6ac82b75339e67606
+    size: 20994383
+    checksum: sha256:74086760cdcce9e7f023ca23125f8fd79192636a9e3f63fdddad36171cf0704a
     name: python3.12
-    evr: 3.12.16-2.el10_3
+    evr: 3.12.16-3.el10_3
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/source/SRPMS/Packages/r/readline-8.2-11.el10.src.rpm
     repoid: ubi-10-for-aarch64-baseos-source-rpms
     size: 3094627
@@ -3947,13 +3947,13 @@ arches:
     name: gdb-gdbserver
     evr: 17.2-4.el10_3
     sourcerpm: gdb-17.2-4.el10_3.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/g/git-core-2.52.0-1.el10.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/g/git-core-2.52.1-1.el10_3.x86_64.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
-    size: 5406101
-    checksum: sha256:bb244ca5fe4ad18b8e628861556b57569d51546d3e4f2a3f478dabc0f158712f
+    size: 5411650
+    checksum: sha256:b03e1dbf34184ec76fccf45e1dda9cacbdf284d6d79a164c7ecf190cb2a9fbd2
     name: git-core
-    evr: 2.52.0-1.el10
-    sourcerpm: git-2.52.0-1.el10.src.rpm
+    evr: 2.52.1-1.el10_3
+    sourcerpm: git-2.52.1-1.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/g/glibc-devel-2.39-147.el10_3.x86_64.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
     size: 605458
@@ -4003,13 +4003,13 @@ arches:
     name: hunspell-filesystem
     evr: 1.7.2-9.el10
     sourcerpm: hunspell-1.7.2-9.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/k/kernel-headers-6.12.0-264.21.1.el10_3.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/k/kernel-headers-6.12.0-264.24.1.el10_3.x86_64.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
-    size: 3595061
-    checksum: sha256:b789e7f3e47f5b4b42bbddaea27e76af2e12e21af66b2564cffa587a6c55cc07
+    size: 3611797
+    checksum: sha256:ca1116371b3ad9c6bff73c98d929de754c0d6a971635a2ab42e8d9af688dee23
     name: kernel-headers
-    evr: 6.12.0-264.21.1.el10_3
-    sourcerpm: kernel-6.12.0-264.21.1.el10_3.src.rpm
+    evr: 6.12.0-264.24.1.el10_3
+    sourcerpm: kernel-6.12.0-264.24.1.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/l/langpacks-core-en-4.1-3.el10.noarch.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
     size: 12204
@@ -4332,20 +4332,20 @@ arches:
     name: podman-sequoia
     evr: 0.4.0~pqc.3-1.el10_2
     sourcerpm: rust-podman-sequoia-0.4.0~pqc.3-1.el10_2.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/p/python-unversioned-command-3.12.16-2.el10_3.noarch.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/p/python-unversioned-command-3.12.16-3.el10_3.noarch.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
-    size: 17392
-    checksum: sha256:009773fd79b48c3b25e61fbb1320cfd9d11a752c121c89345395753184cdd9e8
+    size: 17464
+    checksum: sha256:6971746124cfa107a7e167fba0680020c805f4ba008e1ca791813f22d9eaa2d7
     name: python-unversioned-command
-    evr: 3.12.16-2.el10_3
-    sourcerpm: python3.12-3.12.16-2.el10_3.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/p/python3-devel-3.12.16-2.el10_3.x86_64.rpm
+    evr: 3.12.16-3.el10_3
+    sourcerpm: python3.12-3.12.16-3.el10_3.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/p/python3-devel-3.12.16-3.el10_3.x86_64.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
-    size: 344135
-    checksum: sha256:6dbfa984aef32718a945b89ca2378f028ca6b9eef315d7c6e4a6ea3ae430b6b3
+    size: 344202
+    checksum: sha256:8b4d4abaca5d3a501dd661ce04a5016ddaab14dce6f730b9f2e006bcd12e892a
     name: python3-devel
-    evr: 3.12.16-2.el10_3
-    sourcerpm: python3.12-3.12.16-2.el10_3.src.rpm
+    evr: 3.12.16-3.el10_3
+    sourcerpm: python3.12-3.12.16-3.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/p/python3-pip-23.3.2-11.el10_2.noarch.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
     size: 3397397
@@ -4899,13 +4899,13 @@ arches:
     name: google-noto-serif-vf-fonts
     evr: 20240401-5.el10
     sourcerpm: google-noto-fonts-20240401-5.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/gpgme-1.23.2-6.el10.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/gpgme-1.23.2-6.el10_3.1.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 227902
-    checksum: sha256:31260f9083d91ebcc843175feb75e9694b0a8ea15a81ff071ad18222e300a06d
+    size: 228833
+    checksum: sha256:15bf79065b49a790e6895caa8247157fcd48fb052ddcc799ed5175a03a015049
     name: gpgme
-    evr: 1.23.2-6.el10
-    sourcerpm: gpgme-1.23.2-6.el10.src.rpm
+    evr: 1.23.2-6.el10_3.1
+    sourcerpm: gpgme-1.23.2-6.el10_3.1.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/graphite2-1.3.14-17.el10.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
     size: 101559
@@ -4983,13 +4983,13 @@ arches:
     name: json-c
     evr: 0.18-3.el10
     sourcerpm: json-c-0.18-3.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/j/json-glib-1.8.0-5.el10.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/j/json-glib-1.8.0-6.el10_3.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 176112
-    checksum: sha256:09a387a2bdcc0b45ce6870ff427bb45d1bdfcd78aab741dbdb83d60a7f39bb9a
+    size: 178686
+    checksum: sha256:013157e9862d0e853ba3b5055c95f21b49ab86a3ce7a6e2529a9dae02253e914
     name: json-glib
-    evr: 1.8.0-5.el10
-    sourcerpm: json-glib-1.8.0-5.el10.src.rpm
+    evr: 1.8.0-6.el10_3
+    sourcerpm: json-glib-1.8.0-6.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/k/keyutils-1.6.3-5.el10.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
     size: 81724
@@ -5228,13 +5228,13 @@ arches:
     name: libmnl
     evr: 1.0.5-7.el10
     sourcerpm: libmnl-1.0.5-7.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/l/libmodulemd-2.15.0-12.el10.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/l/libmodulemd-2.15.0-13.el10_3.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 245760
-    checksum: sha256:4dcefa99abdd5763d3d3746a59a1e80a71c33ee8fb23176a9bb5799c043faf36
+    size: 247836
+    checksum: sha256:e1a4b18cda9056052b2000c134c775cb43dc02e0485b4544fc3639ce0b2ea961
     name: libmodulemd
-    evr: 2.15.0-12.el10
-    sourcerpm: libmodulemd-2.15.0-12.el10.src.rpm
+    evr: 2.15.0-13.el10_3
+    sourcerpm: libmodulemd-2.15.0-13.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/l/libmount-2.40.2-24.el10_3.24.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
     size: 167738
@@ -5676,13 +5676,13 @@ arches:
     name: psmisc
     evr: 23.6-8.el10
     sourcerpm: psmisc-23.6-8.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/p/python3-3.12.16-2.el10_3.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/p/python3-3.12.16-3.el10_3.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 34963
-    checksum: sha256:ce213b6a71989860e76d03941a644000ab5af26358f6206e443a255e006d53fe
+    size: 35039
+    checksum: sha256:64579fc078aecc74af4da15029e3cbb32e35b64ba9c103e52504cbde6849372a
     name: python3
-    evr: 3.12.16-2.el10_3
-    sourcerpm: python3.12-3.12.16-2.el10_3.src.rpm
+    evr: 3.12.16-3.el10_3
+    sourcerpm: python3.12-3.12.16-3.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/p/python3-charset-normalizer-3.4.2-1.el10.noarch.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
     size: 114631
@@ -5746,13 +5746,13 @@ arches:
     name: python3-gobject-base-noarch
     evr: 3.46.0-7.el10
     sourcerpm: pygobject3-3.46.0-7.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/p/python3-gpg-1.23.2-6.el10.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/p/python3-gpg-1.23.2-6.el10_3.1.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 305990
-    checksum: sha256:4feeb70232733a4790afe412065a1696f40604881551cbfb9059cdae6920ad72
+    size: 311424
+    checksum: sha256:0f26fcae3c97587a80ff5c98b35c6554625f2342c1c33f5bdd6e401e502469ca
     name: python3-gpg
-    evr: 1.23.2-6.el10
-    sourcerpm: gpgme-1.23.2-6.el10.src.rpm
+    evr: 1.23.2-6.el10_3.1
+    sourcerpm: gpgme-1.23.2-6.el10_3.1.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/p/python3-hawkey-0.73.1-17.el10.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
     size: 114711
@@ -5802,13 +5802,13 @@ arches:
     name: python3-librepo
     evr: 1.19.0-1.el10
     sourcerpm: librepo-1.19.0-1.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/p/python3-libs-3.12.16-2.el10_3.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/p/python3-libs-3.12.16-3.el10_3.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 9934285
-    checksum: sha256:2e0c36c8a0926ee8cb18e1f53462927adb2c0118a5b5f45e7d79b3460d64a388
+    size: 9933700
+    checksum: sha256:f3c2e7d374e628f1f9dafd328c6e8eaba99d82b040cc6e6b48e2266e884b9d43
     name: python3-libs
-    evr: 3.12.16-2.el10_3
-    sourcerpm: python3.12-3.12.16-2.el10_3.src.rpm
+    evr: 3.12.16-3.el10_3
+    sourcerpm: python3.12-3.12.16-3.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/p/python3-pip-wheel-23.3.2-11.el10_2.noarch.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
     size: 1549827
@@ -5998,13 +5998,13 @@ arches:
     name: shadow-utils-subid
     evr: 2:4.15.0-13.el10
     sourcerpm: shadow-utils-4.15.0-13.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/s/sqlite-libs-3.46.1-6.el10_2.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/s/sqlite-libs-3.46.1-7.el10_3.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 768232
-    checksum: sha256:bcde066c462a933b9dee9fe3e0359beeaee3f5b790a10184d7c09f557958714b
+    size: 768797
+    checksum: sha256:101ee400f1353eb8df844fe41487a0dbee0dfc1b2fc31a63cebc68db916c5e60
     name: sqlite-libs
-    evr: 3.46.1-6.el10_2
-    sourcerpm: sqlite-3.46.1-6.el10_2.src.rpm
+    evr: 3.46.1-7.el10_3
+    sourcerpm: sqlite-3.46.1-7.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/s/subscription-manager-1.30.16-1.el10.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
     size: 1016143
@@ -6258,12 +6258,12 @@ arches:
     checksum: sha256:2f4172d1715e86858b166d9ed588673c115e130af69a22d600c2d5b9c5925b8f
     name: gdb
     evr: 17.2-4.el10_3
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/source/SRPMS/Packages/g/git-2.52.0-1.el10.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/source/SRPMS/Packages/g/git-2.52.1-1.el10_3.src.rpm
     repoid: ubi-10-for-x86_64-appstream-source-rpms
-    size: 8050887
-    checksum: sha256:57b2e6edcc8de562d6ce4b67068aadc9c2fe2f913f0076bbb9f4de04cb062faf
+    size: 8056569
+    checksum: sha256:021dd7614b7cb5e7b58c2c8b7f226d41142d87ef7ff3bc7063a0e1716fb2e370
     name: git
-    evr: 2.52.0-1.el10
+    evr: 2.52.1-1.el10_3
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/source/SRPMS/Packages/h/hunspell-1.7.2-9.el10.src.rpm
     repoid: ubi-10-for-x86_64-appstream-source-rpms
     size: 1165475
@@ -6774,12 +6774,12 @@ arches:
     checksum: sha256:b5f8a54b08da7897a685b15115d096f6a2b6e180097c8c82010e85eeea1ad208
     name: google-noto-fonts
     evr: 20240401-5.el10
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/g/gpgme-1.23.2-6.el10.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/g/gpgme-1.23.2-6.el10_3.1.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
-    size: 1899100
-    checksum: sha256:8cd5499671acb7c90044e1d44a3f235a714a11fc75c686a1bd212b5669b6fa67
+    size: 1902176
+    checksum: sha256:a8cb5133fb0e9069b86509595c29c3b27309d1e7fc9d1bfb9a9fd3c32a3947aa
     name: gpgme
-    evr: 1.23.2-6.el10
+    evr: 1.23.2-6.el10_3.1
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/g/graphite2-1.3.14-17.el10.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
     size: 6325692
@@ -6846,12 +6846,12 @@ arches:
     checksum: sha256:4a13d95b04a653f2700439aa72540f28e347345d059521d558d5c0bfcd187161
     name: json-c
     evr: 0.18-3.el10
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/j/json-glib-1.8.0-5.el10.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/j/json-glib-1.8.0-6.el10_3.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
-    size: 181843
-    checksum: sha256:c01ef3adf5313eb45307c6b2298f53337e2ba74feffa2cf4200024f343035b23
+    size: 195752
+    checksum: sha256:675d0730ca4f6428e9e9a256abe880cd231edee66ef591ae09de55be2ef7d337
     name: json-glib
-    evr: 1.8.0-5.el10
+    evr: 1.8.0-6.el10_3
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/k/keyutils-1.6.3-5.el10.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
     size: 165798
@@ -6990,12 +6990,12 @@ arches:
     checksum: sha256:ebb5215a1b1292e1c36c240a87eda740af9e94c86f94eb588740a618f514071e
     name: libmnl
     evr: 1.0.5-7.el10
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/l/libmodulemd-2.15.0-12.el10.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/l/libmodulemd-2.15.0-13.el10_3.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
-    size: 374119
-    checksum: sha256:87325884fc8eba99b601b9e93490ef519ddf9ad2beab69fff6e1bd345168a1cf
+    size: 395833
+    checksum: sha256:e533c15845208e6a781bed12ff7bfc6eb0e2076ef1fbff1f7f75b12ddbb2d0af
     name: libmodulemd
-    evr: 2.15.0-12.el10
+    evr: 2.15.0-13.el10_3
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/l/libnetfilter_conntrack-1.0.9-12.el10.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
     size: 409892
@@ -7356,12 +7356,12 @@ arches:
     checksum: sha256:41233a2b532b4d231ceb209d9b5c26089ed6ce33551e9c4b7eb26df6ed77aac8
     name: python-urllib3
     evr: 1.26.19-4.el10_2.2
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/p/python3.12-3.12.16-2.el10_3.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/p/python3.12-3.12.16-3.el10_3.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
-    size: 20991461
-    checksum: sha256:4743c20628c5bf3f567151432db20d4f6feb8537b6f2abd6ac82b75339e67606
+    size: 20994383
+    checksum: sha256:74086760cdcce9e7f023ca23125f8fd79192636a9e3f63fdddad36171cf0704a
     name: python3.12
-    evr: 3.12.16-2.el10_3
+    evr: 3.12.16-3.el10_3
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/r/readline-8.2-11.el10.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
     size: 3094627
@@ -7428,12 +7428,12 @@ arches:
     checksum: sha256:c38f2f54d05a47bb2c85ff0229ba8d9ed469b2096077b0d433dc48d4bd792bbd
     name: shadow-utils
     evr: 2:4.15.0-13.el10
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/s/sqlite-3.46.1-6.el10_2.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/s/sqlite-3.46.1-7.el10_3.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
-    size: 27851325
-    checksum: sha256:dce35d08c439f9d2a2b120af2a7eb3d07be7f3cf3e6e0796a9e87cdc6d0f2c19
+    size: 27873494
+    checksum: sha256:722b919078e3f086749f32c86f99095bd6ee6c2b2cf035f6648c54b99659fe48
     name: sqlite
-    evr: 3.46.1-6.el10_2
+    evr: 3.46.1-7.el10_3
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/s/subscription-manager-1.30.16-1.el10.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
     size: 2369562
