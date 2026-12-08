@@ -472,16 +472,14 @@ aws::generate_domain_name() {
 # ACM Certificate Management
 # ==============================================================================
 
-# A certificate is reused only if it stays valid for at least this long, so it
-# cannot expire while a job is still running tests against it.
+# Must outlive the longest job using the certificate.
 readonly _AWS_CERTIFICATE_MIN_VALIDITY_SECONDS=$((2 * 24 * 60 * 60))
 
-# jq helper converting an AWS CLI timestamp (ISO 8601 in UTC, or epoch seconds)
-# to epoch seconds.
+# jq function: AWS CLI timestamp (UTC ISO 8601 or epoch) to epoch seconds.
 readonly _AWS_JQ_EPOCH='def epoch: if type == "number" then . else sub("\\.[0-9]+"; "") | sub("(\\+00:00|Z)$"; "Z") | fromdateiso8601 end;'
 
-# Print the AWS error code (e.g. LimitExceededException) from a file holding
-# AWS CLI stderr. The full message can contain ARNs and domain names.
+# Print the AWS error code from AWS CLI stderr; the message itself can contain
+# ARNs and domain names.
 # Args: error_file
 _aws::error_code() {
   local code
@@ -495,7 +493,7 @@ _aws::list_certificates() {
   local region=$1
   shift
 
-  # TZ=UTC makes the CLI print timestamps as +00:00, which jq can parse.
+  # The CLI prints timestamps in local time; jq can parse only UTC.
   if ! TZ=UTC aws acm list-certificates --region "${region}" \
     --certificate-statuses "$@" --output json 2> /dev/null; then
     log::error "Failed to list ACM certificates"
@@ -503,9 +501,8 @@ _aws::list_certificates() {
   fi
 }
 
-# Print the ARN of the ISSUED certificate for the domain that expires last,
-# provided it stays valid for at least _AWS_CERTIFICATE_MIN_VALIDITY_SECONDS.
-# Prints nothing when no such certificate exists.
+# Print the ARN of the latest-expiring ISSUED certificate that is still valid
+# for _AWS_CERTIFICATE_MIN_VALIDITY_SECONDS, if any.
 # Args: region, domain_name
 _aws::find_reusable_certificate() {
   local region=$1
@@ -525,9 +522,7 @@ _aws::find_reusable_certificate() {
     | sort_by(.expiry) | last | .CertificateArn // empty'
 }
 
-# Print the ARN of the newest certificate for the domain that is still pending
-# validation, e.g. one requested by a job running at the same time.
-# Prints nothing when no such certificate exists.
+# Print the ARN of the newest certificate pending validation, if any.
 # Args: region, domain_name
 _aws::find_pending_certificate() {
   local region=$1
@@ -541,14 +536,13 @@ _aws::find_pending_certificate() {
     | sort_by(.CreatedAt | epoch) | last | .CertificateArn // empty'
 }
 
-# Request a DNS-validated certificate. Prints the certificate ARN on success.
+# Request a DNS-validated certificate and print its ARN.
 # Args: region, domain_name
 _aws::request_certificate() {
   local region=$1
   local domain_name=$2
 
-  # ACM returns the same certificate for requests with the same token within
-  # an hour, so jobs racing in one region do not create duplicates.
+  # Requests with the same token within an hour return the same certificate.
   local idempotency_token
   idempotency_token="rhdhekscert$(date -u +%Y%m%d%H)"
 
@@ -572,8 +566,7 @@ _aws::request_certificate() {
   echo "${certificate_arn}"
 }
 
-# Create the DNS validation record of a pending certificate in Route53 and wait
-# until ACM issues it.
+# Create the validation record of a pending certificate and wait until it is issued.
 # Args: region, certificate_arn
 _aws::wait_for_certificate() {
   local region=$1
@@ -581,7 +574,7 @@ _aws::wait_for_certificate() {
 
   local max_attempts=60
   local wait_seconds=30
-  # A new certificate cannot be described for a few seconds after the request.
+  # A new certificate cannot be read for a few seconds after the request.
   local max_read_failures=5
   local read_failures=0
   local validation_record_created=false
@@ -647,9 +640,7 @@ _aws::wait_for_certificate() {
   return 1
 }
 
-# Delete certificates for the domain that can never be used again: expired ones
-# (ACM never renews them) and ones whose validation failed or timed out. They
-# count against the ACM certificate quota. Failures are not fatal.
+# Delete expired, failed and timed-out certificates for the domain (best effort).
 # Args: region, domain_name
 _aws::delete_unusable_certificates() {
   local region=$1
@@ -672,11 +663,9 @@ _aws::delete_unusable_certificates() {
   done
 }
 
-# Find (or request) the wildcard ACM certificate that covers the given domain.
-# Every slot in a region (eks-ci-N.<region>.<parent>) shares one certificate
-# for *.<region>.<parent>; ACM certificates are regional. These certificates
-# are attached to a load balancer only while a job runs, so ACM usually cannot
-# renew them; a new one is requested once the current one is about to expire.
+# Find or request the *.<region>.<parent> certificate shared by all slots in the
+# region. ACM does not renew it while no load balancer uses it, so a new one is
+# requested before it expires.
 # Exports EKS_DOMAIN_NAME_CERTIFICATE_ARN on success.
 # Args: domain_name
 aws::get_certificate() {
@@ -709,7 +698,7 @@ aws::get_certificate() {
   fi
   log::info "Using region: ${region}"
 
-  # Clean up first, so unusable copies cannot block a new request on quota.
+  # Unusable certificates count against the ACM quota.
   _aws::delete_unusable_certificates "${region}" "${wildcard_domain}"
 
   log::info "Searching for a reusable certificate in AWS Certificate Manager..."
