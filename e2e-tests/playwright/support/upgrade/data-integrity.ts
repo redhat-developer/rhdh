@@ -21,6 +21,11 @@ export const SEED_LOCATION_TARGET =
   "https://github.com/backstage/backstage/blob/bcd223f7d604d01d8263023640d2c3c4f8d58f61/packages/catalog-model/examples/components/wayback-archive-component.yaml";
 export const SEED_ENTITY_REF = "component:default/wayback-archive";
 
+/** UPGRADE_INTEGRITY_TOKEN, or the static token the CI app-config accepts. */
+export function integrityToken(): string {
+  return process.env.UPGRADE_INTEGRITY_TOKEN ?? "test-token";
+}
+
 export type SeedEntity = {
   ref: string;
   uid: string;

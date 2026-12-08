@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -145,10 +145,14 @@ describe("seedCatalog", () => {
 type Route = (url: URL, method: string) => { status: number; body?: unknown };
 
 let server: Server | undefined;
+const tempDirs: string[] = [];
 
 afterEach(() => {
   server?.close();
   server = undefined;
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 async function serve(route: Route): Promise<{ baseUrl: string; requests: string[] }> {
@@ -214,6 +218,13 @@ describe("createCatalogClient", () => {
       "GET /locations returned 401",
     );
   });
+
+  it("fails registration on any error other than an existing location", async () => {
+    const { baseUrl } = await serve(() => ({ status: 403 }));
+    await expect(
+      createCatalogClient(baseUrl, "t").registerLocation(SEED_LOCATION_TARGET),
+    ).rejects.toThrow(/returned 403/u);
+  });
 });
 
 function runCli(args: string[], baseUrl: string): Promise<{ code: number | null; err: string }> {
@@ -238,7 +249,9 @@ describe("integrity-cli", () => {
       seedEntity,
     ];
     const { baseUrl } = await serve(catalogRoute(entities));
-    const file = join(mkdtempSync(join(tmpdir(), "integrity-")), "snapshot.json");
+    const dir = mkdtempSync(join(tmpdir(), "integrity-"));
+    tempDirs.push(dir);
+    const file = join(dir, "snapshot.json");
 
     expect((await runCli(["capture", file], baseUrl)).code).toBe(0);
     const saved = parseSnapshot(readFileSync(file, "utf8"));

@@ -5,6 +5,7 @@ import {
   captureSnapshot,
   createCatalogClient,
   diffSnapshots,
+  integrityToken,
   parseSnapshot,
 } from "@support/upgrade/data-integrity";
 
@@ -31,7 +32,7 @@ test.describe("Upgrade data integrity", () => {
     // Playwright's request context, so the project's ignoreHTTPSErrors applies.
     const client = createCatalogClient(
       process.env.BASE_URL ?? "",
-      process.env.UPGRADE_INTEGRITY_TOKEN ?? "test-token",
+      integrityToken(),
       async (url, init) => {
         const response = await request.fetch(url, {
           method: init.method,

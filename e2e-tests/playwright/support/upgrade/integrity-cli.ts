@@ -16,6 +16,7 @@ import {
   captureSnapshot,
   createCatalogClient,
   diffSnapshots,
+  integrityToken,
   parseSnapshot,
   seedCatalog,
 } from "./data-integrity.ts";
@@ -32,7 +33,7 @@ async function main(argv: string[]): Promise<number> {
     console.error("Usage: BASE_URL=<url> node integrity-cli.ts capture|verify <snapshot.json>");
     return 2;
   }
-  const client = createCatalogClient(baseUrl, process.env.UPGRADE_INTEGRITY_TOKEN ?? "test-token");
+  const client = createCatalogClient(baseUrl, integrityToken());
 
   if (command === "capture") {
     await seedCatalog(client);
