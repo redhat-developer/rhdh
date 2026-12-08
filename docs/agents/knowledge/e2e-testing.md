@@ -331,6 +331,9 @@ The main script dispatches to job-specific handlers in `.ci/pipelines/jobs/`:
 - `handle_ocp_pull`: OCP PR checks
 - `handle_ocp_helm_upgrade`: Upgrade scenario tests
 
+#### Upgrade data integrity
+`handle_ocp_helm_upgrade` seeds the baseline catalog and snapshots it with `e2e-tests/playwright/support/upgrade/integrity-cli.ts capture` before upgrading. `playwright/upgrade/data-integrity.spec.ts` (only in `showcase-upgrade`) then fails if any entity, uid or registered location from the snapshot is gone. A uid survives only if the database did, so a lost database cannot pass by re-ingesting the same entities. For a chained upgrade, capture once on the first version and run `integrity-cli.ts verify` after each intermediate hop; the snapshot is per job, not per hop.
+
 ### Access and Debugging
 
 #### Cluster Access
