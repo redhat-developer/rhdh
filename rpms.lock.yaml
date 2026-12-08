@@ -1040,13 +1040,13 @@ arches:
     name: gettext-runtime
     evr: 0.22.5-6.el10
     sourcerpm: gettext-0.22.5-6.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/g/glib2-2.80.4-22.el10_3.23.aarch64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/g/glib2-2.80.4-22.el10_3.24.aarch64.rpm
     repoid: ubi-10-for-aarch64-baseos-rpms
-    size: 3174419
-    checksum: sha256:819465f82cc5dc578f6ae60a701e54be980439f75e9508248ead5993ffee6d82
+    size: 3172595
+    checksum: sha256:ded098170080bc66fd48122e8ca5268ec7cd6888f5dbe2919a99f17bbf4bb0ab
     name: glib2
-    evr: 2.80.4-22.el10_3.23
-    sourcerpm: glib2-2.80.4-22.el10_3.23.src.rpm
+    evr: 2.80.4-22.el10_3.24
+    sourcerpm: glib2-2.80.4-22.el10_3.24.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/g/glibc-2.39-147.el10_3.aarch64.rpm
     repoid: ubi-10-for-aarch64-baseos-rpms
     size: 1864726
@@ -1691,13 +1691,13 @@ arches:
     name: libyaml
     evr: 0.2.5-16.el10
     sourcerpm: libyaml-0.2.5-16.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/l/libzstd-1.5.5-9.el10.aarch64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/l/libzstd-1.5.5-9.el10_3.1.aarch64.rpm
     repoid: ubi-10-for-aarch64-baseos-rpms
-    size: 293606
-    checksum: sha256:2262c11d26cf5c25c4973c5f439c2550e46fd5f4e764094d38dcdc9d07853077
+    size: 297207
+    checksum: sha256:01ff4d03d0171265945c58b71ee986f2182eb029f1bcd499e12f4128dcbdce93
     name: libzstd
-    evr: 1.5.5-9.el10
-    sourcerpm: zstd-1.5.5-9.el10.src.rpm
+    evr: 1.5.5-9.el10_3.1
+    sourcerpm: zstd-1.5.5-9.el10_3.1.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/l/lua-libs-5.4.8-1.el10.aarch64.rpm
     repoid: ubi-10-for-aarch64-baseos-rpms
     size: 137364
@@ -2978,12 +2978,12 @@ arches:
     checksum: sha256:ff7d2bfda0dddc42523799c906feb1fe02655034bb50365ecdf924612c4a2f47
     name: gettext
     evr: 0.22.5-6.el10
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/source/SRPMS/Packages/g/glib2-2.80.4-22.el10_3.23.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/source/SRPMS/Packages/g/glib2-2.80.4-22.el10_3.24.src.rpm
     repoid: ubi-10-for-aarch64-baseos-source-rpms
-    size: 5667884
-    checksum: sha256:59658ddd365a497c067f2c4d99f301bb1e19931073dfdc91157482225e952bc8
+    size: 5669773
+    checksum: sha256:4b90d8a69a9408c4aa5050c18b88e35ccd555fdf874c634ce2a24dd9a3db35e1
     name: glib2
-    evr: 2.80.4-22.el10_3.23
+    evr: 2.80.4-22.el10_3.24
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/source/SRPMS/Packages/g/glibc-2.39-147.el10_3.src.rpm
     repoid: ubi-10-for-aarch64-baseos-source-rpms
     size: 21749809
@@ -3770,12 +3770,12 @@ arches:
     checksum: sha256:c86216ceed786604248d99596162801aa7b074172036e5e172651ced5655907f
     name: zlib-ng
     evr: 2.2.3-3.el10_1
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/source/SRPMS/Packages/z/zstd-1.5.5-9.el10.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/source/SRPMS/Packages/z/zstd-1.5.5-9.el10_3.1.src.rpm
     repoid: ubi-10-for-aarch64-baseos-source-rpms
-    size: 2392292
-    checksum: sha256:3c453a23e181066ee5a664aad1f0a282090d0edb2b84bc76e120ddff0a00a870
+    size: 2400407
+    checksum: sha256:5f8840cdc98dcc5cb05b11693c92f708390ced4b06a9f822514fd0ae1074ddaa
     name: zstd
-    evr: 1.5.5-9.el10
+    evr: 1.5.5-9.el10_3.1
   module_metadata: []
 - arch: x86_64
   packages:
@@ -4801,13 +4801,13 @@ arches:
     name: gettext-runtime
     evr: 0.22.5-6.el10
     sourcerpm: gettext-0.22.5-6.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/glib2-2.80.4-22.el10_3.23.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/glib2-2.80.4-22.el10_3.24.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 3200861
-    checksum: sha256:30554e5e18eee04940510593b46fcc321a9ea19058cc039545ba321d60833c47
+    size: 3201288
+    checksum: sha256:22c79e5ef16bc6461a4ec2e2e7244b11001074a81f86e9b3632b9e6893d9719a
     name: glib2
-    evr: 2.80.4-22.el10_3.23
-    sourcerpm: glib2-2.80.4-22.el10_3.23.src.rpm
+    evr: 2.80.4-22.el10_3.24
+    sourcerpm: glib2-2.80.4-22.el10_3.24.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/glibc-2.39-147.el10_3.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
     size: 2207810
@@ -5445,13 +5445,13 @@ arches:
     name: libyaml
     evr: 0.2.5-16.el10
     sourcerpm: libyaml-0.2.5-16.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/l/libzstd-1.5.5-9.el10.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/l/libzstd-1.5.5-9.el10_3.1.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 300621
-    checksum: sha256:1ec63cdb7301033f1913018e9752d69befd7243854e851f15083e9ffc1d16ee6
+    size: 305209
+    checksum: sha256:23ecef2a0a2ab153251f5aa215de03f0cff3f0f497535ec520aabc4bd12167d7
     name: libzstd
-    evr: 1.5.5-9.el10
-    sourcerpm: zstd-1.5.5-9.el10.src.rpm
+    evr: 1.5.5-9.el10_3.1
+    sourcerpm: zstd-1.5.5-9.el10_3.1.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/l/lua-libs-5.4.8-1.el10.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
     size: 140150
@@ -6732,12 +6732,12 @@ arches:
     checksum: sha256:ff7d2bfda0dddc42523799c906feb1fe02655034bb50365ecdf924612c4a2f47
     name: gettext
     evr: 0.22.5-6.el10
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/g/glib2-2.80.4-22.el10_3.23.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/g/glib2-2.80.4-22.el10_3.24.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
-    size: 5667884
-    checksum: sha256:59658ddd365a497c067f2c4d99f301bb1e19931073dfdc91157482225e952bc8
+    size: 5669773
+    checksum: sha256:4b90d8a69a9408c4aa5050c18b88e35ccd555fdf874c634ce2a24dd9a3db35e1
     name: glib2
-    evr: 2.80.4-22.el10_3.23
+    evr: 2.80.4-22.el10_3.24
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/g/glibc-2.39-147.el10_3.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
     size: 21749809
@@ -7524,10 +7524,10 @@ arches:
     checksum: sha256:c86216ceed786604248d99596162801aa7b074172036e5e172651ced5655907f
     name: zlib-ng
     evr: 2.2.3-3.el10_1
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/z/zstd-1.5.5-9.el10.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/z/zstd-1.5.5-9.el10_3.1.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
-    size: 2392292
-    checksum: sha256:3c453a23e181066ee5a664aad1f0a282090d0edb2b84bc76e120ddff0a00a870
+    size: 2400407
+    checksum: sha256:5f8840cdc98dcc5cb05b11693c92f708390ced4b06a9f822514fd0ae1074ddaa
     name: zstd
-    evr: 1.5.5-9.el10
+    evr: 1.5.5-9.el10_3.1
   module_metadata: []
