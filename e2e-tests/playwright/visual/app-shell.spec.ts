@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@support/coverage/test";
 
+import { resolveLocale } from "../e2e/localization/locale";
 import { signInAsGuest } from "../support/auth/guest-auth";
 import { getRhdhSidebarDrawer } from "../support/navigation/rhdh-sidebar-adapter";
 import { expectVisualMatch } from "../support/visual/screenshot";
@@ -41,9 +42,9 @@ test.describe("Visual regression: app shell", () => {
       for (const pinned of [true, false]) {
         const state = pinned ? "expanded" : "collapsed";
 
-        test(`sidebar ${state}`, async ({ page }) => {
+        test(`sidebar ${state}`, async ({ page, locale }) => {
           await seedSidebarPinned(page, pinned);
-          await signInAsGuest(page);
+          await signInAsGuest(page, { locale: resolveLocale(locale) });
           await parkPointer(page);
 
           await expectVisualMatch(page, `sidebar-${state}-${colorScheme}.png`, {

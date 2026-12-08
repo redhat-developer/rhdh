@@ -21,6 +21,8 @@ export default defineConfig({
   grep: undefined,
   // A retry would hide exactly the flake this suite has to prove absent.
   retries: 0,
+  // Never write a missing baseline implicitly; only --update-snapshots renders one.
+  updateSnapshots: "none",
   reporter: harnessReporters("local-visual"),
   // No {platform} suffix: one platform (the pinned image) renders every baseline.
   snapshotPathTemplate: "{testDir}/__screenshots__/{testFilePath}/{arg}{ext}",

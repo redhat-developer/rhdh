@@ -131,7 +131,8 @@ jobs:
         run: |
           snapshot() { find playwright/visual/__screenshots__ -type f -exec sha256sum {} + | sort; }
           before=$(snapshot)
-          yarn e2e:local:visual --update-snapshots=changed
+          # Another failing test must not stop the mismatched baselines from being published.
+          yarn e2e:local:visual --update-snapshots=changed || echo "::warning::The re-render run also failed; check its report"
           if [[ "$(snapshot)" == "${before}" ]]; then
             echo "::warning::No baseline changed; the visual failure was not a screenshot mismatch"
             echo "changed=false" >> "${GITHUB_OUTPUT}"

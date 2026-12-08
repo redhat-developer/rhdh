@@ -36,8 +36,8 @@ config is `playwright.local-visual.config.ts`.
 
 ### Refreshing baselines after an intended UI change
 
-When a visual check fails on a screenshot mismatch, the workflow re-renders the
-mismatched baselines in the same container and uploads the full set as the
+When a visual check fails on a screenshot mismatch or a missing baseline (a new
+spec), the workflow renders those baselines in the same container and uploads the full set as the
 `visual-baselines` artifact. Review
 the diff in the `playwright-report-local-visual` artifact first, then replace the
 baselines with it from the repository root (`gh run download` refuses to
