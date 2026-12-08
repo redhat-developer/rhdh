@@ -21,10 +21,11 @@ test.describe("Upgrade data integrity", () => {
   });
 
   test("Catalog data from before the upgrade is intact", async ({ request }) => {
-    test.skip(
-      snapshotFile === undefined,
-      "UPGRADE_INTEGRITY_SNAPSHOT is set only by the upgrade job",
-    );
+    // Only the upgrade job runs this project, and it always sets the variable.
+    expect(
+      snapshotFile,
+      "UPGRADE_INTEGRITY_SNAPSHOT is unset: run this through .ci/pipelines/jobs/upgrade.sh",
+    ).toBeTruthy();
     const file = snapshotFile ?? "";
     expect(existsSync(file), `No baseline snapshot at ${file}: the capture failed`).toBe(true);
     const before = parseSnapshot(readFileSync(file, "utf8"));
