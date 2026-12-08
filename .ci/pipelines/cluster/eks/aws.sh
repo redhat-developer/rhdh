@@ -474,6 +474,33 @@ aws::generate_domain_name() {
 # cannot expire while a job is still running tests against it.
 readonly _AWS_CERTIFICATE_MIN_VALIDITY_SECONDS=$((2 * 24 * 60 * 60))
 
+# jq helper converting an AWS CLI timestamp (ISO 8601 in UTC, or epoch seconds)
+# to epoch seconds.
+readonly _AWS_JQ_EPOCH='def epoch: if type == "number" then . else sub("\\.[0-9]+"; "") | sub("(\\+00:00|Z)$"; "Z") | fromdateiso8601 end;'
+
+# Print the AWS error code (e.g. LimitExceededException) from a file holding
+# AWS CLI stderr. The full message can contain ARNs and domain names.
+# Args: error_file
+_aws::error_code() {
+  local code
+  code=$(sed -n 's/.*An error occurred (\([^)]*\)).*/\1/p' "$1" | head -n 1)
+  echo "${code:-unknown error}"
+}
+
+# List the certificates in the given statuses as JSON.
+# Args: region, status...
+_aws::list_certificates() {
+  local region=$1
+  shift
+
+  # TZ=UTC makes the CLI print timestamps as +00:00, which jq can parse.
+  if ! TZ=UTC aws acm list-certificates --region "${region}" \
+    --certificate-statuses "$@" --output json 2> /dev/null; then
+    log::error "Failed to list ACM certificates"
+    return 1
+  fi
+}
+
 # Print the ARN of the ISSUED certificate for the domain that expires last,
 # provided it stays valid for at least _AWS_CERTIFICATE_MIN_VALIDITY_SECONDS.
 # Prints nothing when no such certificate exists.
@@ -485,30 +512,43 @@ _aws::find_reusable_certificate() {
   local min_not_after
   min_not_after=$(($(date +%s) + _AWS_CERTIFICATE_MIN_VALIDITY_SECONDS))
 
-  # TZ=UTC makes the CLI print NotAfter as +00:00, which jq can parse.
   local certificates
-  if ! certificates=$(TZ=UTC aws acm list-certificates --region "${region}" \
-    --certificate-statuses ISSUED --output json 2> /dev/null); then
-    log::error "Failed to list ACM certificates"
-    return 1
-  fi
+  certificates=$(_aws::list_certificates "${region}" ISSUED) || return 1
 
-  echo "${certificates}" | jq -r --arg domain "${domain_name}" --argjson min "${min_not_after}" '
+  echo "${certificates}" | jq -r --arg domain "${domain_name}" --argjson min "${min_not_after}" "${_AWS_JQ_EPOCH}"'
     [.CertificateSummaryList[]
       | select(.DomainName == $domain)
-      | .expiry = (.NotAfter
-          | if type == "number" then .
-            else sub("\\.[0-9]+"; "") | sub("(\\+00:00|Z)$"; "Z") | fromdateiso8601 end)
+      | .expiry = (.NotAfter | epoch)
       | select(.expiry > $min)]
     | sort_by(.expiry) | last | .CertificateArn // empty'
 }
 
-# Request a DNS-validated certificate, create its validation record in Route53,
-# and wait until ACM issues it. Prints the certificate ARN on success.
+# Print the ARN of the newest certificate for the domain that is still pending
+# validation, e.g. one requested by a job running at the same time.
+# Prints nothing when no such certificate exists.
+# Args: region, domain_name
+_aws::find_pending_certificate() {
+  local region=$1
+  local domain_name=$2
+
+  local certificates
+  certificates=$(_aws::list_certificates "${region}" PENDING_VALIDATION) || return 1
+
+  echo "${certificates}" | jq -r --arg domain "${domain_name}" "${_AWS_JQ_EPOCH}"'
+    [.CertificateSummaryList[] | select(.DomainName == $domain)]
+    | sort_by(.CreatedAt | epoch) | last | .CertificateArn // empty'
+}
+
+# Request a DNS-validated certificate. Prints the certificate ARN on success.
 # Args: region, domain_name
 _aws::request_certificate() {
   local region=$1
   local domain_name=$2
+
+  # ACM returns the same certificate for requests with the same token within
+  # an hour, so jobs racing in one region do not create duplicates.
+  local idempotency_token
+  idempotency_token="rhdhekscert$(date -u +%Y%m%d%H)"
 
   log::info "Requesting a new certificate..."
   local certificate_arn request_error
@@ -517,69 +557,97 @@ _aws::request_certificate() {
     --region "${region}" \
     --domain-name "${domain_name}" \
     --validation-method DNS \
+    --idempotency-token "${idempotency_token}" \
     --query 'CertificateArn' \
     --output text 2> "${request_error}") || [[ -z "${certificate_arn}" ]]; then
-    log::error "Failed to request a new certificate: $(cat "${request_error}")"
+    log::error "Failed to request a new certificate: $(_aws::error_code "${request_error}")"
     rm -f "${request_error}"
     return 1
   fi
   rm -f "${request_error}"
+
   log::success "New certificate requested"
+  echo "${certificate_arn}"
+}
+
+# Create the DNS validation record of a pending certificate in Route53 and wait
+# until ACM issues it.
+# Args: region, certificate_arn
+_aws::wait_for_certificate() {
+  local region=$1
+  local certificate_arn=$2
 
   local max_attempts=60
   local wait_seconds=30
+  # A new certificate cannot be described for a few seconds after the request.
+  local max_read_failures=5
+  local read_failures=0
   local validation_record_created=false
+  local read_error
+  read_error=$(mktemp "${TMPDIR:-/tmp}/acm-describe-XXXXXX")
 
   for ((i = 1; i <= max_attempts; i++)); do
     local certificate_details
-    certificate_details=$(aws acm describe-certificate --region "${region}" \
-      --certificate-arn "${certificate_arn}" --output json 2> /dev/null)
+    if ! certificate_details=$(aws acm describe-certificate --region "${region}" \
+      --certificate-arn "${certificate_arn}" --output json 2> "${read_error}"); then
+      read_failures=$((read_failures + 1))
+      log::warn "Could not read the certificate status (${read_failures}/${max_read_failures}): $(_aws::error_code "${read_error}")"
+      if ((read_failures >= max_read_failures)); then
+        log::error "Giving up reading the certificate status"
+        rm -f "${read_error}"
+        return 1
+      fi
+    else
+      read_failures=0
 
-    local status
-    status=$(echo "${certificate_details}" | jq -r '.Certificate.Status // empty')
+      local status
+      status=$(echo "${certificate_details}" | jq -r '.Certificate.Status // empty')
 
-    case "${status}" in
-      ISSUED)
-        log::success "Certificate has been issued"
-        echo "${certificate_arn}"
-        return 0
-        ;;
-      PENDING_VALIDATION | "")
-        # ACM fills in the validation record a few seconds after the request.
-        if [[ "${validation_record_created}" == false ]]; then
-          local validation_name validation_value
-          validation_name=$(echo "${certificate_details}" | jq -r '.Certificate.DomainValidationOptions[0].ResourceRecord.Name // empty')
-          validation_value=$(echo "${certificate_details}" | jq -r '.Certificate.DomainValidationOptions[0].ResourceRecord.Value // empty')
+      case "${status}" in
+        ISSUED)
+          log::success "Certificate has been issued"
+          rm -f "${read_error}"
+          return 0
+          ;;
+        PENDING_VALIDATION)
+          # ACM fills in the validation record a few seconds after the request.
+          if [[ "${validation_record_created}" == false ]]; then
+            local validation_name validation_value
+            validation_name=$(echo "${certificate_details}" | jq -r '.Certificate.DomainValidationOptions[0].ResourceRecord.Name // empty')
+            validation_value=$(echo "${certificate_details}" | jq -r '.Certificate.DomainValidationOptions[0].ResourceRecord.Value // empty')
 
-          if [[ -n "${validation_name}" && -n "${validation_value}" ]]; then
-            log::info "Creating DNS validation record..."
-            if _aws::update_route53_dns_record "${validation_name}" "${validation_value}"; then
-              validation_record_created=true
-            else
-              log::warn "Failed to create DNS validation record, retrying"
+            if [[ -n "${validation_name}" && -n "${validation_value}" ]]; then
+              log::info "Creating DNS validation record..."
+              if _aws::update_route53_dns_record "${validation_name}" "${validation_value}"; then
+                validation_record_created=true
+              else
+                log::warn "Failed to create DNS validation record, retrying"
+              fi
             fi
           fi
-        fi
-        log::info "Certificate is pending validation (attempt ${i}/${max_attempts})"
-        ;;
-      *)
-        log::error "Certificate validation ended with status: ${status}"
-        return 1
-        ;;
-    esac
+          log::info "Certificate is pending validation (attempt ${i}/${max_attempts})"
+          ;;
+        *)
+          log::error "Certificate validation ended with status: ${status:-unknown}"
+          rm -f "${read_error}"
+          return 1
+          ;;
+      esac
+    fi
 
     if [[ $i -lt $max_attempts ]]; then
       sleep "${wait_seconds}"
     fi
   done
 
+  rm -f "${read_error}"
   log::error "Certificate was not issued within $((max_attempts * wait_seconds / 60)) minutes"
   return 1
 }
 
 # Delete certificates for the domain that can never be used again: expired ones
-# (ACM never renews them) and ones whose validation failed or timed out.
-# Failures are not fatal.
+# (ACM never renews them) and ones whose validation failed or timed out. They
+# count against the ACM certificate quota. Failures are not fatal.
 # Args: region, domain_name
 _aws::delete_unusable_certificates() {
   local region=$1
@@ -639,6 +707,9 @@ aws::get_certificate() {
   fi
   log::info "Using region: ${region}"
 
+  # Clean up first, so unusable copies cannot block a new request on quota.
+  _aws::delete_unusable_certificates "${region}" "${wildcard_domain}"
+
   log::info "Searching for a reusable certificate in AWS Certificate Manager..."
   local certificate_arn
   certificate_arn=$(_aws::find_reusable_certificate "${region}" "${wildcard_domain}") || return 1
@@ -647,10 +718,16 @@ aws::get_certificate() {
     log::success "Found a valid certificate"
   else
     log::info "No certificate is valid for at least $((_AWS_CERTIFICATE_MIN_VALIDITY_SECONDS / 3600)) more hours"
-    certificate_arn=$(_aws::request_certificate "${region}" "${wildcard_domain}") || return 1
-  fi
 
-  _aws::delete_unusable_certificates "${region}" "${wildcard_domain}"
+    certificate_arn=$(_aws::find_pending_certificate "${region}" "${wildcard_domain}") || return 1
+    if [[ -n "${certificate_arn}" ]]; then
+      log::info "Waiting for a certificate that is already pending validation"
+    else
+      certificate_arn=$(_aws::request_certificate "${region}" "${wildcard_domain}") || return 1
+    fi
+
+    _aws::wait_for_certificate "${region}" "${certificate_arn}" || return 1
+  fi
 
   export EKS_DOMAIN_NAME_CERTIFICATE_ARN="${certificate_arn}"
   log::info "Certificate ARN exported as EKS_DOMAIN_NAME_CERTIFICATE_ARN"
