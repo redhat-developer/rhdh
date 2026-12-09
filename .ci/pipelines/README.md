@@ -12,6 +12,8 @@ Container Platform (OCP).
 - Used for OCP nightly jobs (multiple OCP versions) and PR checks on the main branch.
 - Non-OCP platforms (AKS, EKS) use ephemeral clusters provisioned by
   [Mapt](https://github.com/redhat-developer/mapt). GKE uses a long-running shared cluster.
+- Architecture variants (`*-arm64-*` in `JOB_NAME`) run on arm64 clusters; `lib/arch.sh` verifies
+  the node architecture after login.
 
 ---
 

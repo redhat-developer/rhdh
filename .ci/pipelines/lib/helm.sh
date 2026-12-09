@@ -251,6 +251,8 @@ helm::uninstall() {
 #   --internal-postgresql-image
 #                             Set the integrated PostgreSQL image from the
 #                             shared POSTGRESQL_IMAGE_* environment variables.
+#   --pull-secret <name>      Add a global image pull secret for the chart and
+#                             its PostgreSQL subchart (global.imagePullSecrets).
 #   --omit-backstage-image    Skip the image.* flags entirely
 #                             (LOCAL_DISCONNECTED lets the chart + IDMS resolve
 #                             the hub image instead of pinning it).
@@ -262,6 +264,7 @@ helm::get_image_params() {
   local catalog_registry="${CATALOG_INDEX_REGISTRY:-}"
   local internal_postgresql_image="false"
   local omit_backstage_image="false"
+  local pull_secret=""
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -276,6 +279,10 @@ helm::get_image_params() {
       --internal-postgresql-image)
         internal_postgresql_image="true"
         shift
+        ;;
+      --pull-secret)
+        pull_secret="$2"
+        shift 2
         ;;
       --omit-backstage-image)
         omit_backstage_image="true"
@@ -302,6 +309,12 @@ helm::get_image_params() {
     params+="--set postgresql.image.repository=${POSTGRESQL_IMAGE_REPO} "
     params+="--set postgresql.image.tag=${POSTGRESQL_IMAGE_TAG} "
     params+="--set postgresql.image.digest= "
+  fi
+
+  if [[ -n "${pull_secret}" ]]; then
+    # The PostgreSQL subchart runs as its own service account, so the
+    # namespace-level pull secret on the default SA does not reach it.
+    params+="--set global.imagePullSecrets[0]=${pull_secret} "
   fi
 
   if [[ -n "${CATALOG_INDEX_IMAGE:-}" ]]; then

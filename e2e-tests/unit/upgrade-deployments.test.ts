@@ -109,6 +109,25 @@ describe("initiate_upgrade_deployments", () => {
   });
 });
 
+describe("helm::get_image_params", () => {
+  it("adds a global pull secret for the chart and its PostgreSQL subchart", () => {
+    const result = run(
+      "helm::get_image_params --internal-postgresql-image --pull-secret rh-pull-secret",
+    );
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("global.imagePullSecrets[0]=rh-pull-secret");
+    expect(result.stdout).toContain("postgresql.image.registry=quay.io");
+  });
+
+  it("does not add a global pull secret by default", () => {
+    const result = run("helm::get_image_params --internal-postgresql-image");
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).not.toContain("global.imagePullSecrets");
+  });
+});
+
 describe("postgres::chart_major", () => {
   it("reads the major from the chart's default PostgreSQL repository", () => {
     const result = run(`
