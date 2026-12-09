@@ -14,6 +14,7 @@
     "tsc": "turbo run tsc",
     "clean": "turbo run clean",
     "test": "turbo run test",
+    "test:bench": "yarn workspace app test:bench",
     "lint:check": "turbo run lint:check",
     "lint:fix": "turbo run lint:fix",
     "lint": "turbo run lint",
@@ -52,7 +53,9 @@
     "turbo": "2.10.12"
   },
   "resolutions": {
-    "refractor@npm:3.6.0/prismjs": "^1.30.0"
+    "refractor@npm:3.6.0/prismjs": "^1.30.0",
+    "@backstage/core-components@npm:^0.18.16": "patch:@backstage/core-components@npm%3A0.18.16#~/.yarn/patches/@backstage-core-components-npm-0.18.16-4062a0d526.patch",
+    "@backstage/core-components@npm:^0.18.13": "patch:@backstage/core-components@npm%3A0.18.16#~/.yarn/patches/@backstage-core-components-npm-0.18.16-4062a0d526.patch"
   },
   "jest": {
     "testTimeout": 20000

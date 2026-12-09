@@ -17,11 +17,39 @@ Container Platform (OCP).
 
 ## Access Requirements
 
+### OpenShift CI ephemeral clusters
+
 To access ephemeral clusters, you must:
 
 1. Be a **Cluster Pool Admin**.
 2. Join the **Rover Group**:
    [rhdh-pool-admins](https://rover.redhat.com/groups/group/rhdh-pool-admins).
+
+### Microsoft Azure
+
+The team's Azure subscription hosts, among others:
+
+- the AKS clusters provisioned by Mapt
+- the Test Day cluster
+- the external Azure Database for PostgreSQL used by the external database tests
+- clusters for manual verification on ARO, for example the
+  [disconnected ARO setup](../manual/aro-disconnected/README.md)
+
+To get access, ask `psrna` to give you the rights, as he is the Subscription Operator. See the
+[Microsoft Azure Subscription Operator Guide](https://source.redhat.com/departments/products_and_global_engineering/red_hat_public_cloud_services/public_cloud_services_wiki/microosoft_azure_subscription_operator_guide)
+for how subscription access works.
+
+### Google Cloud (`rhdh-qe` project)
+
+The long-running GKE cluster and the OSD-GCP clusters run in the `rhdh-qe` Google Cloud project.
+Access to the project is managed only through the
+[rhdh-qe-gcp](https://rover.redhat.com/groups/group/rhdh-qe-gcp) Rover group, which is synced to a
+Google Group that has the Owner role on the project. Do not grant project access to individual
+users.
+
+To get access, ask one of the group owners listed in Rover to add you. Once the membership syncs,
+sign in with your Red Hat Google account at
+<https://console.cloud.google.com/welcome?project=rhdh-qe>.
 
 ---
 
@@ -144,19 +172,21 @@ ephemeral cluster claimed by a CI job for investigation.
 
 ## Keycloak Authentication for Tests
 
-- All tests on the main branch use Keycloak as the default authentication provider.
-- Keycloak is deployed on the pr-os cluster.
-
-### Keycloak Instance Details:
-
-- URL:
-  [Keycloak Admin Console](https://keycloak-rhsso.rhdh-pr-os-a9805650830b22c3aee243e51d79565d-0000.us-east.containers.appdomain.cloud/auth/admin/master/console/#/realms/rhdh-login-test)
-- Credentials are stored in the Bitwarden `rhdh-qe` collection under the following keys:
-  - `KEYCLOAK_AUTH_BASE_URL`
-  - `KEYCLOAK_AUTH_CLIENTID`
-  - `KEYCLOAK_AUTH_CLIENT_SECRET`
-  - `KEYCLOAK_AUTH_LOGIN_REALM`
-  - `KEYCLOAK_AUTH_REALM`
+- The OIDC sign-in and the `keycloakOrg` catalog provider use a Keycloak deployed into the test
+  cluster by `keycloak::deploy` ([lib/keycloak.sh](lib/keycloak.sh)), in the `rhdh-keycloak`
+  namespace.
+- The realm `rhdh-login-test` is imported from
+  [resources/keycloak/realm.json](resources/keycloak/realm.json). It contains the users
+  `KEYCLOAK_USER` and `KEYCLOAK_USER2` (`rhdh-qe` and `rhdh-qe-2`, the latter a member of
+  `rhdh-qe-2-team`), whose passwords come from the dedicated `KEYCLOAK_USER_PASS` and
+  `KEYCLOAK_USER2_PASS` secrets (not the GitHub account passwords). The client secret and admin
+  password are generated per run.
+- Keycloak is exposed through a Route on OpenShift and a plain-HTTP LoadBalancer Service on AKS,
+  EKS, and GKE. `keycloak::deploy` exports the `KEYCLOAK_AUTH_*` variables used by
+  `auth/secrets-rhdh-secrets.yaml`.
+- The EKS load balancer is annotated `internet-facing`, because the AWS Load Balancer Controller
+  creates an internal NLB by default. On the long-lived GKE and EKS clusters the `rhdh-keycloak`
+  namespace is deleted in cleanup, which releases the load balancer.
 
 ---
 

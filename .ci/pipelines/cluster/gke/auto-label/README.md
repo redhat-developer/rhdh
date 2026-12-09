@@ -26,7 +26,8 @@ The solution consists of:
 Before deploying, ensure you have:
 
 - ✅ Google Cloud SDK installed and authenticated
-- ✅ Access to the `rhdh-qe` GCP project
+- ✅ Access to the `rhdh-qe` GCP project (see
+  [Google Cloud access](../../../README.md#google-cloud-rhdh-qe-project))
 - ✅ Required IAM permissions:
   - `roles/cloudfunctions.admin`
   - `roles/iam.admin`

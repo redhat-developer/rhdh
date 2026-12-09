@@ -15,6 +15,12 @@
   "reviewers": ["team:rhdh-security"],
   "packageRules": [
     {
+      "description": "nodejs base images move the Node version inside the image without the .nvm/ headers and .nvmrc that must move with it; the weekly rhdh-base-images run owns those bumps (RHIDP-18915)",
+      "enabled": false,
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["/nodejs/"]
+    },
+    {
       "description": "require dashboard approval for .nvmrc Node version bumps",
       "matchManagers": ["nvm"],
       "groupName": "Node.js",

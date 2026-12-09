@@ -117,54 +117,6 @@ common::get_release_stream() {
   fi
 }
 
-# Find the highest existing release branch below the current version.
-# Usage: prev=$(common::get_previous_release_version "1.6") # Returns: "1.5"
-#        prev=$(common::get_previous_release_version "2.0") # Returns: "1.10"
-#        prev=$(common::get_previous_release_version "2.1") # Returns: "1.10" when release-2.0 does not exist
-common::get_previous_release_version() {
-  local version=$1
-
-  if [[ -z "$version" ]]; then
-    log::error "Version parameter is required"
-    return 1
-  fi
-
-  if [[ ! "$version" =~ ^[0-9]+\.[0-9]+$ ]]; then
-    log::error "Version must be in format X.Y (e.g., 1.6)"
-    return 1
-  fi
-
-  # Ask release branches rather than computing major.minor - 1. Streams may be
-  # skipped (for example, 2.1 follows 1.10 when no release-2.0 branch exists).
-  local refs
-  if ! refs=$(cd "${TMPDIR:-/tmp}" && git ls-remote --heads \
-    "https://github.com/${REPO_OWNER:-redhat-developer}/${REPO_NAME:-rhdh}" \
-    'refs/heads/release-*' 2> /dev/null); then
-    log::error "Failed to list release branches from the remote"
-    return 1
-  fi
-
-  local previous_version=""
-  local candidate
-  while IFS= read -r candidate; do
-    if [[ "$candidate" == "$version" ]]; then
-      break
-    fi
-    previous_version=$candidate
-  done < <(
-    {
-      printf '%s\n' "$version"
-      printf '%s' "$refs" | sed 's|.*refs/heads/release-||' | grep -E '^[0-9]+\.[0-9]+$'
-    } | sort -uV
-  )
-
-  if [[ -z "$previous_version" ]]; then
-    log::error "Cannot calculate previous version for ${version}: no earlier release branch found"
-    return 1
-  fi
-  echo "$previous_version"
-}
-
 # Default downstream hub image repository for a release branch.
 # Args:
 #   $1 - branch: (optional) Branch to resolve; defaults to RELEASE_BRANCH_NAME
@@ -323,7 +275,25 @@ common::normalize_chart_image_ref() {
   fi
 }
 
+# In-place yq edit that works with both yq flavors: mikefarah yq (the
+# disconnected pipeline image default: bare --in-place) and the python
+# jq-wrapper yq (developer environments on Mac/Linux: --in-place requires
+# an output format, and it has no eval subcommand) — should allow this to
+# run on both Macs and Linux dev / VM machines.
+# $1 = expression, $2 = file, $3 = optional python-yq-only extra flags.
+common::yq_inplace() {
+  local expr="$1" file="$2" py_flags="${3:-}"
+  local -a py_args=()
+  [[ -n "${py_flags}" ]] && py_args+=("${py_flags}")
+  if yq --help 2>&1 | grep -q -- --yaml-roundtrip; then
+    yq --yaml-roundtrip ${py_args[@]+"${py_args[@]}"} --in-place "${expr}" "${file}"
+  else
+    yq -i "${expr}" "${file}"
+  fi
+}
+
 # Export functions for subshell usage (e.g., timeout bash -c "...")
 export -f common::base64_encode
 export -f common::require_vars
 export -f common::normalize_chart_image_ref
+export -f common::yq_inplace
