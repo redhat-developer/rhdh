@@ -15,7 +15,7 @@ kind: System
 metadata:
   name: rhdh
   title: Red Hat Developer Hub
-  description: The product landing page for RHDH Core, installation options, diagnostics, and the CLI.
+  description: Red Hat Developer Hub is an enterprise-grade Internal Developer Portal based on Backstage.
   annotations:
     backstage.io/techdocs-ref: url:https://gitlab.cee.redhat.com/rhidp/rhdh-team-docs
     jira/project-key: RHIDP
@@ -95,3 +95,37 @@ spec:
   lifecycle: production
   owner: group:default/rhdh-team
   system: rhdh
+---
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: rhdh-engineering
+  title: Engineering and Quality
+  description: Internal development tools, test suites, load testing, and evaluations.
+  links:
+    - url: https://github.com/redhat-developer/rhdh-adr
+      title: Architecture decision records
+      icon: docs
+spec:
+  owner: group:default/rhdh-team
+  domain: developer-hub
+---
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: rhdh-environments
+  title: RHDH Environments
+  description: Installations people use or operate, along with shared GitOps and test deployment tooling.
+spec:
+  owner: group:default/rhdh-team
+  domain: developer-hub
+---
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: rhdh-ai-integrations
+  title: AI and Agent Integrations
+  description: Optional AI integrations and companion tools for agent clients.
+spec:
+  owner: group:default/rhdh-ai
+  domain: developer-hub
