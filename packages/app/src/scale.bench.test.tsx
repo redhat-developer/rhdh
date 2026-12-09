@@ -48,11 +48,26 @@ import {
 } from "@backstage/frontend-plugin-api";
 import { EntityContentBlueprint } from "@backstage/plugin-catalog-react/alpha";
 import { catalogApiRef } from "@backstage/plugin-catalog-react";
-import catalogPlugin from "@backstage/plugin-catalog/alpha";
 import { default as appPluginOriginal } from "@backstage/plugin-app";
 import { prepareSpecializedApp } from "@backstage/frontend-app-api";
 import { ConfigReader } from "@backstage/config";
 import { act, render, screen } from "@testing-library/react";
+
+// The static @backstage/plugin-catalog is decoupled from the app bundle, so the
+// benchmark uses a lightweight stand-in with the same plugin id and a /catalog
+// page. It only needs to look like a regular plugin for the scaling benchmark.
+const catalogPlugin = createFrontendPlugin({
+  pluginId: "catalog",
+  extensions: [
+    PageBlueprint.make({
+      params: {
+        path: "/catalog",
+        title: "Catalog",
+        loader: async () => <div>Catalog</div>,
+      },
+    }),
+  ],
+});
 
 const describeBench = process.env.BENCH ? describe : describe.skip;
 
