@@ -15,7 +15,7 @@
 
 # Stage 1 - Build nodejs skeleton
 # https://registry.access.redhat.com/ubi9/nodejs-24
-FROM registry.access.redhat.com/ubi9/nodejs-24:9.9-1796260530@sha256:31c6e7f104ba24988f4dfd42371ff7d55b841c67f4aba9cefb3d37c7dd1984e9 AS skeleton
+FROM registry.access.redhat.com/ubi9/nodejs-24:9.9-1796806594@sha256:1699dcca693ac7052863ee439d86d299c953ec1ccaf2f7ba7ff5fb90ec749fcc AS skeleton
 # hadolint ignore=DL3002
 USER 0
 
