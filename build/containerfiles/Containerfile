@@ -15,7 +15,7 @@
 
 # Stage 1 - Build nodejs skeleton
 # https://registry.access.redhat.com/ubi10/nodejs-24
-FROM registry.access.redhat.com/ubi10/nodejs-24:10.2-1791850775@sha256:37791827bd04aba4b93eadf5c9fdaa9bd3cc752e06490e1eb10874d5f5b6de22 AS skeleton
+FROM registry.access.redhat.com/ubi10/nodejs-24:10.3-1796646960@sha256:647a3605fa9c1e847306dd2e876e512648505129e3b367850f0a5f93d4800cb7 AS skeleton
 # hadolint ignore=DL3002
 USER 0
 
@@ -26,13 +26,13 @@ RUN dnf install -q -y --allowerasing --nobest \
   cracklib cracklib-dicts criu criu-libs crun crypto-policies crypto-policies-scripts curl-minimal cyrus-sasl-lib dbus dbus-broker dbus-common dbus-libs dejavu-sans-fonts \
   dmidecode dnf dnf-data elfutils-debuginfod-client elfutils-default-yama-scope elfutils-libelf elfutils-libs emacs-filesystem environment-modules expat file-libs filesystem \
   findutils fonts-filesystem fuse-common fuse-overlayfs fuse3 fuse3-libs gawk gcc gcc-c++ gdb-gdbserver gdbm-libs gettext gettext-libs git-core glib2 glibc \
-  glibc-common glibc-devel glibc-headers glibc-langpack-en glibc-locale-source glibc-minimal-langpack gmp gnupg2 gnutls gobject-introspection gpgme grep groff-base gzip \
+  glibc-common glibc-devel glibc-headers glibc-langpack-en glibc-locale-source glibc-minimal-langpack gmp gnupg2 gobject-introspection gpgme grep groff-base gzip \
   ima-evm-utils iproute json-c json-glib kernel-headers keyutils keyutils-libs kmod kmod-libs krb5-libs langpacks-core-en langpacks-core-font-en langpacks-en less \
   libacl libarchive libassuan libattr libblkid libbpf libcap libcap-ng libcbor libcom_err libcomps libcurl-minimal libdnf libdnf-plugin-subscription-manager \
   libeconf libedit libevent libfdisk libffi libfido2 libgcc libgcrypt libgomp libgpg-error libidn2 libksba libmnl libmodulemd libmount libmpc libnet libnghttp2 libnl3 \
   libpipeline libpkgconf libpwquality librepo librhsm libseccomp libselinux libsemanage libsepol libslirp libsmartcols libsolv libstdc++ libstdc++-devel \
   libtasn1 libunistring libuser libutempter libuuid libverto libxcrypt libxcrypt-compat libxcrypt-devel libxml2 libyaml libzstd lua-libs lz4-libs make man mpfr \
-  ncurses ncurses-base ncurses-libs nettle npth nss_wrapper-libs openldap \
+  ncurses ncurses-base ncurses-libs npth nss_wrapper-libs openldap \
   openssh openssh-clients openssl openssl-devel openssl-fips-provider openssl-fips-provider-so openssl-libs p11-kit p11-kit-trust pam passwd pcre2 pcre2-syntax \
   pkgconf \
   pkgconf-m4 pkgconf-pkg-config popt procps-ng protobuf-c psmisc python3 python3-cloud-what python3-dateutil python3-dbus python3-decorator \
@@ -49,7 +49,7 @@ ENV EXTERNAL_SOURCE_NESTED=.
 ENV CONTAINER_SOURCE=/opt/app-root/src
 
 # Env vars
-ENV YARN=$CONTAINER_SOURCE/.yarn/releases/yarn-4.18.1.cjs
+ENV YARN=$CONTAINER_SOURCE/.yarn/releases/yarn-4.19.0.cjs
 
 WORKDIR $CONTAINER_SOURCE/
 COPY $EXTERNAL_SOURCE_NESTED/.yarn ./.yarn
@@ -225,7 +225,7 @@ RUN hadFail=0; for d in $(find /tmp -name "yarn*log*" || true) $(find /tmp/xfs-*
 # Prevents duplicating the same dependencies in the final minimal image.
 # hadolint ignore=DL3013,DL3041,SC2086
 COPY $EXTERNAL_SOURCE_NESTED/python/ ./python/
-RUN dnf install -y python3.12 python3.12-pip python3.12-devel 1>/dev/null 2>&1 && \
+RUN dnf install -y python3.12 python3.12-pip python3.12-devel python3.12-setuptools-wheel && \
   python3.12 -m venv /opt/techdocs-venv && \
   /opt/techdocs-venv/bin/pip install --no-cache-dir --upgrade pip setuptools pyyaml && \
   /opt/techdocs-venv/bin/pip install --no-cache-dir -r python/requirements.txt -r python/requirements-build.txt && \
@@ -241,7 +241,7 @@ RUN rm -rf \
 
 # Stage 5 - Build the runner image
 # https://registry.access.redhat.com/ubi10/nodejs-24-minimal
-FROM registry.access.redhat.com/ubi10/nodejs-24-minimal:10.2-1791825147@sha256:9441c9a808dd1c53ff1243ea2d002f60250bf5e0cd7eec6f904afeed55029f7f AS runner
+FROM registry.access.redhat.com/ubi10/nodejs-24-minimal:10.3-1796662504@sha256:5b57e7c21c0bc05aa91c17c0029b38a95becde7b8db853e18e78dbfb21847102 AS runner
 USER 0
 
 ENV EXTERNAL_SOURCE_NESTED=.
@@ -253,9 +253,16 @@ WORKDIR $CONTAINER_SOURCE/
 #   export PIP_NO_INDEX=true
 
 # Runtime Python for techdocs (interpreter + skopeo only; mkdocs lives in the pre-built venv from techdocs stage)
-RUN microdnf install -y python3.12 skopeo 1>/dev/null 2>&1; \
+# expat (python3.12-libs), libseccomp and libmnl (skopeo deps) are listed explicitly: they are NOT in the
+# nodejs-24-minimal base, but ARE in the full nodejs-24 base, so they are easy to lose from the hermetic
+# mirror (RHDHBUGS-4140). Keep them in rpms.in.yaml too.
+# Never discard microdnf output/exit code: a failed install must fail the build, not ship an image with
+# dangling /usr/bin/python alternatives symlinks. python/skopeo are executed as a final sanity check.
+RUN microdnf install -y python3.12 python3.12-setuptools-wheel skopeo expat libseccomp libmnl && \
   alternatives --install /usr/bin/python python /usr/bin/python3.12 1 && \
   alternatives --install /usr/bin/python3 python3 /usr/bin/python3.12 1 && \
+  python --version && \
+  skopeo --version && \
   microdnf clean all
 
 # Copy openssl binary from build stage (needed for dynamic plugin integrity verification)
@@ -265,12 +272,17 @@ COPY --from=build /usr/bin/openssl /usr/bin/openssl
 # RHDHBUGS-2799: custom policy.json file with a specific identity mapping for pulls against registry.access.redhat.com/rhdh
 # For some reason, Skopeo would fail otherwise with "Source image rejected: None of the signatures were accepted"
 COPY $EXTERNAL_SOURCE_NESTED/build/containerfiles/policy.json /etc/containers/policy.json
+# RHDHBUGS-4080: configure the signature lookaside for registry.access.redhat.com so Skopeo can verify images
+COPY $EXTERNAL_SOURCE_NESTED/build/containerfiles/registries.d/registry.access.redhat.com.yaml /etc/containers/registries.d/registry.access.redhat.com.yaml
 
 # Production app tree from cleanup stage (excludes monorepo sources/build artifacts)
 COPY --from=cleanup --chown=1001:1001 "$CONTAINER_SOURCE"/ ./
 COPY --from=cleanup --chown=1001:1001 /opt/techdocs-venv /opt/techdocs-venv
 
 ENV PATH="/opt/techdocs-venv/bin:${PATH}"
+
+# Verify the copied venv uses the runner interpreter and retains SOCKS support.
+RUN python --version && python3 --version && mkdocs --version && python -c "import socks"
 
 # RHIDP-4220 - make Konflux preflight and EC checks happy - [check-container] Create a directory named /licenses and include all relevant licensing
 COPY $EXTERNAL_SOURCE_NESTED/LICENSE /licenses/
@@ -320,16 +332,10 @@ ENV NPM_CONFIG_ignore-scripts='true'
 ENV SEGMENT_WRITE_KEY=gGVM6sYRK0D0ndVX22BOtS7NRcxPej8t
 ENV SEGMENT_TEST_MODE=false
 
-# RHIDP-2217: corporate proxy support (configured using 'global-agent' for 'node-fetch' calls and 'undici' for 'fetch' calls)
-# This is to avoid having to define several environment variables for the same purpose,
-# i.e, GLOBAL_AGENT_HTTP(S)_PROXY (for 'global-agent') and the conventional HTTP(S)_PROXY (honored by other libraries like Axios).
-# By setting GLOBAL_AGENT_ENVIRONMENT_VARIABLE_NAMESPACE to an empty value,
-# 'global-agent' will use the same HTTP_PROXY, HTTPS_PROXY and NO_PROXY environment variables.
-ENV GLOBAL_AGENT_ENVIRONMENT_VARIABLE_NAMESPACE=''
-
 # RHDHBUGS-106,RHIDP-4646: requests to the loopback interface should bypass the corporate proxy if set.
-# Note that NO_PROXY will take effect only if the 'HTTP(S)_PROXY' environment variables are set.
-# Users can still override this when running the image.
+# NO_PROXY is honored for outbound Node traffic only when adopters enable proxying
+# (NODE_USE_ENV_PROXY=1 with HTTP_PROXY/HTTPS_PROXY). This image default does not turn proxying on.
+# Users can still override NO_PROXY when running the image.
 ENV NO_PROXY='localhost,127.0.0.1'
 
 # The `--no-node-snapshot` node option enables the usage of the backstage scaffolder on nodejs 20+

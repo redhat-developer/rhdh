@@ -7,45 +7,12 @@ Cloud SQL runtime prerequisites and entry points are [here](../docs/e2e-tests/cl
 
 ---
 
-## Plugin Sanity Check (cluster-free)
+## Plugin Sanity Check
 
-Validates that every plugin enabled by the catalog index loads in the real RHDH
-backend (booted from `packages/backend` source). Populate `dynamic-plugins-root`
-with the full index set, then run the dedicated Playwright config:
-
-```bash
-CATALOG_INDEX_IMAGE=quay.io/rhdh/plugin-catalog-index:next \
-  ./local-harness/populate-catalog-index.sh
-yarn e2e:plugin-sanity
-```
-
-The spec lives in `playwright/cluster-free/`, outside the `testDir` the cluster
-projects scan, so it needs no per-project `testIgnore`. Put further
-cluster-free-only specs there too.
-
-CI runs it as the `plugin-sanity` job of the
-[E2E Cluster-free workflow](../.github/workflows/e2e-cluster-free.yaml) — nightly
-(`cron: 0 5 * * *`) and on `workflow_dispatch`, not on pull requests. A PR in
-this repo cannot change the catalog index, so running the job as a PR check only
-fails unrelated work when the index drifts. The runner has no registry
-credentials: digest-pinned packages resolve anonymously (the install CLI rewrites
-`registry.access.redhat.com/rhdh/` to `quay.io/rhdh/`). The few packages that are
-not published publicly are listed in `local-harness/plugin-sanity-excludes.txt`.
-
-The index is built outside this repo and changes on its own — it grew from 9 to
-36 declared packages in the space of a week. For RC verification, run the
-workflow manually and set the `catalog_index_image` input.
-
-This complements, but does not depend on, the cluster-based `sanity-plugins`
-deployment in the nightly OCP job: that one validates the curated plugin set on
-the shipped image, while this validates the full index composition against the
-current backend line, with no cluster and no product image.
-
-Plugins that cannot initialize in a standalone backend are excluded in
-`local-harness/plugin-sanity-excludes.txt`, which documents the rules and the
-reason for each entry. When a plugin does abort the backend, the job pulls the
-culprits onto the run summary via
-`local-harness/filter-plugin-startup-failures.sh`.
+The plugin sanity check (every catalog index and community plugin loads in the
+real RHDH image) lives in
+[rhdh-plugin-export-overlays](https://github.com/redhat-developer/rhdh-plugin-export-overlays),
+as the `release-plugin-sanity.yaml` workflow.
 
 ## Local Test Runner
 
@@ -310,7 +277,7 @@ letting CI or a local run target a subset.
 
 `@cluster-free-capable` is what `playwright.local.config.ts` selects on. It
 describes a capability of the test, not how a given run executed: the tag still shows
-in reports of cluster runs, where the project name (e.g. `showcase-sanity-plugins`) is
+in reports of cluster runs, where the project name (e.g. `showcase`) is
 what identifies the execution mode.
 
 ```bash
@@ -338,19 +305,18 @@ In CI, set the `PLAYWRIGHT_GREP` environment variable (consumed by
 Log in to the target OpenShift cluster with `oc login`, or configure your Kubernetes
 kubeconfig so `kubectl cluster-info` reaches the target cluster.
 
-| Option | JOB_NAME Pattern                        | Description                             |
-| ------ | --------------------------------------- | --------------------------------------- |
-| 1      | `*pull*ocp*helm*`                       | OCP Helm PR tests                       |
-| 2      | `*ocp*helm*nightly*`                    | OCP Helm Nightly tests                  |
-| 3      | `*ocp*operator*nightly*`                | OCP Operator Nightly tests              |
-| 4      | `*ocp*helm*upgrade*nightly*`            | OCP Helm Upgrade tests                  |
-| 5      | `*ocp*operator*auth-providers*nightly*` | Auth Providers tests                    |
-| 6      | `*aks*helm*nightly*`                    | AKS Helm Nightly tests                  |
-| 7      | `*eks*helm*nightly*`                    | EKS Helm Nightly tests                  |
-| 8      | `*gke*helm*nightly*`                    | GKE Helm Nightly tests                  |
-| 9      | `*ocp*disconnected*operator*nightly*`   | Disconnected OCP Operator Nightly tests |
-| 10     | `*ocp*disconnected*helm*nightly*`       | Disconnected OCP Helm Nightly tests     |
-| 11     | Custom                                  | Enter the full Prow JOB_NAME            |
+| Option | JOB_NAME Pattern                      | Description                             |
+| ------ | ------------------------------------- | --------------------------------------- |
+| 1      | `*pull*ocp*helm*`                     | OCP Helm PR tests                       |
+| 2      | `*ocp*helm*nightly*`                  | OCP Helm Nightly tests                  |
+| 3      | `*ocp*operator*nightly*`              | OCP Operator Nightly tests              |
+| 4      | `*ocp*helm*upgrade*nightly*`          | OCP Helm Upgrade tests                  |
+| 5      | `*aks*helm*nightly*`                  | AKS Helm Nightly tests                  |
+| 6      | `*eks*helm*nightly*`                  | EKS Helm Nightly tests                  |
+| 7      | `*gke*helm*nightly*`                  | GKE Helm Nightly tests                  |
+| 8      | `*ocp*disconnected*operator*nightly*` | Disconnected OCP Operator Nightly tests |
+| 9      | `*ocp*disconnected*helm*nightly*`     | Disconnected OCP Helm Nightly tests     |
+| 10     | Custom                                | Enter the full Prow JOB_NAME            |
 
 **Other supported patterns** (use Custom option):
 
@@ -669,7 +635,7 @@ The script uses a dedicated kubeconfig (`~/.config/openshift-ci/kubeconfig`) to 
 
 ### AI-Assisted Triggering
 
-A Claude Code command is available at `.claude/commands/trigger-nightly-job.md` that provides an interactive, AI-guided workflow for triggering nightly jobs. It:
+An agent skill is available at `.agents/skills/trigger-nightly-job/SKILL.md` that provides an interactive, AI-guided workflow for triggering nightly jobs. It:
 
 - Fetches available jobs from Prow and presents them in a table
 - Maps natural language descriptions to job names (e.g., "ocp helm" or "azure operator")
@@ -677,7 +643,7 @@ A Claude Code command is available at `.claude/commands/trigger-nightly-job.md` 
 - Fetches available image tags from Quay when needed
 - Builds the command and asks for confirmation before executing
 
-To use it, run the `/trigger-nightly-job` command in Claude Code or OpenCode.
+To use it, invoke the `trigger-nightly-job` skill in your agent.
 
 ### Available Job Names
 

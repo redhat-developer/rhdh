@@ -32,11 +32,17 @@ handle_gke_operator() {
   K8S_CLUSTER_ROUTER_BASE=$GKE_INSTANCE_DOMAIN_NAME
   export K8S_CLUSTER_ROUTER_BASE
 
+  keycloak::deploy || return 1
+
   log::info "Starting GKE Operator deployment"
 
   cluster_setup_k8s_operator
 
   prepare_operator
+
+  # An Ingress left in the RBAC namespace by an interrupted job keeps the shared
+  # static IP and would serve the first test suite, so remove it first.
+  namespace::delete "${NAME_SPACE_RBAC}"
 
   initiate_gke_operator_deployment "${NAME_SPACE}" "https://${K8S_CLUSTER_ROUTER_BASE}"
   testing::check_and_test "${RELEASE_NAME}" "${NAME_SPACE}" "${PW_PROJECT_SHOWCASE_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30

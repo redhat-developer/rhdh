@@ -57,7 +57,7 @@ ibmcloud oc cluster create vpc-gen2 \
 
 # Step 5: Wait for cluster to be ready
 echo "⏳ Waiting for the cluster to become active..."
-until ibmcloud oc cluster get --cluster "$CLUSTER_NAME" --json | jq -r '.state' | grep -qE 'normal|active'; do
+until grep -qE 'normal|active' <<< "$(ibmcloud oc cluster get --cluster "$CLUSTER_NAME" --json | jq -r '.state')"; do
   echo -n "."
   sleep 30
 done

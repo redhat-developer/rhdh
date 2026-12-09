@@ -8,69 +8,6 @@ if [[ -n "${OPERATORS_LIB_SOURCED:-}" ]]; then
 fi
 readonly OPERATORS_LIB_SOURCED=1
 
-# Constants
-readonly OPERATOR_STATUS_SUCCEEDED="Succeeded"
-readonly OPERATOR_NAMESPACE="openshift-operators"
-
-# Create OpenShift Operator subscription
-# Args: name, namespace, channel, package, source_name, source_namespace
-operator::install_subscription() {
-  local name=$1
-  local namespace=$2
-  local channel=$3
-  local package=$4
-  local source_name=$5
-  local source_namespace=$6
-
-  oc apply -f - << EOD
-apiVersion: operators.coreos.com/v1alpha1
-kind: Subscription
-metadata:
-  name: $name
-  namespace: $namespace
-spec:
-  channel: $channel
-  installPlanApproval: Automatic
-  name: $package
-  source: $source_name
-  sourceNamespace: $source_namespace
-EOD
-  return $?
-}
-
-# Monitor operator status until expected phase is reached
-# Args: timeout_seconds, namespace, operator_name, expected_status (default: "Succeeded")
-operator::check_status() {
-  local timeout=${1:-300}
-  local namespace=$2
-  local operator_name=$3
-  local expected_status=${4:-${OPERATOR_STATUS_SUCCEEDED}}
-
-  log::info "Checking the status of operator '${operator_name}' in namespace '${namespace}' with a timeout of ${timeout} seconds."
-  log::info "Expected status: ${expected_status}"
-
-  timeout "${timeout}" bash -c "
-    while true; do
-      CURRENT_PHASE=\$(oc get csv -n '${namespace}' -o jsonpath='{.items[?(@.spec.displayName==\"${operator_name}\")].status.phase}')
-      echo \"Operator '${operator_name}' current phase: \${CURRENT_PHASE}\"
-      [[ \"\${CURRENT_PHASE}\" == \"${expected_status}\" ]] && echo \"Operator '${operator_name}' is now in '${expected_status}' phase.\" && break
-      sleep 10
-    done
-  " || log::error "Timed out after ${timeout} seconds. Operator '${operator_name}' did not reach '${expected_status}' phase."
-  return $?
-}
-
-# Install Crunchy Postgres Operator from OpenShift Marketplace
-operator::install_postgres_ocp() {
-  operator::install_subscription crunchy-postgres-operator "${OPERATOR_NAMESPACE}" v5 crunchy-postgres-operator certified-operators openshift-marketplace
-  operator::check_status 300 "${OPERATOR_NAMESPACE}" "Crunchy Postgres for Kubernetes" "${OPERATOR_STATUS_SUCCEEDED}" || return 1
-
-  # Wait for PostgresCluster CRD to be registered
-  log::info "Waiting for PostgresCluster CRD to be registered..."
-  k8s_wait::crd "postgresclusters.postgres-operator.crunchydata.com" 120 5 || return 1
-  return 0
-}
-
 # Install Tekton Pipelines (alternative to OpenShift Pipelines for Kubernetes)
 operator::install_tekton() {
   local display_name="tekton-pipelines-webhook"
@@ -90,26 +27,62 @@ operator::install_tekton() {
   return 0
 }
 
-# Install Operator Lifecycle Manager if not present
+# `operator-sdk olm status` fetches the release manifests and fails on a partial
+# installation, which used to leave the shared GKE cluster unusable.
+# `operator-sdk olm uninstall` deletes the CRDs before the deployments, so an
+# interrupted uninstall leaves the deployments Available without OLM's APIs.
+operator::olm_healthy() {
+  kubectl wait deployment/olm-operator deployment/catalog-operator deployment/packageserver \
+    --namespace=olm --for=condition=Available --timeout=120s > /dev/null 2>&1 || return 1
+  kubectl wait crd/catalogsources.operators.coreos.com crd/clusterserviceversions.operators.coreos.com \
+    crd/installplans.operators.coreos.com crd/operatorgroups.operators.coreos.com \
+    crd/subscriptions.operators.coreos.com --for=condition=Established --timeout=30s > /dev/null 2>&1 || return 1
+  kubectl wait apiservice/v1.packages.operators.coreos.com \
+    --for=condition=Available --timeout=60s > /dev/null 2>&1
+}
+
+# `operator-sdk olm uninstall` resolves resources from its manifest and leftovers
+# of a partial installation break it, so OLM's cluster-scoped resources are
+# removed by name instead.
+operator::uninstall_olm() {
+  if [[ "${IS_OPENSHIFT:-}" == "true" ]]; then
+    log::warn "OLM is managed by the platform on OpenShift; not removing it."
+    return 0
+  fi
+
+  log::info "Removing OLM resources"
+  # Stop the operators first, otherwise they recreate the APIService after it is deleted.
+  kubectl delete deployment olm-operator catalog-operator packageserver \
+    --namespace=olm --ignore-not-found --cascade=foreground --timeout=120s || return 1
+  kubectl delete apiservice v1.packages.operators.coreos.com --ignore-not-found || return 1
+  # olm-operator is gone, so nothing else removes the finalizer it puts on every CSV.
+  kubectl get csv --all-namespaces \
+    -o jsonpath='{range .items[*]}{.metadata.namespace}{" "}{.metadata.name}{"\n"}{end}' 2> /dev/null \
+    | while read -r ns name; do
+      kubectl patch csv "${name}" --namespace="${ns}" --type=merge -p '{"metadata":{"finalizers":null}}'
+    done
+  # The cluster-scoped resources that finalizer deletes for its CSV.
+  kubectl delete clusterrole,clusterrolebinding,mutatingwebhookconfiguration,validatingwebhookconfiguration \
+    -l olm.owner.kind=ClusterServiceVersion --ignore-not-found || return 1
+  kubectl get crd -o name | grep '\.operators\.coreos\.com$' | xargs -r kubectl delete --timeout=120s || return 1
+  kubectl delete clusterrolebinding olm-operator-binding-olm --ignore-not-found || return 1
+  kubectl delete clusterrole aggregate-olm-edit aggregate-olm-view \
+    system:controller:operator-lifecycle-manager --ignore-not-found || return 1
+  kubectl delete namespace olm operators --ignore-not-found --timeout=300s
+}
+
+# `operator-sdk olm install` refuses to run over resources left by a failed attempt.
+operator::reinstall_olm() {
+  operator::uninstall_olm \
+    && operator-sdk olm install --timeout=5m
+}
+
 operator::install_olm() {
-  if operator-sdk olm status > /dev/null 2>&1; then
+  if operator::olm_healthy; then
     log::info "OLM is already installed."
     return 0
   fi
 
-  log::info "OLM is not installed. Installing..."
-  operator-sdk olm install
-  return $?
-}
-
-# Uninstall Operator Lifecycle Manager if present
-operator::uninstall_olm() {
-  if operator-sdk olm status > /dev/null 2>&1; then
-    log::info "OLM is installed. Uninstalling..."
-    operator-sdk olm uninstall
-    return 0
-  fi
-
-  log::info "OLM is not installed. Nothing to uninstall."
-  return 0
+  log::info "Installing OLM..."
+  common::retry 3 30 operator::reinstall_olm
 }

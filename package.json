@@ -14,6 +14,7 @@
     "tsc": "turbo run tsc",
     "clean": "turbo run clean",
     "test": "turbo run test",
+    "test:bench": "yarn workspace app test:bench",
     "lint:check": "turbo run lint:check",
     "lint:fix": "turbo run lint:fix",
     "lint": "turbo run lint",
@@ -26,12 +27,7 @@
     "repo:fix": "backstage-cli repo fix --publish",
     "versions:metadata": "node ./scripts/update-metadata.mjs",
     "versions:bump": "node ./scripts/update-backstage.mjs",
-    "eol-inventory": "node ./scripts/eol-inventory/index.mjs",
-    "rulesync:generate": "rulesync generate",
-    "rulesync:check": "rulesync doctor --strict && rulesync generate --check",
-    "rulesync:import:cursor": "rulesync import --targets cursor",
-    "rulesync:import:claude": "rulesync import --targets claudecode",
-    "rulesync:import:opencode": "rulesync import --targets opencode"
+    "eol-inventory": "node ./scripts/eol-inventory/index.mjs"
   },
   "workspaces": {
     "packages": [
@@ -40,9 +36,9 @@
     ]
   },
   "devDependencies": {
-    "@backstage/cli": "0.36.5",
-    "@backstage/cli-defaults": "0.1.5",
-    "@backstage/frontend-test-utils": "0.6.3",
+    "@backstage/cli": "0.36.8",
+    "@backstage/cli-defaults": "0.1.8",
+    "@backstage/frontend-test-utils": "1.0.0",
     "@ianvs/prettier-plugin-sort-imports": "4.7.1",
     "@jest/environment-jsdom-abstract": "30.5.2",
     "@manypkg/cli": "0.25.1",
@@ -52,17 +48,17 @@
     "jest": "30.5.2",
     "jsdom": "27.4.0",
     "lint-staged": "15.5.2",
-    "rulesync": "16.34.2",
+    "prettier-plugin-sh": "0.20.2",
     "sherif": "1.13.0",
     "turbo": "2.10.12"
   },
   "resolutions": {
     "refractor@npm:3.6.0/prismjs": "^1.30.0",
-    "@backstage/core-components@npm:^0.18.13": "patch:@backstage/core-components@npm%3A0.18.13#~/.yarn/patches/@backstage-core-components-npm-0.18.13-4947d892c0.patch",
-    "@backstage/core-components@npm:^0.18.14": "patch:@backstage/core-components@npm%3A0.18.13#~/.yarn/patches/@backstage-core-components-npm-0.18.13-4947d892c0.patch"
+    "@backstage/core-components@npm:^0.18.16": "patch:@backstage/core-components@npm%3A0.18.16#~/.yarn/patches/@backstage-core-components-npm-0.18.16-4062a0d526.patch",
+    "@backstage/core-components@npm:^0.18.13": "patch:@backstage/core-components@npm%3A0.18.16#~/.yarn/patches/@backstage-core-components-npm-0.18.16-4062a0d526.patch"
   },
   "jest": {
     "testTimeout": 20000
   },
-  "packageManager": "yarn@4.18.1"
+  "packageManager": "yarn@4.19.0"
 }

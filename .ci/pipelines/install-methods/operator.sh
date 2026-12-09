@@ -193,17 +193,6 @@ prepare_operator() {
   k8s_wait::crd "backstages.rhdh.redhat.com" 300 10 || return 1
 }
 
-# Waits for the Crunchy Data PostgreSQL Operator's PostgresCluster CRD to become available.
-# Must be called after the Crunchy DB CRD is created and before RHDH is deployed
-# with internal DB disabled and configured to use Crunchy DB as the external PostgreSQL database.
-wait_for_crunchy_crd() {
-  log::info "Verifying PostgresCluster CRD is available before deploying Backstage CR..."
-  k8s_wait::crd "postgresclusters.postgres-operator.crunchydata.com" 60 5 || {
-    log::error "PostgresCluster CRD not available - operator won't be able to create internal database"
-    return 1
-  }
-}
-
 deploy_rhdh_operator() {
   local namespace=$1
   local backstage_crd_path=$2
@@ -212,14 +201,23 @@ deploy_rhdh_operator() {
   # Verify Backstage CRD is available
   k8s_wait::crd "backstages.rhdh.redhat.com" 60 5 || return 1
 
-  rendered_yaml=$(envsubst < "$backstage_crd_path")
+  rendered_yaml=$(envsubst < "$backstage_crd_path") || {
+    log::error "Failed to render Backstage CR from $backstage_crd_path"
+    return 1
+  }
   if [[ -n "${CATALOG_INDEX_IMAGE:-}" ]]; then
     # Dynamically inject CATALOG_INDEX_IMAGE environment variable if specified
-    rendered_yaml=$(echo "$rendered_yaml" | yq eval '.spec.application.extraEnvs.envs += [{"name": "CATALOG_INDEX_IMAGE", "value": "'"$CATALOG_INDEX_IMAGE"'", "containers": ["install-dynamic-plugins"]}]' -)
+    rendered_yaml=$(echo "$rendered_yaml" | yq eval '.spec.application.extraEnvs.envs += [{"name": "CATALOG_INDEX_IMAGE", "value": "'"$CATALOG_INDEX_IMAGE"'", "containers": ["install-dynamic-plugins"]}]' -) || {
+      log::error "Failed to inject CATALOG_INDEX_IMAGE into the Backstage CR"
+      return 1
+    }
   fi
   log::info "Applying Backstage CR from: $backstage_crd_path"
   log::debug "$rendered_yaml"
-  echo "$rendered_yaml" | oc apply -f - -n "$namespace"
+  echo "$rendered_yaml" | oc apply -f - -n "$namespace" || {
+    log::error "Failed to apply Backstage CR from $backstage_crd_path in $namespace"
+    return 1
+  }
 
   # Wait for the operator to create the Backstage deployment (5 minutes max)
   if ! common::poll_until \
@@ -235,11 +233,9 @@ deploy_rhdh_operator() {
     return 0
   fi
 
-  # Wait for the operator to create the database resource (5 minutes max)
-  # The operator can create either PostgresCluster (Crunchy) or StatefulSet (built-in)
+  # Wait for the operator to create the database StatefulSet (5 minutes max)
   if ! common::poll_until \
-    "oc get postgrescluster -n '$namespace' --no-headers 2>/dev/null | grep -q 'backstage-psql' || \
-     oc get statefulset -n '$namespace' --no-headers 2>/dev/null | grep -q 'backstage-psql'" \
+    "oc get statefulset -n '$namespace' --no-headers 2>/dev/null | grep -q 'backstage-psql'" \
     60 5 "Database resource created by operator"; then
     log::error "Database resource not created after 5 minutes"
     _operator_debug_info "$namespace"
@@ -258,8 +254,6 @@ _operator_debug_info() {
   oc logs -n "${OPERATOR_MANAGER:-rhdh-operator}" -l control-plane=controller-manager --tail=50 || true
   log::info "Checking for StatefulSet..."
   oc get statefulset -n "$namespace" || true
-  log::info "Checking for PostgresCluster..."
-  oc get postgrescluster -n "$namespace" 2> /dev/null || echo "No PostgresCluster CRD or resources found"
 }
 
 delete_rhdh_operator() {

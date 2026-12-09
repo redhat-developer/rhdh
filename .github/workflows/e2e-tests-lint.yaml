@@ -4,6 +4,10 @@ on:
   pull_request:
     paths:
       - 'e2e-tests/**'
+      - 'scripts/lifecycle*.ts'
+      - 'scripts/package.json'
+      - 'scripts/tsconfig.lifecycle.json'
+      - '.github/actions/lifecycle/**'
       - '.shellcheckrc'
   push:
     branches:
@@ -11,6 +15,10 @@ on:
       - 'release-[0-9]+.[0-9]+'
     paths:
       - 'e2e-tests/**'
+      - 'scripts/lifecycle*.ts'
+      - 'scripts/package.json'
+      - 'scripts/tsconfig.lifecycle.json'
+      - '.github/actions/lifecycle/**'
       - '.shellcheckrc'
 
 permissions:
@@ -51,6 +59,29 @@ jobs:
       - name: Run unit tests
         working-directory: ./e2e-tests
         run: yarn test:unit
+
+      - name: Check, type-check and test the lifecycle script
+        run: |
+          e2e-tests/node_modules/.bin/oxfmt --check -c e2e-tests/.oxfmtrc.json scripts/lifecycle.ts scripts/lifecycle.test.ts
+          yarn --cwd e2e-tests tsc -p ../scripts/tsconfig.lifecycle.json
+          node --test scripts/lifecycle.test.ts
+
+      # Smoke-test the action other repositories use (RHIDP-19630).
+      - name: Run the lifecycle action
+        id: lifecycle
+        uses: ./.github/actions/lifecycle
+        with:
+          command: previous-y-stream
+          stream: "99.0"
+
+      - name: Check the lifecycle action output
+        env:
+          RESULT: ${{ steps.lifecycle.outputs.result }}
+        run: |
+          [[ "${RESULT}" =~ ^[0-9]+\.[0-9]+$ ]] || {
+            echo "::error::expected an X.Y stream, got '${RESULT}'"
+            exit 1
+          }
 
       - name: Run ShellCheck
         working-directory: ./e2e-tests

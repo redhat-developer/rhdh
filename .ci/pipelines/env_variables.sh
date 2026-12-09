@@ -51,8 +51,6 @@ HELM_CHART_GKE_DIFF_VALUE_FILE_NAME="diff-values_showcase_GKE.yaml"
 HELM_CHART_RBAC_GKE_DIFF_VALUE_FILE_NAME="diff-values_showcase-rbac_GKE.yaml"
 HELM_CHART_EKS_DIFF_VALUE_FILE_NAME="diff-values_showcase_EKS.yaml"
 HELM_CHART_RBAC_EKS_DIFF_VALUE_FILE_NAME="diff-values_showcase-rbac_EKS.yaml"
-HELM_CHART_SANITY_PLUGINS_DIFF_VALUE_FILE_NAME="diff-values_showcase-sanity-plugins.yaml"
-HELM_CHART_SANITY_PLUGINS_MERGED_VALUE_FILE_NAME="merged-values_showcase-sanity-plugins.yaml"
 
 HELM_CHART_URL="oci://quay.io/rhdh/chart"
 K8S_CLUSTER_TOKEN_ENCODED=$(printf "%s" $K8S_CLUSTER_TOKEN | base64 | tr -d '\n')
@@ -92,11 +90,10 @@ RELEASE_NAME=rhdh
 RELEASE_NAME_RBAC=rhdh-rbac
 
 # Default namespaces (override via environment for different environments)
-: "${NAME_SPACE:=showcase}"                               # Standard deployment namespace
-: "${NAME_SPACE_RBAC:=showcase-rbac}"                     # RBAC-enabled deployment namespace
-: "${NAME_SPACE_RUNTIME:=showcase-runtime}"               # Runtime configuration tests namespace
-: "${NAME_SPACE_POSTGRES_DB:=postgress-external-db}"      # External PostgreSQL database namespace
-NAME_SPACE_SANITY_PLUGINS_CHECK="showcase-sanity-plugins" # Sanity check namespace (fixed)
+: "${NAME_SPACE:=showcase}"                          # Standard deployment namespace
+: "${NAME_SPACE_RBAC:=showcase-rbac}"                # RBAC-enabled deployment namespace
+: "${NAME_SPACE_RUNTIME:=showcase-runtime}"          # Runtime configuration tests namespace
+: "${NAME_SPACE_POSTGRES_DB:=postgress-external-db}" # External PostgreSQL database namespace
 
 # Operator configuration
 OPERATOR_MANAGER='rhdh-operator'
@@ -129,8 +126,6 @@ QE_USER9_ID=$(cat /tmp/secrets/QE_USER9_ID)
 QE_USER9_PASS=$(cat /tmp/secrets/QE_USER9_PASS)
 K8S_CLUSTER_TOKEN_TEMPORARY=$(cat /tmp/secrets/K8S_CLUSTER_TOKEN_TEMPORARY)
 
-RHDH_PR_OS_CLUSTER_URL=$(cat /tmp/secrets/RHDH_PR_OS_CLUSTER_URL)
-RHDH_PR_OS_CLUSTER_TOKEN=$(cat /tmp/secrets/RHDH_PR_OS_CLUSTER_TOKEN)
 ENCODED_CLUSTER_NAME=$(echo "my-cluster" | base64)
 K8S_CLUSTER_API_SERVER_URL=$(printf "%s" "$K8S_CLUSTER_URL" | base64 | tr -d '\n')
 K8S_SERVICE_ACCOUNT_TOKEN=$K8S_CLUSTER_TOKEN_ENCODED
@@ -201,48 +196,10 @@ AWS_SECRET_ACCESS_KEY=$(cat /tmp/secrets/AWS_SECRET_ACCESS_KEY)
 AWS_DEFAULT_REGION=$(cat /tmp/secrets/AWS_DEFAULT_REGION)
 AWS_EKS_PARENT_DOMAIN=$(cat /tmp/secrets/AWS_EKS_PARENT_DOMAIN)
 
-# authentication providers variables
-RHBK_BASE_URL=$(cat /tmp/secrets/AUTH_PROVIDERS_RHBK_BASE_URL)
-RHBK_CLIENT_SECRET=$(cat /tmp/secrets/AUTH_PROVIDERS_RHBK_CLIENT_SECRET)
-RHBK_CLIENT_ID=$(cat /tmp/secrets/AUTH_PROVIDERS_RHBK_CLIENT_ID)
-RHBK_REALM=$(cat /tmp/secrets/AUTH_PROVIDERS_RHBK_REALM)
-DEFAULT_USER_PASSWORD=$(cat /tmp/secrets/AUTH_PROVIDERS_DEFAULT_USER_PASSWORD)
-DEFAULT_USER_PASSWORD_2=$(cat /tmp/secrets/AUTH_PROVIDERS_DEFAULT_USER_PASSWORD_2)
-
-AUTH_PROVIDERS_ARM_CLIENT_ID=$(cat /tmp/secrets/AUTH_PROVIDERS_ARM_CLIENT_ID)
-AUTH_PROVIDERS_ARM_CLIENT_SECRET=$(cat /tmp/secrets/AUTH_PROVIDERS_ARM_CLIENT_SECRET)
-AUTH_PROVIDERS_ARM_SUBSCRIPTION_ID=$(cat /tmp/secrets/AUTH_PROVIDERS_ARM_SUBSCRIPTION_ID)
-AUTH_PROVIDERS_ARM_TENANT_ID=$(cat /tmp/secrets/AUTH_PROVIDERS_ARM_TENANT_ID)
-RHBK_LDAP_REALM=$(cat /tmp/secrets/RHBK_LDAP_REALM)
-RHBK_LDAP_CLIENT_ID=$(cat /tmp/secrets/RHBK_LDAP_CLIENT_ID)
-RHBK_LDAP_CLIENT_SECRET=$(cat /tmp/secrets/RHBK_LDAP_CLIENT_SECRET)
-RHBK_LDAP_USER_BIND=$(cat /tmp/secrets/RHBK_LDAP_USER_BIND)
-RHBK_LDAP_USER_PASSWORD=$(cat /tmp/secrets/RHBK_LDAP_USER_PASSWORD)
-RHBK_LDAP_TARGET=$(cat /tmp/secrets/RHBK_LDAP_TARGET)
-
-AUTH_PROVIDERS_AZURE_CLIENT_ID=$(cat /tmp/secrets/AUTH_PROVIDERS_AZURE_CLIENT_ID)
-AUTH_PROVIDERS_AZURE_CLIENT_SECRET=$(cat /tmp/secrets/AUTH_PROVIDERS_AZURE_CLIENT_SECRET)
-AUTH_PROVIDERS_AZURE_TENANT_ID=$(cat /tmp/secrets/AUTH_PROVIDERS_AZURE_TENANT_ID)
-
-AUTH_PROVIDERS_GH_ORG_NAME=$(cat /tmp/secrets/AUTH_PROVIDERS_GH_ORG_NAME)
-AUTH_PROVIDERS_GH_ORG_CLIENT_SECRET=$(cat /tmp/secrets/AUTH_PROVIDERS_GH_ORG_CLIENT_SECRET)
-AUTH_PROVIDERS_GH_ORG_CLIENT_ID=$(cat /tmp/secrets/AUTH_PROVIDERS_GH_ORG_CLIENT_ID)
-AUTH_PROVIDERS_GH_USER_PASSWORD=$(cat /tmp/secrets/AUTH_PROVIDERS_GH_USER_PASSWORD)
-AUTH_PROVIDERS_GH_USER_2FA=$(cat /tmp/secrets/AUTH_PROVIDERS_GH_USER_2FA)
-AUTH_PROVIDERS_GH_ADMIN_2FA=$(cat /tmp/secrets/AUTH_PROVIDERS_GH_ADMIN_2FA)
-AUTH_PROVIDERS_GH_ORG_APP_ID=$(cat /tmp/secrets/AUTH_PROVIDERS_GH_ORG_APP_ID)
-AUTH_PROVIDERS_GH_ORG1_PRIVATE_KEY=$(cat /tmp/secrets/AUTH_PROVIDERS_GH_ORG1_PRIVATE_KEY)
-AUTH_PROVIDERS_GH_ORG_WEBHOOK_SECRET=$(cat /tmp/secrets/AUTH_PROVIDERS_GH_ORG_WEBHOOK_SECRET)
-
-KEYCLOAK_AUTH_BASE_URL=$(cat /tmp/secrets/KEYCLOAK_AUTH_BASE_URL)
-KEYCLOAK_AUTH_CLIENTID=$(cat /tmp/secrets/KEYCLOAK_AUTH_CLIENTID)
-KEYCLOAK_AUTH_CLIENT_SECRET=$(cat /tmp/secrets/KEYCLOAK_AUTH_CLIENT_SECRET)
-KEYCLOAK_AUTH_LOGIN_REALM=$(cat /tmp/secrets/KEYCLOAK_AUTH_LOGIN_REALM)
-KEYCLOAK_AUTH_REALM=$(cat /tmp/secrets/KEYCLOAK_AUTH_REALM)
-
-PINGFEDERATE_BASE_URL=$(cat /tmp/secrets/PINGFEDERATE_BASE_URL)
-PINGFEDERATE_CLIENT_ID=$(cat /tmp/secrets/PINGFEDERATE_CLIENT_ID)
-PINGFEDERATE_CLIENT_SECRET=$(cat /tmp/secrets/PINGFEDERATE_CLIENT_SECRET)
+# KEYCLOAK_AUTH_* are exported by keycloak::deploy (lib/keycloak.sh)
+# Passwords of rhdh-qe and rhdh-qe-2 in the in-cluster Keycloak
+KEYCLOAK_USER_PASS=$(cat /tmp/secrets/KEYCLOAK_USER_PASS)
+KEYCLOAK_USER2_PASS=$(cat /tmp/secrets/KEYCLOAK_USER2_PASS)
 
 REGISTRY_REDHAT_IO_SERVICE_ACCOUNT_DOCKERCONFIGJSON=$(cat /tmp/secrets/REGISTRY_REDHAT_IO_SERVICE_ACCOUNT_DOCKERCONFIGJSON)
 
@@ -256,10 +213,6 @@ GITHUB_OAUTH_APP_ID_ENCODED=$(printf "%s" $GITHUB_OAUTH_APP_ID | base64 | tr -d 
 GITHUB_OAUTH_APP_SECRET_ENCODED=$(printf "%s" $GITHUB_OAUTH_APP_SECRET | base64 | tr -d '\n')
 
 BACKEND_SECRET=$(printf temp | base64 | tr -d '\n')
-
-AUTH_PROVIDERS_GITLAB_HOST=$(cat /tmp/secrets/AUTH_PROVIDERS_GITLAB_HOST)
-AUTH_PROVIDERS_GITLAB_TOKEN=$(cat /tmp/secrets/AUTH_PROVIDERS_GITLAB_TOKEN)
-AUTH_PROVIDERS_GITLAB_PARENT_ORG=$(cat /tmp/secrets/AUTH_PROVIDERS_GITLAB_PARENT_ORG)
 
 # GitHub App env vars for rotation (per-job override via override_github_app_env_with_prefix in utils.sh).
 # Values imported from Vault; mount secrets under /tmp/secrets/ with the same name as the var.

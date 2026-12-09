@@ -5,7 +5,7 @@
 openshift:
   route:
     enabled: false
-# The base config points ssl at Crunchy certs that are not mounted here, and the
+# The base config points ssl at external PostgreSQL certs that are not mounted here, and the
 # bundled Fedora postgres has no TLS. The merge drops null keys, removing ssl.
 appConfig:
   backend:
@@ -19,8 +19,6 @@ extraEnv:
     value: "0"
   - name: NODE_ENV
     value: "production"
-  - name: ENABLE_CORE_ROOTHTTPROUTER_OVERRIDE
-    value: "true"
 extraEnvFrom:
   - secretRef:
       name: rhdh-secrets
@@ -36,22 +34,6 @@ podSecurityContext:
   fsGroup: 3000
 startupProbe:
   failureThreshold: 10 # Override the default to account for longer startup time on Kubernetes.
-# Tolerations and affinity needed to be scheduled on a spot AKS cluster
-tolerations:
-  - key: "kubernetes.azure.com/scalesetpriority"
-    operator: "Equal"
-    value: "spot"
-    effect: "NoSchedule"
-affinity:
-  nodeAffinity:
-    preferredDuringSchedulingIgnoredDuringExecution:
-      - weight: 1
-        preference:
-          matchExpressions:
-            - key: "kubernetes.azure.com/scalesetpriority"
-              operator: In
-              values:
-                - "spot"
 postgresql:
   enabled: true
   postgresqlDataDir: /var/lib/pgsql/data/userdata
@@ -78,22 +60,6 @@ postgresql:
           secretKeyRef:
             key: postgres-password
             name: "{{ .Release.Name }}-postgresql"
-    # Tolerations and affinity needed to be scheduled on a spot AKS cluster. Only `postgresql` require it.
-    tolerations:
-      - key: "kubernetes.azure.com/scalesetpriority"
-        operator: "Equal"
-        value: "spot"
-        effect: "NoSchedule"
-    affinity:
-      nodeAffinity:
-        preferredDuringSchedulingIgnoredDuringExecution:
-          - weight: 1
-            preference:
-              matchExpressions:
-                - key: "kubernetes.azure.com/scalesetpriority"
-                  operator: In
-                  values:
-                    - "spot"
   volumePermissions:
     enabled: false
 ingress:

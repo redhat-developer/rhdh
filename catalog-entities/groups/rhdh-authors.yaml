@@ -1,0 +1,10 @@
+---
+# https://backstage.io/docs/features/software-catalog/descriptor-format#kind-group
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: rhdh-authors
+  title: RHDH Authors
+spec:
+  type: team
+  children: []

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # Common utility functions for pipeline scripts
-# Dependencies: oc, kubectl, lib/log.sh
+# Dependencies: oc, kubectl, jq, lib/log.sh
 
 if [[ -n "${COMMON_LIB_SOURCED:-}" ]]; then
   return 0
@@ -72,52 +72,49 @@ common::sed_inplace() {
   return $?
 }
 
-# Find the highest existing release branch below the current version.
-# Usage: prev=$(common::get_previous_release_version "1.6") # Returns: "1.5"
-#        prev=$(common::get_previous_release_version "2.0") # Returns: "1.10"
-#        prev=$(common::get_previous_release_version "2.1") # Returns: "1.10" when release-2.0 does not exist
-common::get_previous_release_version() {
-  local version=$1
+# Get the release stream this run belongs to: a major.minor pair like "1.10",
+# not a bare major. 'main' takes it from package.json; 'release-x.y' from the
+# branch name.
+# Args:
+#   $1 - (optional) version_override: Specific stream to use (e.g., "1.8" for upgrade base)
+# Returns:
+#   Prints the stream (e.g., "1.10")
+common::get_release_stream() {
+  local version_override=${1:-}
 
-  if [[ -z "$version" ]]; then
-    log::error "Version parameter is required"
+  if [[ -n "$version_override" ]]; then
+    echo "$version_override"
+    return 0
+  fi
+
+  if [[ -z "${RELEASE_BRANCH_NAME:-}" ]]; then
+    log::error "RELEASE_BRANCH_NAME is not set"
     return 1
   fi
 
-  if [[ ! "$version" =~ ^[0-9]+\.[0-9]+$ ]]; then
-    log::error "Version must be in format X.Y (e.g., 1.6)"
-    return 1
-  fi
-
-  # Ask release branches rather than computing major.minor - 1. Streams may be
-  # skipped (for example, 2.1 follows 1.10 when no release-2.0 branch exists).
-  local refs
-  if ! refs=$(cd "${TMPDIR:-/tmp}" && git ls-remote --heads \
-    "https://github.com/${REPO_OWNER:-redhat-developer}/${REPO_NAME:-rhdh}" \
-    'refs/heads/release-*' 2> /dev/null); then
-    log::error "Failed to list release branches from the remote"
-    return 1
-  fi
-
-  local previous_version=""
-  local candidate
-  while IFS= read -r candidate; do
-    if [[ "$candidate" == "$version" ]]; then
-      break
+  if [[ "$RELEASE_BRANCH_NAME" == "main" ]]; then
+    # main carries no version in its name. The published tags cannot answer
+    # this either - they hold every stream anyone pushed, so "highest on quay"
+    # follows whichever stream is ahead, not this checkout's.
+    local package_json="${DIR}/../../package.json"
+    if [[ ! -f "$package_json" ]]; then
+      log::error "Cannot determine the release stream: ${package_json} not found"
+      return 1
     fi
-    previous_version=$candidate
-  done < <(
-    {
-      printf '%s\n' "$version"
-      printf '%s' "$refs" | sed 's|.*refs/heads/release-||' | grep -E '^[0-9]+\.[0-9]+$'
-    } | sort -uV
-  )
 
-  if [[ -z "$previous_version" ]]; then
-    log::error "Cannot calculate previous version for ${version}: no earlier release branch found"
+    local release_stream
+    release_stream=$(jq -r '.version // empty' "$package_json" | grep -oE '^[0-9]+\.[0-9]+')
+    if [[ -z "$release_stream" ]]; then
+      log::error "Cannot determine the release stream: no usable .version in ${package_json}"
+      return 1
+    fi
+    echo "$release_stream"
+  elif echo "$RELEASE_BRANCH_NAME" | grep -qE '^release-[0-9]+\.[0-9]+$'; then
+    echo "$RELEASE_BRANCH_NAME" | grep -oE '[0-9]+\.[0-9]+'
+  else
+    log::error "Invalid RELEASE_BRANCH_NAME: $RELEASE_BRANCH_NAME (expected 'main' or 'release-x.y')"
     return 1
   fi
-  echo "$previous_version"
 }
 
 # Default downstream hub image repository for a release branch.
@@ -278,7 +275,25 @@ common::normalize_chart_image_ref() {
   fi
 }
 
+# In-place yq edit that works with both yq flavors: mikefarah yq (the
+# disconnected pipeline image default: bare --in-place) and the python
+# jq-wrapper yq (developer environments on Mac/Linux: --in-place requires
+# an output format, and it has no eval subcommand) — should allow this to
+# run on both Macs and Linux dev / VM machines.
+# $1 = expression, $2 = file, $3 = optional python-yq-only extra flags.
+common::yq_inplace() {
+  local expr="$1" file="$2" py_flags="${3:-}"
+  local -a py_args=()
+  [[ -n "${py_flags}" ]] && py_args+=("${py_flags}")
+  if yq --help 2>&1 | grep -q -- --yaml-roundtrip; then
+    yq --yaml-roundtrip ${py_args[@]+"${py_args[@]}"} --in-place "${expr}" "${file}"
+  else
+    yq -i "${expr}" "${file}"
+  fi
+}
+
 # Export functions for subshell usage (e.g., timeout bash -c "...")
 export -f common::base64_encode
 export -f common::require_vars
 export -f common::normalize_chart_image_ref
+export -f common::yq_inplace

@@ -2,8 +2,8 @@ import { defineConfig, devices } from "@playwright/test";
 
 import {
   backendWebServer,
-  harnessConfigArgs,
-  harnessProcessEnv,
+  frontendUrl,
+  frontendWebServer,
   harnessReporters,
   isCI,
 } from "./playwright/support/local-harness-servers";
@@ -17,7 +17,7 @@ import {
  * the NFS app dev server itself and drives the browser against them.
  *
  *   # one-time: populate dynamic-plugins-root (same script CI uses — OCI, no build;
- *   # alternatives in docs/e2e-tests/local-e2e-harness.md):
+ *   # release-branch index tags in docs/e2e-tests/local-e2e-harness.md):
  *   CATALOG_INDEX_IMAGE=quay.io/rhdh/plugin-catalog-index:next ./e2e-tests/local-harness/populate.sh
  *
  *   yarn --cwd e2e-tests e2e:local
@@ -31,8 +31,6 @@ import {
  * JSON /healthcheck (proxied by packages/app) plus the global-header dynamic plugin
  * mirror production RHDH.
  */
-
-const frontendUrl = "http://localhost:3000";
 
 export default defineConfig({
   testDir: "./playwright",
@@ -56,6 +54,7 @@ export default defineConfig({
     "e2e/plugins/frontend/sidebar.spec.ts",
     "e2e/settings.spec.ts",
     "e2e/plugins/user-settings-info-card.spec.ts",
+    "e2e/branding.spec.ts",
   ],
   // The optional `-capable` keeps branches still carrying the old @cluster-free
   // spelling working while they land. Without it they are silently dropped from
@@ -82,17 +81,5 @@ export default defineConfig({
   expect: {
     timeout: 15 * 1000,
   },
-  webServer: [
-    backendWebServer(),
-    {
-      command: `backstage-cli package start ${harnessConfigArgs()}`,
-      cwd: "../packages/app",
-      env: harnessProcessEnv,
-      url: frontendUrl,
-      reuseExistingServer: !isCI,
-      timeout: 240 * 1000,
-      stdout: "pipe",
-      stderr: "pipe",
-    },
-  ],
+  webServer: [backendWebServer(), frontendWebServer()],
 });

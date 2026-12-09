@@ -23,7 +23,9 @@ via `install-dynamic-plugins` + skopeo, with `ref://` resolved against
 `dynamic-plugins.default.yaml` extracted from a catalog-index OCI image.
 **`CATALOG_INDEX_IMAGE` is required** to extract the full catalog DPDY from a catalog-index OCI image
 `dynamic-plugins.default.yaml`. Pinned to the same CLI version as CI. No source build
-needed; works from a fresh clone. Requires skopeo (preinstalled in CI; `brew install skopeo` on macOS):
+needed; works from a fresh clone. Requires skopeo (preinstalled in CI; `brew install skopeo` on macOS).
+`populate.sh` always asks skopeo for `linux/amd64` (catalog-index images are
+published for that platform only) and uses BSD-compatible `sed -i`.
 
 ```bash
 CATALOG_INDEX_IMAGE=quay.io/rhdh/plugin-catalog-index:next \
@@ -36,58 +38,9 @@ Use a specific catalog index image (for example a release branch tag):
 CATALOG_INDEX_IMAGE=quay.io/rhdh/plugin-catalog-index:2.0 ./e2e-tests/local-harness/populate.sh
 ```
 
-`populate.sh` takes an optional install-config path as its first argument
-(default: the curated harness set above). The plugin sanity check drives that
-hook through `populate-catalog-index.sh`, which generates a config enabling every
-package the catalog index declares — see "Plugin Sanity Check" in
-[`e2e-tests/README.md`](../../e2e-tests/README.md). Both flavors share
-`populate.sh` for the install itself.
-
-Alternatives:
-
-- **Catalog index** — installs the index plugin set, except entries in
-  [`plugin-sanity-excludes.txt`](../../e2e-tests/local-harness/plugin-sanity-excludes.txt),
-  instead of the curated one. Use
-  `populate-catalog-index.sh`, which
-  also records the breadcrumb the plugin sanity check asserts against:
-
-  ```bash
-  CATALOG_INDEX_IMAGE=quay.io/rhdh/plugin-catalog-index:next \
-    ./e2e-tests/local-harness/populate-catalog-index.sh
-  ```
-
-To explore the full catalog set in a browser, start the backend and frontend in
-separate terminals from the repository root. The plugin-sanity overlay supplies
-dummy `.invalid` endpoints required by plugins that normally run in a cluster;
-the Jira proxy and Segment analytics plugin also need local values. Segment runs
-in test mode, so it does not send analytics events.
-
-```bash
-cd packages/backend
-export NODE_OPTIONS=--no-node-snapshot JIRA_URL=https://jira.invalid \
-  JIRA_TOKEN=plugin-sanity-dummy SEGMENT_WRITE_KEY=plugin-sanity-dummy \
-  SEGMENT_TEST_MODE=true
-../../node_modules/.bin/backstage-cli package start --require ./src/instrumentation.js \
-  --config ../../app-config.yaml \
-  --config ../../dynamic-plugins-root/app-config.dynamic-plugins.yaml \
-  --config ../../app-config.local-e2e.yaml \
-  --config ../../e2e-tests/local-harness/app-config.plugin-sanity.yaml
-```
-
-```bash
-cd packages/app
-export NODE_OPTIONS=--no-node-snapshot JIRA_URL=https://jira.invalid \
-  JIRA_TOKEN=plugin-sanity-dummy SEGMENT_WRITE_KEY=plugin-sanity-dummy \
-  SEGMENT_TEST_MODE=true
-../../node_modules/.bin/backstage-cli package start \
-  --config ../../app-config.yaml \
-  --config ../../dynamic-plugins-root/app-config.dynamic-plugins.yaml \
-  --config ../../app-config.local-e2e.yaml \
-  --config ../../e2e-tests/local-harness/app-config.plugin-sanity.yaml
-```
-
-Open `http://localhost:3000` and sign in as Guest. For the
-curated harness set, use the regular `e2e:local` command below.
+The check that every catalog index plugin loads (plugin sanity) lives in
+[rhdh-plugin-export-overlays](https://github.com/redhat-developer/rhdh-plugin-export-overlays)
+as the `release-plugin-sanity.yaml` workflow, not in this harness.
 
 ### 2. Run
 
@@ -140,12 +93,19 @@ for how that's wired).
   Recently Visited widgets, using the `home-page-layout:homepage/dynamic-homepage-layout`
   `app.extensions` customization mirrored from
   `.ci/pipelines/resources/config_map/dynamic-plugins-config.yaml` into
-  `app-config.local-e2e.yaml`. NFS home-page cards are a fixed set of built-in widgets
+  `app-config.local-e2e.yaml`. The visited cards must list the Home visit under the
+  custom `app.title` (RHDHBUGS-632), recorded by `app-root-element:home/visit-listener`.
+  NFS home-page cards are a fixed set of built-in widgets
   (`home-page-widget:homepage/*`) — the legacy Placeholder/Markdown/Random Joke mount-point
   cards have no NFS equivalent and are no longer asserted. Its `@cluster-free-capable` "Quick
   Access" assertion only checks the card's title text, not real link data (see "Known
   issues" for why); the file's other, untagged "Verify Customized Quick Access" test
   covers the real link data and only runs in full CI.
+- `branding` — the custom `app.title` (`RHDH QE Instance`) in the served HTML
+  `<title>` and the browser tab, the configured `sidebarItemSelectedBackgroundColor`
+  in light and dark theme (selected through `prefers-color-scheme`), and a 404 page
+  background that differs from the sidebar. The title and theme block are mirrored
+  from `.ci/pipelines/resources/config_map/app-config-rhdh.yaml`.
 - `plugins/frontend/sidebar` — the cluster-free test verifies the app-defaults
   Learning Paths sidebar destination. Its Docs navigation and entity-content tests
   run in full CI, where `catalog-entities/components/showcase.yaml` and
@@ -159,6 +119,10 @@ for how that's wired).
   toggle, and identity-card ownership ("Guest User, team-a"). NFS sidebar page titles
   depend on the installed app-defaults version: the final assertion accepts the
   text link as either "Home" or "Accueil" after switching to French.
+- `default-language.spec.ts` — non-English `defaultLanguage` (`fr`) with no
+  `localStorage` seed. Runs only under
+  `yarn e2e:local:default-language` (see [default-language.md](./default-language.md));
+  not part of the default `e2e:local` allowlist.
 
 The application-provider and application-listener specs and provider page fixture
 were retired under RHIDP-17025 because their OCI test plugins expose only the old
@@ -212,31 +176,18 @@ just `run`), which is why this harness boots the dev servers directly instead.
   `e2e-tests/local-harness/dynamic-plugins.yaml` (`enabled: false` + `ref://`) only
   take effect through the generated `dynamic-plugins-root/app-config.dynamic-plugins.yaml`,
   which the webServer loads last. A stale populate leaves unwanted plugins installed.
-- **Plugin sanity uses a separate config overlay.** Default `populate.sh` disables
-  segment, adoption-insights, extensions, and other plugins not needed for
-  cluster-free specs. If you switch to `populate-catalog-index.sh` (full index), use
-  `app-config.plugin-sanity.yaml` (via `e2e:plugin-sanity`) for provider stubs.
 - **Live-external-service specs** (real k8s cluster, GitHub org, Quay, Tekton, Keycloak)
   still need those services or mocks; this harness covers UI/plugin-rendering scenarios
   that don't require live external infra.
 - **`backstage-cli`** lives in the repo-root `node_modules/.bin`, which yarn
   does not surface for the `app`/`backend` workspaces, so the webServer commands invoke
   it directly with the root `.bin` prepended to `PATH`.
-- **`VisitsStorageApi` 404s under this config, pre-dating NFS.** `app-config.local-e2e.yaml`
-  sets `userSettings.persistence: browser` (added in `#4020`, before the NFS migration,
-  to opt CI out of database storage, and mirrored in the CI ConfigMap), which means
-  `@backstage/plugin-user-settings-backend` is never loaded (see
-  `packages/backend/src/modules/userSettings.ts`). `VisitsStorageApi` calls the backend
-  regardless, so `/api/user-settings/multiget`/`/api/user-settings/buckets/...` 404 —
-  in a production build that's just a background error, but under this harness's dev
-  server the unhandled rejection trips webpack's react-refresh error overlay (a
-  full-screen transparent `<iframe id="react-refresh-overlay">`) which then intercepts
-  every subsequent click for the rest of the test. Because of that, `app-config.local-e2e.yaml`
-  deliberately does **not** enable `app-root-element:home/visit-listener` (unlike the CI
-  ConfigMap) — it's the extension that calls `VisitsStorageApi.save()` on every route
-  change. `api:home/visits` is still enabled so the home-page-customization "Top
-  Visited"/"Recently Visited" widgets keep rendering (just always empty, since nothing
-  ever records a visit here).
+- **Visits are stored in the browser.** `app-config.local-e2e.yaml` sets
+  `userSettings.persistence: browser` (mirrored from the CI ConfigMap), so the app's
+  storage API is `WebStorage` (`packages/app/src/apis/apisModule.ts`) and
+  `@backstage/plugin-user-settings-backend` is never loaded. `VisitsStorageApi` writes
+  through that storage API, so `app-root-element:home/visit-listener` records visits in
+  `localStorage` without any backend call, and is enabled here as in CI.
 - **Quick Access needs a CI-only proxy target.** The Quick Access widget calls
   `GET /api/proxy/developer-hub`
   ([`QuickAccessApiClient`](https://github.com/redhat-developer/rhdh-plugins/blob/main/workspaces/homepage/plugins/homepage/src/api/QuickAccessApiClient.ts)).
@@ -272,8 +223,6 @@ just `run`), which is why this harness boots the dev servers directly instead.
     `translation:app/global-header-translations` module needed explicit `app.extensions`
     entries (they attach to the core `app` plugin, which isn't auto-enabled the way
     plugin-scoped extensions are) — see `app-config.local-e2e.yaml`.
-  - Fixing the header surfaced the `VisitsStorageApi`/react-refresh-overlay click-blocker
-    above (previously masked because no test's click never reached the header).
 - **Language toggle needs `api:app/app-language`, not just `i18n.locales` (RESOLVED).**
   `UserSettingsLanguageToggle` hides itself when NFS `AppLanguageApi` reports
   `languages.length <= 1`. `AppLanguageApi` reads `availableLanguages` from the

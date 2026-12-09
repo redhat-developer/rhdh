@@ -1,0 +1,94 @@
+# Dependency-update risk rating on /fs-risk-rating. Standalone agent: reuses
+# the code sandbox and the review mint role, inherits no review/code scripts.
+agent: rhdh/agents/dependency-risk-rating.md
+model: claude-sonnet-5-5
+# Keep in step with the reusable-dispatch ref in .github/workflows/fullsend.yaml.
+image: ghcr.io/fullsend-ai/fullsend-code:0.43.0
+policy: rhdh/policies/dependency-risk-rating.yaml
+
+# No `providers:` — the fullsend-vertex-ai type is unsupported in per-repo
+# mode; Vertex is configured through env.sandbox below (ADR 0055).
+
+role: review
+slug: rhdh-dependency-risk-rating
+
+# Forks allowed, as in cve-review.yaml: the agent never checks out or runs PR
+# code, it only parses manifest blobs the pre-script stages.
+# actor.kind gates the commenter, not the PR author — the PR is usually a bot's.
+trigger: >
+  event.transition.kind == "comment_added"
+    && has(event.transition.comment.command)
+    && event.transition.comment.command == "/fs-risk-rating"
+    && event.entity.kind == "work_item"
+    && has(event.entity.linked_change_proposal)
+    && event.actor.kind != "bot"
+
+skills:
+  - https://github.com/redhat-developer/rhdh-skills/tree/57551aebd490d24d8bb70ac49df71313ec87a621/skills/security/dependency-risk-rating#sha256=be0c2e0e86e07f68348bebb1eb3c4a109c8253aa2955703b22986781e86fef09
+
+# URL skills need the allowlist here too; config.yaml's is not inherited.
+allowed_remote_resources:
+  - https://github.com/redhat-developer/rhdh-skills/
+
+host_files:
+  # Vertex credentials: OpenShell does not inherit the runner's env.
+  - src: ${GOOGLE_APPLICATION_CREDENTIALS}
+    dest: /tmp/.gcp-credentials.json
+  - src: ${GCP_OIDC_TOKEN_FILE}
+    dest: /sandbox/workspace/.gcp-oidc-token
+    optional: true
+  - src: rhdh/bin/yarn
+    dest: /sandbox/workspace/bin/yarn
+  # A file, not env.sandbox: expands from HTTP_PROXY, set inside the sandbox.
+  - src: env/yarn-proxy.env
+    dest: /sandbox/workspace/.env.d/yarn-proxy.env
+  - src: /tmp/workspace/pr-context.json
+    dest: /sandbox/workspace/pr-context.json
+    optional: true
+  - src: /tmp/workspace/pr-data.tar
+    dest: /sandbox/workspace/pr-data.tar
+    optional: true
+
+pre_script: rhdh/scripts/pre-dependency-risk-rating.sh
+post_script: rhdh/scripts/post-dependency-risk-rating.sh
+
+# The post-script only checks parse/status/non-empty, so without this a
+# `complete` payload missing risk/score/versions would still be posted. On
+# failure the runner skips the post-script entirely. `schema` also exports
+# FULLSEND_OUTPUT_SCHEMA, which is what makes `fullsend-check-output` work.
+validation_loop:
+  script: rhdh/scripts/validate-output-schema.sh
+  schema: rhdh/schemas/dependency-risk-rating-result.schema.json
+  max_iterations: 2
+  # Runs on the runner, before the sandbox exists; the action installs jsonschema.
+  preflight_check: 'python3 -c "import jsonschema"'
+  # Give the retry the validation errors instead of a blind re-roll.
+  feedback_mode: append
+
+# Per-iteration, so worst case is 40 minutes across the two iterations.
+timeout_minutes: 20
+
+overlays:
+  - when: 'runtime.forge == "github"'
+    env:
+      runner:
+        GH_TOKEN: "${GH_TOKEN}"
+        REVIEW_TOKEN: "${REVIEW_TOKEN}"
+        REPO_FULL_NAME: "${REPO_FULL_NAME}"
+        ISSUE_NUMBER: "${ISSUE_NUMBER}"
+        ISSUE_URL: "${GITHUB_ISSUE_URL}"
+        GITHUB_ISSUE_URL: "${GITHUB_ISSUE_URL}"
+        FULLSEND_OUTPUT_FILE: agent-result.json
+      sandbox:
+        ISSUE_URL: "${GITHUB_ISSUE_URL}"
+        REPO_FULL_NAME: "${REPO_FULL_NAME}"
+        # Node's fetch ignores HTTP_PROXY without this; the skill scripts call
+        # npm / OSV / Scorecard / Codecov from the sandbox.
+        NODE_USE_ENV_PROXY: "1"
+        FULLSEND_OUTPUT_FILE: agent-result.json
+        # Vertex, forwarded from runner env (ADR 0055).
+        CLAUDE_CODE_USE_VERTEX: "1"
+        ANTHROPIC_VERTEX_PROJECT_ID: "${ANTHROPIC_VERTEX_PROJECT_ID}"
+        CLOUD_ML_REGION: "${CLOUD_ML_REGION}"
+        GOOGLE_APPLICATION_CREDENTIALS: /tmp/.gcp-credentials.json
+        GOOGLE_CLOUD_PROJECT: "${GOOGLE_CLOUD_PROJECT}"

@@ -5,7 +5,7 @@
 openshift:
   route:
     enabled: false
-# The base config points ssl at Crunchy certs that are not mounted here, and the
+# The base config points ssl at external PostgreSQL certs that are not mounted here, and the
 # bundled Fedora postgres has no TLS. The merge drops null keys, removing ssl.
 appConfig:
   backend:
@@ -19,8 +19,6 @@ extraEnv:
     value: "0"
   - name: NODE_ENV
     value: "production"
-  - name: ENABLE_CORE_ROOTHTTPROUTER_OVERRIDE
-    value: "true"
 extraEnvFrom:
   - secretRef:
       name: rhdh-secrets

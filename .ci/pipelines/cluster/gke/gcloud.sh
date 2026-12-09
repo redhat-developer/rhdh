@@ -37,6 +37,16 @@ gcloud_ssl_cert_create() {
 }
 
 cleanup_gke() {
-  uninstall_olm
-  delete_rhdh_operator
+  # OLM stays installed on the long-lived cluster; each deployment removes the
+  # RHDH operator it created. Failures must not abort the remaining steps.
+  delete_rhdh_operator || log::warn "Failed to delete the RHDH operator during cleanup."
+  # The RHDH CatalogSource points at the registry inside the operator namespace.
+  kubectl get catalogsource --namespace=olm -o name 2> /dev/null \
+    | grep '/rhdh-' | xargs -r kubectl delete --namespace=olm --ignore-not-found \
+    || log::warn "Failed to delete the RHDH CatalogSource during cleanup."
+  kubectl delete clusterrole,clusterrolebinding \
+    -l "olm.owner.namespace=${OPERATOR_MANAGER:-rhdh-operator}" --ignore-not-found \
+    || log::warn "Failed to delete OLM-owned RBAC for the RHDH operator."
+  # The GKE cluster is long-lived; release the Keycloak load balancer.
+  keycloak::delete || log::warn "Failed to delete Keycloak during cleanup."
 }

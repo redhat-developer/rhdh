@@ -67,7 +67,7 @@ Fullsend's GitHub issues are the automated overlay tracker. For overlay bugs tha
 | | Nightly (Periodic) Jobs | PR Check (Presubmit) Jobs |
 |---|---|---|
 | **Trigger** | Scheduled (usually once per night) | On PR creation/update, or `/ok-to-test` |
-| **Scope** | Full suite: showcase, RBAC, runtime, sanity plugins, localization, auth providers | Smaller scope: showcase + RBAC only |
+| **Scope** | Full suite: showcase, RBAC, runtime, localization | Smaller scope: showcase + RBAC only |
 | **Platforms** | OCP (multiple versions), AKS, EKS, GKE, OSD-GCP | OCP only (single version) |
 | **Install methods** | Helm and Operator | Helm only |
 | **Alert channel** | `#rhdh-e2e-alerts` / `#rhdh-e2e-alerts-{version}` | PR status checks on GitHub |
@@ -88,7 +88,7 @@ When your rotation begins:
 
 1. **Read the [Overview](#overview)** above to understand the role and where alerts come in.
 2. **Familiarize yourself with the [Useful Links and Tools](#useful-links-and-tools)** section -- open the Prow dashboards, join the Slack channels, and make sure you have access.
-3. **Review the [Internal Resources doc](https://docs.google.com/document/d/1yiMU-u2v8_rC-TBawcaJwV5jAvWcbTjhspuTe3KNcCo/edit?usp=sharing)** -- it covers Vault secrets, ReportPortal dashboards, DevLake analytics, and how to unredact artifacts. These are internal tools you'll need during triage.
+3. **Review the [Internal Resources doc](https://docs.google.com/document/d/1yiMU-u2v8_rC-TBawcaJwV5jAvWcbTjhspuTe3KNcCo/edit?usp=sharing)** -- it covers Vault secrets, DevLake analytics, and how to unredact artifacts. These are internal tools you'll need during triage.
 4. **Try the [AI Test Triager](#ai-test-triager-nightly-test-alerts)** on a recent **RHDH Core** failure in `#rhdh-e2e-alerts` to see how it works. It will handle most of the initial Core analysis for you.
 5. **Open a recent overlay alert** and follow its **E2E AI Triage Summary** link. Skim the classification table so you know what fullsend produces before your first real overlay failure. See [Overlay Nightly Failures (Fullsend)](#overlay-nightly-failures-fullsend).
 
@@ -149,14 +149,13 @@ After `periodic-ci-` or `pull-ci-`, the next two segments are the GitHub **org**
 | `{BRANCH}` | `main`, `release-1.9`, `release-1.10` | Git branch being tested |
 | `{PLATFORM}` | `ocp`, `ocp-v4-{VER}`, `aks`, `eks`, `gke`, `osd-gcp` | Target platform (OCP versions rotate as new releases come out) |
 | `{INSTALL_METHOD}` | `helm`, `operator` | Installation method |
-| `{VARIANT}` | `auth-providers`, `upgrade` | Optional -- specialized test scenario. Overlay nightlies typically have no variant: `e2e-ocp-helm-nightly` |
+| `{VARIANT}` | `upgrade` | Optional -- specialized test scenario. Overlay nightlies typically have no variant: `e2e-ocp-helm-nightly` |
 
 Examples -- Core (`rhdh`):
 
 - `periodic-ci-redhat-developer-rhdh-main-e2e-ocp-helm-nightly` -- OCP nightly with Helm on main
 - `periodic-ci-redhat-developer-rhdh-release-1.9-e2e-aks-helm-nightly` -- AKS nightly for release 1.9
 - `periodic-ci-redhat-developer-rhdh-main-e2e-ocp-operator-nightly` -- OCP nightly with Operator
-- `periodic-ci-redhat-developer-rhdh-main-e2e-ocp-operator-auth-providers-nightly` -- Auth provider tests
 - `periodic-ci-redhat-developer-rhdh-main-e2e-ocp-helm-upgrade-nightly` -- Upgrade scenario tests
 
 Examples -- Overlay (`rhdh-plugin-export-overlays`):
@@ -258,11 +257,7 @@ artifacts/
 │   │       │   ├── test-results/            # Videos, traces per test
 │   │       │   └── pod_logs/                # Logs from all pods
 │   │       ├── showcase-rbac/               # Same structure as above
-│   │       ├── showcase-runtime/
-│   │       ├── showcase-sanity-plugins/
-│   │       ├── showcase-localization-fr/
-│   │       ├── showcase-localization-it/
-│   │       └── showcase-localization-ja/
+│   │       └── showcase-runtime/
 │   ├── gather-must-gather/                  # Cluster diagnostics
 │   └── redhat-developer-rhdh-send-alert/    # Slack notification step (`Nightly Test Alerts`)
 ├── build-resources/                         # Build pod info
@@ -316,23 +311,19 @@ Open `index.html` in a browser from the GCS artifacts. The report contains per-t
 
 **Action**: Usually transient -- re-trigger. If the Dockerfile or GitHub Actions workflow changed recently, check the [workflow runs](https://github.com/redhat-developer/rhdh/actions/workflows/push-e2e-runner.yaml) to verify the image was built and pushed successfully.
 
-### Phase 3: Cluster Setup (Operators and Prerequisites)
+### Phase 3: Cluster Setup (Prerequisites)
 
-**What happens**: The [test script](../../.ci/pipelines/openshift-ci-tests.sh) installs required operators and infrastructure (see [operators.sh](../../.ci/pipelines/lib/operators.sh)):
-- OpenShift Pipelines (Tekton) operator
-- Crunchy PostgreSQL operator
+**What happens**: The [test script](../../.ci/pipelines/openshift-ci-tests.sh) prepares the cluster before deployment:
+- OCP jobs need no cluster setup. The RHDH operator (operator jobs only) is installed later, in Phase 4
+- AKS/EKS/GKE jobs install Tekton Pipelines for the topology tests (see [operators.sh](../../.ci/pipelines/lib/operators.sh))
 
 **What can go wrong**:
-- Operator installation timeout (OperatorHub/Marketplace issues)
-- CRD not becoming available
-- Tekton webhook deployment not ready
+- Tekton webhook deployment not ready (Kubernetes jobs only)
 
 **How to tell**: Search `build-log.txt` for:
-- `Failed to install subscription`
-- Timeout waiting for operator CRDs
 - `Tekton` or `pipeline` related errors early in the log
 
-**Action**: Usually infrastructure -- re-trigger. If operators were recently upgraded, investigate compatibility.
+**Action**: Usually infrastructure -- re-trigger. If a recent change touched the operator installation, investigate compatibility.
 
 ### Phase 4: RHDH Deployment
 
@@ -356,13 +347,13 @@ Open `index.html` in a browser from the GCS artifacts. The report contains per-t
 - Helm chart errors (invalid values, missing CRDs)
 - Pod stuck in `CrashLoopBackOff` (bad config, missing secrets, image pull failure)
 - Health check timeout (`Failed to reach Backstage after N attempts`)
-- PostgreSQL operator fails to create user secret (`postgress-external-db-pguser-janus-idp`)
+- External PostgreSQL for `showcase-rbac` not ready (image pull from `registry.redhat.io`, PVC, TLS secret)
 
 **How to tell**: Search `build-log.txt` for:
 - `CrashLoopBackOff` -- pod is crash-looping
 - `Failed to reach Backstage` -- health check timeout
 - `helm upgrade` failures
-- `Crunchy Postgres operator failed to create the user` -- PostgreSQL setup issue
+- `External PostgreSQL did not become ready` -- external PostgreSQL (`postgress-external-db` StatefulSet) setup issue
 - Check `pod_logs/` for application-level errors
 
 **Action**: Check pod logs and events in artifacts. May be a config issue (real bug) or transient infra (re-trigger).
@@ -408,10 +399,10 @@ The most comprehensive nightly job. Runs on OpenShift using ephemeral cluster cl
 **Test suites run (in order)**:
 1. **Standard deployment tests** (`showcase`, `showcase-rbac`) -- core functionality with and without RBAC
 2. **Runtime config change tests** (`showcase-runtime`) -- tests that modify RHDH configuration at runtime
-3. **Sanity plugins check** (`showcase-sanity-plugins`) -- validates plugin loading and basic functionality
-4. **Localization tests** (`showcase-localization-fr`, `showcase-localization-it`, `showcase-localization-ja`) -- UI translations
 
-**OSD-GCP variant**: Nightly tests on OpenShift Dedicated on GCP. Uses the same handler but localization tests are skipped.
+Localization tests run in their own job (`handle_ocp_localization`, `e2e-ocp-helm-localization-nightly`).
+
+**OSD-GCP variant**: Nightly tests on OpenShift Dedicated on GCP. Uses the same handler.
 
 ### OCP Operator (`ocp-operator`)
 
@@ -424,7 +415,7 @@ Same as OCP nightly but deploys RHDH using the Operator instead of Helm. See [`o
 **Key differences**:
 - Installs RHDH Operator and waits for `backstages.rhdh.redhat.com` CRD (300s timeout)
 - Uses Backstage CR (`rhdh-start.yaml`) instead of Helm release
-- Runtime config tests enabled, including `pluginDivisionMode: schema` tests with external Crunchy PostgreSQL
+- Runtime config tests enabled, including `pluginDivisionMode: schema` tests against the PostgreSQL the operator deploys in the runtime namespace (not the `showcase-rbac` external DB)
 
 ### OCP PR Check (`ocp-pull`)
 
@@ -435,29 +426,8 @@ Runs on every PR that modifies e2e test code. Smaller scope for faster feedback.
 **Test suites**: `showcase`, `showcase-rbac` only
 
 **Key differences**:
-- No runtime, sanity plugin, or localization tests
+- No runtime or localization tests
 - Deploys test Backstage customization provider
-
-### Auth Providers (`auth-providers`)
-
-Tests authentication provider integrations. Has a completely different deployment approach. See [`auth-providers.sh`](../../.ci/pipelines/jobs/auth-providers.sh).
-
-**Namespace**: `showcase-auth-providers` (dedicated)
-
-**Release name**: `rhdh-auth-providers`
-
-**Providers tested**:
-- OIDC via Red Hat Backstage Keycloak (RHBK)
-- Microsoft OAuth2
-- GitHub authentication
-- LDAP / Active Directory (may be commented out)
-
-**Key differences**:
-- Uses RHDH **Operator** for deployment (not Helm)
-- TypeScript-based test configuration (not Bash scripts) -- see [auth-providers test directory](../../e2e-tests/playwright/e2e/auth-providers/)
-- Only **1 retry** (vs 2 for other projects) -- due to complex auth setup/teardown
-- Dedicated logs folder: `e2e-tests/auth-providers-logs`
-- Requires specific plugins: `keycloak-dynamic`, `github-org-dynamic`, `msgraph-dynamic`, `rbac`
 
 ### Upgrade (`upgrade`)
 
@@ -481,6 +451,8 @@ Tests on Azure Kubernetes Service. See [`aks-helm.sh`](../../.ci/pipelines/jobs/
 
 **Test suites**: `showcase-k8s`, `showcase-rbac-k8s`
 
+**Access**: The clusters run in the team's Azure subscription. See [Microsoft Azure access](../../.ci/pipelines/README.md#microsoft-azure) for how to get access.
+
 **Common failures**: Most failures are either [Mapt](https://github.com/redhat-developer/mapt) failing to create the cluster (check the `create` step in artifacts) or the cluster being slower than OCP, causing timeouts during deployment or networking setup. Re-trigger in both cases.
 
 ### EKS Helm / EKS Operator
@@ -503,7 +475,7 @@ Tests on AWS Elastic Kubernetes Service. See [`eks-helm.sh`](../../.ci/pipelines
 
 Tests on Google Kubernetes Engine. See [`gke-helm.sh`](../../.ci/pipelines/jobs/gke-helm.sh) / [`gke-operator.sh`](../../.ci/pipelines/jobs/gke-operator.sh). GCP utilities in [`gcloud.sh`](../../.ci/pipelines/cluster/gke/gcloud.sh).
 
-**Namespaces**: `showcase-k8s-ci-nightly`, `showcase-rbac-k8s-ci-nightly`
+**Namespaces**: `showcase`, `showcase-rbac`
 
 **Test suites**: `showcase-k8s`, `showcase-rbac-k8s`
 
@@ -512,7 +484,11 @@ Tests on Google Kubernetes Engine. See [`gke-helm.sh`](../../.ci/pipelines/jobs/
 - Google-managed SSL certificates via `gcloud`
 - GCE ingress class with FrontendConfig for SSL policy and HTTPS redirect -- see [`frontend-config.yaml`](../../.ci/pipelines/cluster/gke/manifest/frontend-config.yaml) and [`gke-operator-ingress.yaml`](../../.ci/pipelines/cluster/gke/manifest/gke-operator-ingress.yaml)
 
-**Common failures**: Since GKE uses a long-running shared cluster, most issues stem from stale state -- a previous job exited without proper cleanup, or two jobs were triggered at the same time and collided on shared resources (namespaces, certificates, static IP). If jobs overlap, adjust the cron schedule in the [ci-operator config](https://github.com/openshift/release/tree/master/ci-operator/config/redhat-developer/rhdh) to space them out.
+**Access**: The cluster runs in the `rhdh-qe` Google Cloud project. See [Google Cloud access](../../.ci/pipelines/README.md#google-cloud-rhdh-qe-project) for how to get access.
+
+**Common failures**: Since GKE uses a long-running shared cluster, most issues stem from stale state -- a previous job exited without proper cleanup, or two jobs were triggered at the same time and collided on shared resources (namespaces, certificates, static IP). All GKE jobs run in the `rhdh-gke` Prow queue, so they cannot overlap: a queued job stays `triggered` with no pod until the running one finishes. If two jobs still collide, check the queue in the [Prow config](https://github.com/openshift/release/blob/main/core-services/prow/02_config/redhat-developer/rhdh/_prowconfig.yaml).
+
+Ingresses on this cluster share the fixed IP `rhdh-static-ip`, and GCE gives it to one Ingress at a time. An Ingress left behind by an aborted or timed-out job (for example in `showcase-rbac`) therefore keeps serving `gke-ci.janus-idp.io`, and the next job's tests run against the old instance. Symptoms: the `/healthcheck` passes seconds after the Ingress is created while the RHDH pod is still starting, and guest sign-in shows no sidebar. Every GKE job deletes the other test namespace before its first deployment, and `wait_for_gke_ingress_ip` fails the job with the addresses it found if its own Ingress never gets the IP.
 
 ---
 
@@ -795,7 +771,7 @@ Use [`.ci/pipelines/trigger-nightly-job.sh`](../../.ci/pipelines/trigger-nightly
 
 ### Related Documentation
 
-- [Internal Resources (Google Doc)](https://docs.google.com/document/d/1yiMU-u2v8_rC-TBawcaJwV5jAvWcbTjhspuTe3KNcCo/edit?usp=sharing) -- Vault secrets, ReportPortal, DevLake, unredacting artifacts (Red Hat internal)
+- [Internal Resources (Google Doc)](https://docs.google.com/document/d/1yiMU-u2v8_rC-TBawcaJwV5jAvWcbTjhspuTe3KNcCo/edit?usp=sharing) -- Vault secrets, DevLake, unredacting artifacts (Red Hat internal)
 - [`.ci/pipelines/README.md`](../../.ci/pipelines/README.md) -- cluster pools, access requirements, development guidelines
 - [`.ci/pipelines/lib/README.md`](../../.ci/pipelines/lib/README.md) -- full list of pipeline library modules and function signatures
 - [`CI.md`](CI.md) -- CI testing processes, job definitions, openshift/release repo links
