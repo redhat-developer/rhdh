@@ -481,14 +481,16 @@ Tests on Google Kubernetes Engine. See [`gke-helm.sh`](../../.ci/pipelines/jobs/
 
 **Platform specifics** (cert logic in [`gcloud.sh`](../../.ci/pipelines/cluster/gke/gcloud.sh)):
 - Uses a **long-running cluster** (not ephemeral like OCP)
-- Google-managed SSL certificates via `gcloud`
+- Every GKE job uses one fixed hostname (`GKE_INSTANCE_DOMAIN_NAME`) whose DNS A record points to `rhdh-static-ip`, and the Google-managed SSL certificate `GKE_CERT_NAME` for it, which `gcloud_ssl_cert_create` creates if it is missing. Both are GSM secrets, so moving to another hostname needs no code change; a new certificate becomes `ACTIVE` only after an Ingress serves it, which can take up to 60 minutes.
 - GCE ingress class with FrontendConfig for SSL policy and HTTPS redirect -- see [`frontend-config.yaml`](../../.ci/pipelines/cluster/gke/manifest/frontend-config.yaml) and [`gke-operator-ingress.yaml`](../../.ci/pipelines/cluster/gke/manifest/gke-operator-ingress.yaml)
 
 **Access**: The cluster runs in the `rhdh-qe` Google Cloud project. See [Google Cloud access](../../.ci/pipelines/README.md#google-cloud-rhdh-qe-project) for how to get access.
 
 **Common failures**: Since GKE uses a long-running shared cluster, most issues stem from stale state -- a previous job exited without proper cleanup, or two jobs were triggered at the same time and collided on shared resources (namespaces, certificates, static IP). All GKE jobs run in the `rhdh-gke` Prow queue, so they cannot overlap: a queued job stays `triggered` with no pod until the running one finishes. If two jobs still collide, check the queue in the [Prow config](https://github.com/openshift/release/blob/main/core-services/prow/02_config/redhat-developer/rhdh/_prowconfig.yaml).
 
-Ingresses on this cluster share the fixed IP `rhdh-static-ip`, and GCE gives it to one Ingress at a time. An Ingress left behind by an aborted or timed-out job (for example in `showcase-rbac`) therefore keeps serving `gke-ci.janus-idp.io`, and the next job's tests run against the old instance. Symptoms: the `/healthcheck` passes seconds after the Ingress is created while the RHDH pod is still starting, and guest sign-in shows no sidebar. Every GKE job deletes the other test namespace before its first deployment, and `wait_for_gke_ingress_ip` fails the job with the addresses it found if its own Ingress never gets the IP.
+Ingresses on this cluster share the fixed IP `rhdh-static-ip`, and GCE gives it to one Ingress at a time. An Ingress left behind by an aborted or timed-out job (for example in `showcase-rbac`) therefore keeps serving the GKE CI hostname (`GKE_INSTANCE_DOMAIN_NAME`), and the next job's tests run against the old instance. Symptoms: the `/healthcheck` passes seconds after the Ingress is created while the RHDH pod is still starting, and guest sign-in shows no sidebar. Every GKE job deletes the other test namespace before its first deployment, and `wait_for_gke_ingress_ip` fails the job with the addresses it found if its own Ingress never gets the IP.
+
+A different symptom: the `/healthcheck` returns `HTTP 000` on every attempt, each one failing within about a second, even though the RHDH pods are `Running` and the Ingress has the static IP. That means the hostname does not resolve -- check DNS for it first (for example with `dig`). [RHDHBUGS-4192](https://redhat.atlassian.net/browse/RHDHBUGS-4192) is an example: the DNS zone behind the hostname stopped resolving, so the tests could not connect.
 
 ---
 
