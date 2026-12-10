@@ -13,6 +13,8 @@ on:
       - "app-config*.yaml"
       # the harness relies on the app dev-server proxy defined here
       - "packages/app/package.json"
+      # UI code, so the visual check runs on the PRs that can break it
+      - "packages/app/src/**"
       - ".github/workflows/e2e-cluster-free.yaml"
       - ".github/actions/setup-cluster-free-harness/**"
       - ".github/actions/resolve-catalog-index-image/**"
@@ -26,6 +28,8 @@ on:
       - "app-config*.yaml"
       # the harness relies on the app dev-server proxy defined here
       - "packages/app/package.json"
+      # UI code, so the visual check runs on the PRs that can break it
+      - "packages/app/src/**"
       - ".github/workflows/e2e-cluster-free.yaml"
       - ".github/actions/setup-cluster-free-harness/**"
       - ".github/actions/resolve-catalog-index-image/**"
