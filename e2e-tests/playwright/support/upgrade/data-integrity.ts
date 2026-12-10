@@ -97,7 +97,9 @@ export async function captureSnapshot(
     client.getEntity(SEED_ENTITY_REF),
   ]);
   if (!seed) {
-    throw new Error(`Seed entity ${SEED_ENTITY_REF} is not in the catalog; run seed first`);
+    throw new Error(
+      `Seed entity ${SEED_ENTITY_REF} is missing: seeding failed or the upgrade lost it`,
+    );
   }
   const entities: Record<string, string> = {};
   for (const entity of entityList) {

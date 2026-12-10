@@ -114,7 +114,9 @@ describe("captureSnapshot", () => {
   });
 
   it("fails when the seed entity is absent", async () => {
-    await expect(captureSnapshot(fakeClient([], false))).rejects.toThrow(/run seed first/u);
+    await expect(captureSnapshot(fakeClient([], false))).rejects.toThrow(
+      /seeding failed or the upgrade lost it/u,
+    );
   });
 });
 
