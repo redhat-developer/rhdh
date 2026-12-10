@@ -10,6 +10,14 @@ Structured logging with ANSI colors.
 
 Functions: `log::info`, `log::warn`, `log::error`, `log::success`, `log::debug`, `log::hr`
 
+### `deployment-type.sh`
+
+Deployment type selection for the K8s (AKS, EKS, GKE) job handlers. `DEPLOYMENT_TYPE` is `all` (CI
+default), `showcase` or `showcase-rbac`; a single type is kept after the run for local debugging.
+
+Functions: `deployment::type`, `deployment::validate`, `deployment::includes`, `deployment::keep`,
+`deployment::notice_kept`, `deployment::notice_kept_dns_record`
+
 ### `common.sh`
 
 Common utilities.

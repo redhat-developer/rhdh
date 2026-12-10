@@ -1,0 +1,77 @@
+#!/bin/bash
+
+# Deployment type selection for the K8s (AKS, EKS, GKE) job handlers.
+#
+# K8s jobs deploy the showcase and showcase-rbac suites sequentially into
+# separate namespaces that share a single ingress. CI runs both, which is the
+# `all` default. Setting DEPLOYMENT_TYPE to `showcase` or `showcase-rbac`
+# deploys only that suite and keeps its namespace after the run, so tests can
+# be re-run locally against the same instance. On EKS the Route53 record is
+# kept as well; the wildcard ACM certificate is shared per region.
+
+if [[ -n "${DEPLOYMENT_TYPE_SOURCED:-}" ]]; then
+  return 0
+fi
+readonly DEPLOYMENT_TYPE_SOURCED=1
+
+readonly DEPLOYMENT_TYPE_ALL="all"
+readonly DEPLOYMENT_TYPE_SHOWCASE="showcase"
+readonly DEPLOYMENT_TYPE_SHOWCASE_RBAC="showcase-rbac"
+
+# Print the effective deployment type.
+deployment::type() {
+  echo "${DEPLOYMENT_TYPE:-${DEPLOYMENT_TYPE_ALL}}"
+}
+
+# Fail unless DEPLOYMENT_TYPE is one of the supported values.
+deployment::validate() {
+  local type
+  type=$(deployment::type)
+
+  case "${type}" in
+    "${DEPLOYMENT_TYPE_ALL}" | "${DEPLOYMENT_TYPE_SHOWCASE}" | "${DEPLOYMENT_TYPE_SHOWCASE_RBAC}")
+      return 0
+      ;;
+  esac
+
+  log::error "Invalid DEPLOYMENT_TYPE '${type}'. Expected ${DEPLOYMENT_TYPE_ALL}, ${DEPLOYMENT_TYPE_SHOWCASE} or ${DEPLOYMENT_TYPE_SHOWCASE_RBAC}."
+  return 1
+}
+
+# Check whether a suite should be deployed. `all` deploys both suites.
+# Args: suite (showcase|showcase-rbac)
+deployment::includes() {
+  local suite=$1
+  local type
+  type=$(deployment::type)
+
+  [[ "${type}" == "${DEPLOYMENT_TYPE_ALL}" || "${type}" == "${suite}" ]]
+}
+
+# A single deployment type is kept after the run for local debugging and test
+# re-runs; `all` keeps the CI behaviour of deleting every deployment.
+deployment::keep() {
+  [[ "$(deployment::type)" != "${DEPLOYMENT_TYPE_ALL}" ]]
+}
+
+# Log a kept deployment. Platform-specific resources (DNS records, certificates)
+# are handled by the caller.
+# Args: namespace, url
+deployment::notice_kept() {
+  local namespace=$1
+  local url=$2
+
+  log::info "DEPLOYMENT_TYPE=$(deployment::type) keeps the deployment after the run."
+  log::info "Namespace '${namespace}' kept at ${url}"
+  log::info "Remove it with: kubectl delete namespace ${namespace}"
+}
+
+# Log the Route53 record kept for an EKS deployment. The wildcard ACM
+# certificate is shared by all slots in the region and stays in place.
+# Args: domain_name
+deployment::notice_kept_dns_record() {
+  local domain_name=$1
+
+  log::info "Route53 record '${domain_name}' is kept; delete it when the deployment is gone."
+  log::warn "Each kept EKS run reserves a new Route53 slot; stale records from earlier runs still hold slots."
+}

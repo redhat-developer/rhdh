@@ -88,10 +88,10 @@ cd e2e-tests
 ./local-run.sh -j periodic-ci-redhat-developer-rhdh-main-e2e-ocp-v4-20-helm-nightly -r rhdh-community/rhdh -t next -s
 ```
 
-**Example — K8s job (AKS/EKS/GKE)** (full execution, no `-s`):
+**Example — K8s job (AKS/EKS/GKE)** (deploy showcase only, keep it for local test re-runs):
 ```bash
 cd e2e-tests
-./local-run.sh -j periodic-ci-redhat-developer-rhdh-main-e2e-eks-helm-nightly -r rhdh-community/rhdh -t next
+./local-run.sh -j periodic-ci-redhat-developer-rhdh-main-e2e-eks-helm-nightly -r rhdh-community/rhdh -t next -s -d showcase
 ```
 
 **Example — disconnected OCP nightlies** (requires a real OpenShift cluster; connected is fine; no bastion):
@@ -109,7 +109,8 @@ cd e2e-tests
 - `-j / --job`: The **full Prow CI job name** extracted from the Prow URL. The `openshift-ci-tests.sh` handler uses bash glob patterns (like `*ocp*helm*nightly*`) to match, so the full name works correctly. Example: `periodic-ci-redhat-developer-rhdh-main-e2e-ocp-v4-20-helm-nightly`
 - `-r / --repo`: Image repository (**required** for CLI mode — without it the script enters interactive mode)
 - `-t / --tag`: Image tag (e.g., `1.9`, `next`)
-- `-s / --skip-tests`: Deploy only, skip test execution. **OCP jobs only** — K8s jobs (AKS, EKS, GKE) do not support this flag and require the full execution pipeline
+- `-s / --skip-tests`: Deploy only, skip test execution. Works for OCP and K8s jobs; K8s jobs need `-d` to keep one deployment
+- `-d / --deployment TYPE`: Deployment type for K8s jobs: `showcase`, `showcase-rbac`, or `all` (default: `all`). K8s jobs share a single ingress, so only one deployment can be kept. A single type stays alive after the run (namespace, and the EKS DNS record, left in place) for local test re-runs; `all` keeps CI behaviour and deletes both deployments
 
 **WARNING**: Do NOT use shortened job names like `nightly-ocp-helm` for `-j` — these do not match the glob patterns in `openshift-ci-tests.sh`.
 
@@ -117,15 +118,22 @@ cd e2e-tests
 
 Refer to `docs/agents/knowledge/e2e-fix-workflow.md` for the release branch to image repo/tag mapping table.
 
-### Deploy-Only Mode (OCP Jobs Only)
+### Deploy-Only Mode
 
-For OCP jobs, deploy without running tests so you can run specific tests manually:
+Deploy without running tests so you can run specific tests manually:
 
+**OCP jobs** — deploy both showcase and RBAC (they use separate namespaces and routes):
 ```bash
 ./local-run.sh -j "$PROW_JOB_NAME" -r "$IMAGE_REPO" -t "$IMAGE_TAG" -s
 ```
 
-**Note**: K8s jobs (AKS, EKS, GKE) do not support deploy-only mode. They require the full execution pipeline — run without `-s`.
+**K8s jobs (AKS, EKS, GKE)** — deploy a single deployment type (they share a single ingress):
+```bash
+./local-run.sh -j "$PROW_JOB_NAME" -r "$IMAGE_REPO" -t "$IMAGE_TAG" -s -d showcase
+./local-run.sh -j "$PROW_JOB_NAME" -r "$IMAGE_REPO" -t "$IMAGE_TAG" -s -d showcase-rbac
+```
+
+A single `-d` type stays alive after the run, so you can re-run tests with `local-test.sh` against the same instance. `-d all` deploys both sequentially and deletes them, which leaves nothing to debug.
 
 ### What local-run.sh Does
 
@@ -143,7 +151,7 @@ For OCP jobs, deploy without running tests so you can run specific tests manuall
 
 ### Post-Deployment: Setting Up for Manual Testing
 
-After `local-run.sh` completes (with `-s` for OCP jobs, or after full execution for K8s jobs), run Playwright on the host against the URL printed by the deployment:
+After `local-run.sh` completes with `-s` (use `-s -d <type>` for K8s jobs so the deployment is kept), run Playwright on the host against the URL printed by the deployment:
 
 ```bash
 export BW_SESSION=$(bw unlock --raw)

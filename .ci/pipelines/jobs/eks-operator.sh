@@ -7,6 +7,8 @@ readonly EKS_OPERATOR_JOBS_SOURCED=1
 
 # shellcheck source=.ci/pipelines/lib/log.sh
 source "$DIR"/lib/log.sh
+# shellcheck source=.ci/pipelines/lib/deployment-type.sh
+source "$DIR"/lib/deployment-type.sh
 # shellcheck source=.ci/pipelines/install-methods/operator.sh
 source "$DIR"/install-methods/operator.sh
 # shellcheck source=.ci/pipelines/cluster/eks/eks-operator-deployment.sh
@@ -27,6 +29,8 @@ handle_eks_operator() {
   export NAME_SPACE="${NAME_SPACE:-showcase-k8s-ci-nightly}"
   export NAME_SPACE_RBAC="${NAME_SPACE_RBAC:-showcase-rbac-k8s-ci-nightly}"
 
+  deployment::validate || return 1
+
   common::kubectl_login
 
   cluster_setup_k8s_operator
@@ -35,25 +39,44 @@ handle_eks_operator() {
 
   prepare_operator "3"
 
-  EKS_INSTANCE_DOMAIN_NAME=$(aws::generate_domain_name)
-  K8S_CLUSTER_ROUTER_BASE=$EKS_INSTANCE_DOMAIN_NAME
-  export K8S_CLUSTER_ROUTER_BASE EKS_INSTANCE_DOMAIN_NAME
-  aws::get_certificate "${EKS_INSTANCE_DOMAIN_NAME}"
+  if deployment::includes "${DEPLOYMENT_TYPE_SHOWCASE}"; then
+    # Only one suite can hold the shared ingress; drop a leftover RBAC namespace first.
+    namespace::delete "${NAME_SPACE_RBAC}"
 
-  initiate_eks_operator_deployment "${NAME_SPACE}" "https://${K8S_CLUSTER_ROUTER_BASE}"
-  aws::configure_ingress_and_dns "${NAME_SPACE}" "dh-ingress" "${EKS_INSTANCE_DOMAIN_NAME}"
-  testing::check_and_test "${RELEASE_NAME}" "${NAME_SPACE}" "${PW_PROJECT_SHOWCASE_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30
-  aws::cleanup_dns_record "${EKS_INSTANCE_DOMAIN_NAME}"
-  cleanup_eks_deployment "${NAME_SPACE}"
+    EKS_INSTANCE_DOMAIN_NAME=$(aws::generate_domain_name)
+    K8S_CLUSTER_ROUTER_BASE=$EKS_INSTANCE_DOMAIN_NAME
+    export K8S_CLUSTER_ROUTER_BASE EKS_INSTANCE_DOMAIN_NAME
+    aws::get_certificate "${EKS_INSTANCE_DOMAIN_NAME}"
 
-  EKS_INSTANCE_DOMAIN_NAME=$(aws::generate_domain_name)
-  K8S_CLUSTER_ROUTER_BASE=$EKS_INSTANCE_DOMAIN_NAME
-  export K8S_CLUSTER_ROUTER_BASE EKS_INSTANCE_DOMAIN_NAME
-  aws::get_certificate "${EKS_INSTANCE_DOMAIN_NAME}"
+    initiate_eks_operator_deployment "${NAME_SPACE}" "https://${K8S_CLUSTER_ROUTER_BASE}"
+    aws::configure_ingress_and_dns "${NAME_SPACE}" "dh-ingress" "${EKS_INSTANCE_DOMAIN_NAME}"
+    testing::check_and_test "${RELEASE_NAME}" "${NAME_SPACE}" "${PW_PROJECT_SHOWCASE_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30
+    if deployment::keep; then
+      deployment::notice_kept "${NAME_SPACE}" "https://${K8S_CLUSTER_ROUTER_BASE}"
+      deployment::notice_kept_dns_record "${EKS_INSTANCE_DOMAIN_NAME}"
+    else
+      aws::cleanup_dns_record "${EKS_INSTANCE_DOMAIN_NAME}"
+      cleanup_eks_deployment "${NAME_SPACE}"
+    fi
+  fi
 
-  initiate_rbac_eks_operator_deployment "${NAME_SPACE_RBAC}" "https://${K8S_CLUSTER_ROUTER_BASE}"
-  aws::configure_ingress_and_dns "${NAME_SPACE_RBAC}" "dh-ingress" "${EKS_INSTANCE_DOMAIN_NAME}"
-  testing::check_and_test "${RELEASE_NAME}" "${NAME_SPACE_RBAC}" "${PW_PROJECT_SHOWCASE_RBAC_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30
-  aws::cleanup_dns_record "${EKS_INSTANCE_DOMAIN_NAME}"
-  cleanup_eks_deployment "${NAME_SPACE_RBAC}"
+  if deployment::includes "${DEPLOYMENT_TYPE_SHOWCASE_RBAC}"; then
+    namespace::delete "${NAME_SPACE}"
+
+    EKS_INSTANCE_DOMAIN_NAME=$(aws::generate_domain_name)
+    K8S_CLUSTER_ROUTER_BASE=$EKS_INSTANCE_DOMAIN_NAME
+    export K8S_CLUSTER_ROUTER_BASE EKS_INSTANCE_DOMAIN_NAME
+    aws::get_certificate "${EKS_INSTANCE_DOMAIN_NAME}"
+
+    initiate_rbac_eks_operator_deployment "${NAME_SPACE_RBAC}" "https://${K8S_CLUSTER_ROUTER_BASE}"
+    aws::configure_ingress_and_dns "${NAME_SPACE_RBAC}" "dh-ingress" "${EKS_INSTANCE_DOMAIN_NAME}"
+    testing::check_and_test "${RELEASE_NAME}" "${NAME_SPACE_RBAC}" "${PW_PROJECT_SHOWCASE_RBAC_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30
+    if deployment::keep; then
+      deployment::notice_kept "${NAME_SPACE_RBAC}" "https://${K8S_CLUSTER_ROUTER_BASE}"
+      deployment::notice_kept_dns_record "${EKS_INSTANCE_DOMAIN_NAME}"
+    else
+      aws::cleanup_dns_record "${EKS_INSTANCE_DOMAIN_NAME}"
+      cleanup_eks_deployment "${NAME_SPACE_RBAC}"
+    fi
+  fi
 }

@@ -29,6 +29,9 @@ Options:
   -i, --runner-image IMG  Override the e2e runner container image
                           (default: quay.io/rhdh-community/rhdh-e2e-runner:main)
   -s, --skip-tests        Deploy only, skip running tests
+  -d, --deployment TYPE   Deployment type for K8s jobs: showcase, showcase-rbac, or all
+                          (default: all). A single type is kept after the run for local
+                          test re-runs; "all" deletes both deployments (CI behaviour).
   -h, --help              Show this help message
 
 Examples:
@@ -47,14 +50,14 @@ Examples:
   # Deploy a PR image for host-side debugging
   ./local-run.sh -j pull-ci-redhat-developer-rhdh-main-e2e-ocp-helm --pr 4023 --skip-tests
 
-  # Run on AKS
-  ./local-run.sh -j periodic-ci-redhat-developer-rhdh-main-e2e-aks-helm-nightly -r rhdh/rhdh-hub-rhel10 -t next -s
+  # Deploy only showcase on AKS and keep it for local test re-runs
+  ./local-run.sh -j periodic-ci-redhat-developer-rhdh-main-e2e-aks-helm-nightly -r rhdh/rhdh-hub-rhel10 -t next -s -d showcase
 
-  # Run on EKS
-  ./local-run.sh -j periodic-ci-redhat-developer-rhdh-main-e2e-eks-helm-nightly -r rhdh/rhdh-hub-rhel10 -t next -s
+  # Deploy only showcase-rbac on EKS and keep it for local test re-runs
+  ./local-run.sh -j periodic-ci-redhat-developer-rhdh-main-e2e-eks-helm-nightly -r rhdh/rhdh-hub-rhel10 -t next -s -d showcase-rbac
 
-  # Run on GKE
-  ./local-run.sh -j periodic-ci-redhat-developer-rhdh-main-e2e-gke-helm-nightly -r rhdh/rhdh-hub-rhel10 -t next -s
+  # Run both deployments on GKE and delete them after the run
+  ./local-run.sh -j periodic-ci-redhat-developer-rhdh-main-e2e-gke-helm-nightly -r rhdh/rhdh-hub-rhel10 -t next -s -d all
 
   # Disconnected OCP (requires a real OpenShift cluster; uses internal image registry)
   ./local-run.sh -j periodic-ci-redhat-developer-rhdh-main-e2e-ocp-disconnected-operator-nightly -r rhdh-community/rhdh -t next -s
@@ -98,6 +101,14 @@ while [[ $# -gt 0 ]]; do
     -s | --skip-tests)
       CLI_SKIP_TESTS="true"
       shift
+      ;;
+    -d | --deployment)
+      if [[ -z "${2:-}" ]]; then
+        log::error "Option $1 requires a value: showcase, showcase-rbac, or all"
+        exit 1
+      fi
+      CLI_DEPLOYMENT_TYPE="$2"
+      shift 2
       ;;
     -h | --help)
       show_help
@@ -226,6 +237,7 @@ if [[ -n "$CLI_IMAGE_REPO" && -n "$CLI_TAG_NAME" ]]; then
   IMAGE_REPO="$CLI_IMAGE_REPO"
   TAG_NAME="$CLI_TAG_NAME"
   SKIP_TESTS="${CLI_SKIP_TESTS:-false}"
+  DEPLOYMENT_TYPE="${CLI_DEPLOYMENT_TYPE:-all}"
   log::info "Using CLI flags (non-interactive mode)"
   echo ""
 fi
@@ -237,11 +249,13 @@ if [[ "$CLI_MODE" == "false" && -f "$RUN_CONFIG_FILE" ]]; then
   echo "----------------------------------------"
   # shellcheck source=/dev/null
   source "$RUN_CONFIG_FILE"
-  echo "  JOB_NAME:   $JOB_NAME"
-  echo "  IMAGE:      ${IMAGE_REGISTRY}/${IMAGE_REPO}:${TAG_NAME}"
-  echo "  SKIP_TESTS: $SKIP_TESTS"
+  echo "  JOB_NAME:        $JOB_NAME"
+  echo "  IMAGE:           ${IMAGE_REGISTRY}/${IMAGE_REPO}:${TAG_NAME}"
+  echo "  SKIP_TESTS:      $SKIP_TESTS"
+  echo "  DEPLOYMENT_TYPE: ${DEPLOYMENT_TYPE:-all}"
   echo "----------------------------------------"
   echo ""
+  echo "Answer 'n' to change the job, image, deployment type, or run mode."
   read -r -p "Use previous configuration? [Y/n]: " use_prev_choice
   use_prev_choice=${use_prev_choice:-Y}
   if [[ "$use_prev_choice" =~ ^[Yy]$ ]]; then
@@ -396,6 +410,41 @@ if [[ "$CLI_MODE" == "false" && "$USE_PREVIOUS" == "false" ]]; then
   echo "Image: ${IMAGE_REGISTRY}/${IMAGE_REPO}:${TAG_NAME}"
   echo ""
 
+  # Deployment type selection (K8s jobs only; they share a single ingress)
+  if [[ "$JOB_NAME" == *aks* || "$JOB_NAME" == *eks* || "$JOB_NAME" == *gke* ]]; then
+    echo "Which deployment?"
+    if [[ "$SKIP_TESTS" == "true" ]]; then
+      echo "  1) Showcase - kept after the run (default)"
+      echo "  2) Showcase RBAC - kept after the run"
+      echo "  3) Both - deployed sequentially, then deleted (CI behaviour)"
+      echo ""
+      read -r -p "Enter choice [1]: " deployment_choice
+      deployment_choice=${deployment_choice:-1}
+
+      case "$deployment_choice" in
+        2) DEPLOYMENT_TYPE="showcase-rbac" ;;
+        3) DEPLOYMENT_TYPE="all" ;;
+        *) DEPLOYMENT_TYPE="showcase" ;;
+      esac
+    else
+      echo "  1) Both - sequential, deleted after the tests (default)"
+      echo "  2) Showcase only - kept after the tests"
+      echo "  3) Showcase RBAC only - kept after the tests"
+      echo ""
+      read -r -p "Enter choice [1]: " deployment_choice
+      deployment_choice=${deployment_choice:-1}
+
+      case "$deployment_choice" in
+        2) DEPLOYMENT_TYPE="showcase" ;;
+        3) DEPLOYMENT_TYPE="showcase-rbac" ;;
+        *) DEPLOYMENT_TYPE="all" ;;
+      esac
+    fi
+    echo ""
+  else
+    DEPLOYMENT_TYPE="all"
+  fi
+
   # Save configuration for next run
   mkdir -p "$(dirname "$RUN_CONFIG_FILE")"
   cat > "$RUN_CONFIG_FILE" << EOF
@@ -406,9 +455,23 @@ IMAGE_REGISTRY="$IMAGE_REGISTRY"
 IMAGE_REPO="$IMAGE_REPO"
 TAG_NAME="$TAG_NAME"
 SKIP_TESTS="$SKIP_TESTS"
+DEPLOYMENT_TYPE="$DEPLOYMENT_TYPE"
 EOF
   echo "Configuration saved to: $RUN_CONFIG_FILE"
   echo ""
+fi
+
+DEPLOYMENT_TYPE="${DEPLOYMENT_TYPE:-all}"
+case "$DEPLOYMENT_TYPE" in
+  all | showcase | showcase-rbac) ;;
+  *)
+    log::error "Invalid deployment type '${DEPLOYMENT_TYPE}'. Expected: all, showcase, showcase-rbac."
+    exit 1
+    ;;
+esac
+if [[ "$DEPLOYMENT_TYPE" != "all" && "$JOB_NAME" != *aks* && "$JOB_NAME" != *eks* && "$JOB_NAME" != *gke* ]]; then
+  log::error "-d/--deployment is only supported for K8s jobs (AKS, EKS, GKE): $JOB_NAME"
+  exit 1
 fi
 
 # Verify image exists (only supported for quay.io)
@@ -465,10 +528,11 @@ if [[ "$JOB_NAME" == *"disconnected"* ]]; then
 fi
 
 log::section "Configuration Summary"
-log::info "JOB_NAME:    $JOB_NAME"
-log::info "PLATFORM:    $CONTAINER_PLATFORM"
-log::info "IMAGE:       ${IMAGE_REGISTRY}/${IMAGE_REPO}:${TAG_NAME}"
-log::info "SKIP_TESTS:  $SKIP_TESTS"
+log::info "JOB_NAME:        $JOB_NAME"
+log::info "PLATFORM:        $CONTAINER_PLATFORM"
+log::info "IMAGE:           ${IMAGE_REGISTRY}/${IMAGE_REPO}:${TAG_NAME}"
+log::info "SKIP_TESTS:      $SKIP_TESTS"
+log::info "DEPLOYMENT_TYPE: $DEPLOYMENT_TYPE"
 if [[ "${DISCONNECTED}" == "true" ]]; then
   log::info "DISCONNECTED / LOCAL_DISCONNECTED: ${DISCONNECTED} / ${LOCAL_DISCONNECTED}"
 fi
@@ -502,7 +566,7 @@ echo ""
 
 CONTAINER_EXIT_CODE=0
 export CONTAINER_PLATFORM JOB_NAME IMAGE_REGISTRY IMAGE_REPO TAG_NAME
-export SKIP_TESTS DISCONNECTED LOCAL_DISCONNECTED RUNNER_IMAGE
+export SKIP_TESTS DEPLOYMENT_TYPE DISCONNECTED LOCAL_DISCONNECTED RUNNER_IMAGE
 # Cancellation signals every background job and waits for it to stop before
 # releasing the checkout lock. Drain the log before reporting the result.
 mkfifo "$RUN_LOCK_DIR/output"
@@ -544,9 +608,15 @@ if [[ "$CONTAINER_EXIT_CODE" -ne 0 ]]; then
 fi
 
 local_run::print_host_setup() {
+  local namespace_showcase=showcase
+  local namespace_rbac=showcase-rbac
+  if [[ "$CONTAINER_PLATFORM" != "ocp" && "$CONTAINER_PLATFORM" != "osd-gcp" && "$DEPLOYMENT_TYPE" != "all" ]]; then
+    namespace_showcase=showcase-k8s-ci-nightly
+    namespace_rbac=showcase-rbac-k8s-ci-nightly
+  fi
   log::info "Prepare host dependencies, namespaces, and cluster credentials:"
   echo "   yarn install"
-  echo "   export NAME_SPACE=showcase NAME_SPACE_RBAC=showcase-rbac NAME_SPACE_RUNTIME=showcase-runtime"
+  echo "   export NAME_SPACE=${namespace_showcase} NAME_SPACE_RBAC=${namespace_rbac} NAME_SPACE_RUNTIME=showcase-runtime"
   if [[ "$CONTAINER_PLATFORM" == "ocp" || "$CONTAINER_PLATFORM" == "osd-gcp" ]]; then
     echo '   K8S_CLUSTER_URL="$(oc whoami --show-server)" && export K8S_CLUSTER_URL'
     echo '   K8S_CLUSTER_TOKEN="$(oc create token rhdh-local-tester -n rhdh-local-test --duration=8h)" && export K8S_CLUSTER_TOKEN'
@@ -562,6 +632,14 @@ local_run::print_host_setup() {
 if [[ "$SKIP_TESTS" == "true" ]]; then
   log::section "Next Steps: Run Tests Locally (headed mode)"
   echo ""
+  if [[ "$CONTAINER_PLATFORM" != "ocp" && "$CONTAINER_PLATFORM" != "osd-gcp" ]]; then
+    if [[ "$DEPLOYMENT_TYPE" == "all" ]]; then
+      log::warn "DEPLOYMENT_TYPE=all deletes both K8s deployments after the run; use -d showcase or -d showcase-rbac to keep one."
+    else
+      log::info "Kept deployment: ${DEPLOYMENT_TYPE} (namespace, and the EKS DNS record if any, are left in place)."
+    fi
+    echo ""
+  fi
   local_run::print_host_setup
   log::info "Useful Playwright commands:"
   echo ""
