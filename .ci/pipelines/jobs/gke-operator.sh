@@ -59,8 +59,10 @@ handle_gke_operator() {
   fi
 
   if deployment::includes "${DEPLOYMENT_TYPE_SHOWCASE_RBAC}"; then
-    # Only one suite can hold the shared static IP; drop a leftover showcase namespace first.
-    namespace::delete "${NAME_SPACE}"
+    # Only one suite can hold the shared static IP; a kept deployment has to give way.
+    if deployment::keep; then
+      namespace::delete "${NAME_SPACE}"
+    fi
 
     initiate_rbac_gke_operator_deployment "${NAME_SPACE_RBAC}" "https://${K8S_CLUSTER_ROUTER_BASE}"
     testing::check_and_test "${RELEASE_NAME_RBAC}" "${NAME_SPACE_RBAC}" "${PW_PROJECT_SHOWCASE_RBAC_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30

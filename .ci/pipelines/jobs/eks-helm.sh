@@ -38,7 +38,8 @@ handle_eks_helm() {
   keycloak::deploy || return 1
 
   if deployment::includes "${DEPLOYMENT_TYPE_SHOWCASE}"; then
-    EKS_INSTANCE_DOMAIN_NAME=$(aws::generate_domain_name)
+    # Reuse the host of a kept deployment so its Route53 slot is not leaked.
+    EKS_INSTANCE_DOMAIN_NAME=$(aws::find_existing_domain "${NAME_SPACE}" "${NAME_SPACE_RBAC}" || aws::generate_domain_name)
     K8S_CLUSTER_ROUTER_BASE=$EKS_INSTANCE_DOMAIN_NAME
     export K8S_CLUSTER_ROUTER_BASE EKS_INSTANCE_DOMAIN_NAME
 
@@ -57,7 +58,8 @@ handle_eks_helm() {
   fi
 
   if deployment::includes "${DEPLOYMENT_TYPE_SHOWCASE_RBAC}"; then
-    EKS_INSTANCE_DOMAIN_NAME=$(aws::generate_domain_name)
+    # Reuse the host of a kept deployment so its Route53 slot is not leaked.
+    EKS_INSTANCE_DOMAIN_NAME=$(aws::find_existing_domain "${NAME_SPACE}" "${NAME_SPACE_RBAC}" || aws::generate_domain_name)
     K8S_CLUSTER_ROUTER_BASE=$EKS_INSTANCE_DOMAIN_NAME
     export K8S_CLUSTER_ROUTER_BASE EKS_INSTANCE_DOMAIN_NAME
     aws::get_certificate "${EKS_INSTANCE_DOMAIN_NAME}"

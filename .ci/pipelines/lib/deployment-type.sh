@@ -60,6 +60,13 @@ deployment::keep() {
 deployment::notice_kept() {
   local namespace=$1
   local url=$2
+  local state_file="${ARTIFACT_DIR:-/tmp}/kept-deployment.env"
+
+  {
+    echo "KEPT_DEPLOYMENT_TYPE=$(deployment::type)"
+    echo "KEPT_DEPLOYMENT_NAMESPACE=${namespace}"
+    echo "KEPT_DEPLOYMENT_URL=${url}"
+  } > "${state_file}"
 
   log::info "DEPLOYMENT_TYPE=$(deployment::type) keeps the deployment after the run."
   log::info "Namespace '${namespace}' kept at ${url}"

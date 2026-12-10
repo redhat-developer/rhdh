@@ -43,8 +43,10 @@ handle_aks_operator() {
   prepare_operator "3"
 
   if deployment::includes "${DEPLOYMENT_TYPE_SHOWCASE}"; then
-    # Only one suite can hold the shared ingress; drop a leftover RBAC namespace first.
-    namespace::delete "${NAME_SPACE_RBAC}"
+    # Only one suite can hold the shared ingress; a kept deployment has to give way.
+    if deployment::keep; then
+      namespace::delete "${NAME_SPACE_RBAC}"
+    fi
 
     initiate_aks_operator_deployment "${NAME_SPACE}" "https://${K8S_CLUSTER_ROUTER_BASE}"
     testing::check_and_test "${RELEASE_NAME}" "${NAME_SPACE}" "${PW_PROJECT_SHOWCASE_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30
@@ -56,7 +58,10 @@ handle_aks_operator() {
   fi
 
   if deployment::includes "${DEPLOYMENT_TYPE_SHOWCASE_RBAC}"; then
-    namespace::delete "${NAME_SPACE}"
+    # Only one suite can hold the shared ingress; a kept deployment has to give way.
+    if deployment::keep; then
+      namespace::delete "${NAME_SPACE}"
+    fi
 
     initiate_rbac_aks_operator_deployment "${NAME_SPACE_RBAC}" "https://${K8S_CLUSTER_ROUTER_BASE}"
     testing::check_and_test "${RELEASE_NAME}" "${NAME_SPACE_RBAC}" "${PW_PROJECT_SHOWCASE_RBAC_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30

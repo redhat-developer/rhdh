@@ -468,6 +468,25 @@ aws::generate_domain_name() {
   echo "${domain_name}"
 }
 
+# Print the host of an existing ingress that belongs to the EKS parent domain.
+# Kept local deployments retain their namespace and Route53 record; reusing that
+# host keeps the reserved slot instead of leaking it on every redeploy.
+# Args: namespace...
+aws::find_existing_domain() {
+  local namespace host
+  for namespace in "$@"; do
+    host=$(kubectl get ingress -n "${namespace}" \
+      -o jsonpath='{range .items[*]}{range .spec.rules[*]}{.host}{"\n"}{end}{end}' 2> /dev/null \
+      | awk -v suffix=".${AWS_EKS_PARENT_DOMAIN}" 'length($0) > length(suffix) && substr($0, length($0) - length(suffix) + 1) == suffix' \
+      | head -1 || true)
+    if [[ -n "${host}" ]]; then
+      echo "${host}"
+      return 0
+    fi
+  done
+  return 1
+}
+
 # ==============================================================================
 # ACM Certificate Management
 # ==============================================================================

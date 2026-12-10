@@ -88,7 +88,7 @@ Use Jira MCP tools to read the ticket. Extract:
 
 Refer to `docs/agents/knowledge/e2e-fix-workflow.md` for all mapping tables: job name to release branch, job name to platform and deployment method, job name to Playwright projects, release branch to image repo/tag, and job name to `local-run.sh` `-j` parameter. Those tables are the single source of truth and should not be duplicated here.
 
-When parsing a job name, apply those mapping tables to derive: release branch, platform, deployment method, Playwright projects, and `local-run.sh` flags (`-j`, `-r`, `-t`, `-s`, `-d`).
+When parsing a job name, apply those mapping tables to derive: release branch, platform, deployment method, Playwright projects, and `local-run.sh` flags (`-j`, `-r`, `-t`, `-s`). For K8s jobs, pick `-d` from the failing Playwright project in the build log, not from the job name: `showcase-k8s` → `showcase`, `showcase-rbac-k8s` → `showcase-rbac`.
 
 ## Fields Requiring Build Log Access
 
@@ -102,7 +102,8 @@ Not all output fields can be derived from the Prow URL alone. The following tabl
 | Platform | Job name pattern match | Yes |
 | Deployment method | Job name pattern match | Yes |
 | Playwright projects | Job name pattern match | Yes |
-| `local-run.sh` flags (`-j`, `-r`, `-t`, `-s`, `-d`) | Job name + release branch | Yes |
+| `local-run.sh` flags (`-j`, `-r`, `-t`, `-s`) | Job name + release branch | Yes |
+| `-d` (K8s only) | Failing Playwright project in the build log | No — requires build log |
 | GCS artifacts URL | Constructed from URL | Yes |
 | Test name | Build log Playwright output | No — requires build log |
 | Spec file | Build log Playwright output | No — requires build log |
@@ -188,10 +189,10 @@ Flag breakdown:
 | -s   | (no value)         | Deploy only, skip running tests                  |
 ```
 
-**K8s jobs (AKS, EKS, GKE)** — use `-s -d <type>` for deploy-only mode:
+**K8s jobs (AKS, EKS, GKE)** — use `-s -d <type>` for deploy-only mode. Pick the type from the failing Playwright project: `showcase-k8s` → `showcase`, `showcase-rbac-k8s` → `showcase-rbac`:
 ```
 cd e2e-tests
-./local-run.sh -j <full-job-name> -r <image-repo> -t <image-tag> -s -d showcase
+./local-run.sh -j <full-job-name> -r <image-repo> -t <image-tag> -s -d <showcase|showcase-rbac>
 
 Flag breakdown:
 | Flag | Value              | Reason                                           |
@@ -200,5 +201,5 @@ Flag breakdown:
 | -r   | <image-repo>       | Image repo derived from release branch <branch>  |
 | -t   | <image-tag>        | Image tag derived from release branch <branch>   |
 | -s   | (no value)         | Deploy only, skip running tests                  |
-| -d   | showcase           | Deployment type: showcase, showcase-rbac, or all |
+| -d   | <suite>            | Deployment type from the failing project's suite  |
 ```

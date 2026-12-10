@@ -133,7 +133,7 @@ Deploy without running tests so you can run specific tests manually:
 ./local-run.sh -j "$PROW_JOB_NAME" -r "$IMAGE_REPO" -t "$IMAGE_TAG" -s -d showcase-rbac
 ```
 
-A single `-d` type stays alive after the run, so you can re-run tests with `local-test.sh` against the same instance. `-d all` deploys both sequentially and deletes them, which leaves nothing to debug.
+A single `-d` type stays alive after the run, so you can re-run tests with `local-test.sh` against the same instance. On EKS the handler reuses the kept deployment's host, so repeated single-suite runs do not consume new Route53 slots. `-d all` deploys both sequentially and deletes them, which leaves nothing to debug.
 
 ### What local-run.sh Does
 

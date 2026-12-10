@@ -249,6 +249,10 @@ if [[ "$CLI_MODE" == "false" && -f "$RUN_CONFIG_FILE" ]]; then
   echo "----------------------------------------"
   # shellcheck source=/dev/null
   source "$RUN_CONFIG_FILE"
+  # An explicit -d wins over the saved configuration.
+  if [[ -n "${CLI_DEPLOYMENT_TYPE:-}" ]]; then
+    DEPLOYMENT_TYPE="$CLI_DEPLOYMENT_TYPE"
+  fi
   echo "  JOB_NAME:        $JOB_NAME"
   echo "  IMAGE:           ${IMAGE_REGISTRY}/${IMAGE_REPO}:${TAG_NAME}"
   echo "  SKIP_TESTS:      $SKIP_TESTS"
@@ -410,8 +414,11 @@ if [[ "$CLI_MODE" == "false" && "$USE_PREVIOUS" == "false" ]]; then
   echo "Image: ${IMAGE_REGISTRY}/${IMAGE_REPO}:${TAG_NAME}"
   echo ""
 
-  # Deployment type selection (K8s jobs only; they share a single ingress)
-  if [[ "$JOB_NAME" == *aks* || "$JOB_NAME" == *eks* || "$JOB_NAME" == *gke* ]]; then
+  # Deployment type selection (K8s jobs only; they share a single ingress).
+  # An explicit -d skips the prompt and wins over the interactive default.
+  if [[ -n "${CLI_DEPLOYMENT_TYPE:-}" ]]; then
+    DEPLOYMENT_TYPE="$CLI_DEPLOYMENT_TYPE"
+  elif [[ "$JOB_NAME" == *aks* || "$JOB_NAME" == *eks* || "$JOB_NAME" == *gke* ]]; then
     echo "Which deployment?"
     if [[ "$SKIP_TESTS" == "true" ]]; then
       echo "  1) Showcase - kept after the run (default)"
@@ -504,6 +511,18 @@ elif [[ "$JOB_NAME" == *"osd"* ]]; then
   CONTAINER_PLATFORM="osd-gcp"
 else
   CONTAINER_PLATFORM="ocp"
+fi
+
+# Host-side Playwright defaults: K8s jobs use Kubernetes-specific projects, and
+# several tests only take the K8s path when IS_OPENSHIFT is explicitly false.
+if [[ "$CONTAINER_PLATFORM" == "ocp" || "$CONTAINER_PLATFORM" == "osd-gcp" ]]; then
+  HOST_IS_OPENSHIFT="true"
+  HOST_PW_PROJECT_SHOWCASE="showcase"
+  HOST_PW_PROJECT_RBAC="showcase-rbac"
+else
+  HOST_IS_OPENSHIFT="false"
+  HOST_PW_PROJECT_SHOWCASE="showcase-k8s"
+  HOST_PW_PROJECT_RBAC="showcase-rbac-k8s"
 fi
 
 # Disconnected OCP local path: real OpenShift only; runner bootstraps MIRROR_* in-container.
@@ -616,7 +635,7 @@ local_run::print_host_setup() {
   fi
   log::info "Prepare host dependencies, namespaces, and cluster credentials:"
   echo "   yarn install"
-  echo "   export NAME_SPACE=${namespace_showcase} NAME_SPACE_RBAC=${namespace_rbac} NAME_SPACE_RUNTIME=showcase-runtime"
+  echo "   export IS_OPENSHIFT=${HOST_IS_OPENSHIFT} NAME_SPACE=${namespace_showcase} NAME_SPACE_RBAC=${namespace_rbac} NAME_SPACE_RUNTIME=showcase-runtime"
   if [[ "$CONTAINER_PLATFORM" == "ocp" || "$CONTAINER_PLATFORM" == "osd-gcp" ]]; then
     echo '   K8S_CLUSTER_URL="$(oc whoami --show-server)" && export K8S_CLUSTER_URL'
     echo '   K8S_CLUSTER_TOKEN="$(oc create token rhdh-local-tester -n rhdh-local-test --duration=8h)" && export K8S_CLUSTER_TOKEN'
@@ -644,20 +663,20 @@ if [[ "$SKIP_TESTS" == "true" ]]; then
   log::info "Useful Playwright commands:"
   echo ""
   echo "   # Run all tests for a project"
-  echo "   BASE_URL=<showcase-url> ./local-test.sh -- --project=showcase --headed"
-  echo "   BASE_URL=<rbac-url> ./local-test.sh -- --project=showcase-rbac --headed"
+  echo "   BASE_URL=<showcase-url> ./local-test.sh -- --project=${HOST_PW_PROJECT_SHOWCASE} --headed"
+  echo "   BASE_URL=<rbac-url> ./local-test.sh -- --project=${HOST_PW_PROJECT_RBAC} --headed"
   echo ""
   echo "   # Run a specific test file (use --workers=1 for sequential execution)"
-  echo "   BASE_URL=<rbac-url> ./local-test.sh -- --project=showcase-rbac --headed --workers=1 playwright/e2e/audit-log/auditor-rbac.spec.ts"
-  echo "   BASE_URL=<showcase-url> ./local-test.sh -- --project=showcase --headed --workers=1 playwright/e2e/guest-signin-happy-path.spec.ts"
+  echo "   BASE_URL=<rbac-url> ./local-test.sh -- --project=${HOST_PW_PROJECT_RBAC} --headed --workers=1 playwright/e2e/audit-log/auditor-rbac.spec.ts"
+  echo "   BASE_URL=<showcase-url> ./local-test.sh -- --project=${HOST_PW_PROJECT_SHOWCASE} --headed --workers=1 playwright/e2e/guest-signin-happy-path.spec.ts"
   echo ""
   echo "   # Run tests matching a pattern"
-  echo "   BASE_URL=<rbac-url> ./local-test.sh -- --project=showcase-rbac --headed --workers=1 -g \"role-read\""
-  echo "   BASE_URL=<showcase-url> ./local-test.sh -- --project=showcase --headed --workers=1 -g \"Verify Profile is Guest\""
+  echo "   BASE_URL=<rbac-url> ./local-test.sh -- --project=${HOST_PW_PROJECT_RBAC} --headed --workers=1 -g \"role-read\""
+  echo "   BASE_URL=<showcase-url> ./local-test.sh -- --project=${HOST_PW_PROJECT_SHOWCASE} --headed --workers=1 -g \"Verify Profile is Guest\""
   echo ""
   echo "   # Interactive UI mode"
-  echo "   BASE_URL=<showcase-url> ./local-test.sh -- --project=showcase --ui"
-  echo "   BASE_URL=<rbac-url> ./local-test.sh -- --project=showcase-rbac --ui"
+  echo "   BASE_URL=<showcase-url> ./local-test.sh -- --project=${HOST_PW_PROJECT_SHOWCASE} --ui"
+  echo "   BASE_URL=<rbac-url> ./local-test.sh -- --project=${HOST_PW_PROJECT_RBAC} --ui"
   echo ""
   log::info "Host reports: npx playwright show-report playwright-report"
   echo ""
@@ -666,19 +685,19 @@ else
   log::info "Test artifacts saved to: e2e-tests/.local-test/rhdh/.local-test/artifact_dir/"
   echo ""
   log::info "To view test reports:"
-  echo "   npx playwright show-report .local-test/rhdh/.local-test/artifact_dir/showcase"
+  echo "   npx playwright show-report .local-test/rhdh/.local-test/artifact_dir/${HOST_PW_PROJECT_SHOWCASE}"
   echo ""
   log::info "To re-run tests locally (headed mode):"
   local_run::print_host_setup
-  echo "   BASE_URL=<showcase-url> ./local-test.sh -- --project=showcase --headed"
+  echo "   BASE_URL=<showcase-url> ./local-test.sh -- --project=${HOST_PW_PROJECT_SHOWCASE} --headed"
   echo ""
 fi
 
 if [[ "$JOB_NAME" == pull-ci-*ocp*helm* ]]; then
   log::info "To reproduce the OCP Helm PR check on the host (CI workers and retries):"
   echo "   export JOB_NAME=\"$JOB_NAME\" IS_OPENSHIFT=true CONTAINER_PLATFORM=ocp"
-  echo "   CI=true BASE_URL=<showcase-url> ./local-test.sh -- --project=showcase"
-  echo "   CI=true BASE_URL=<rbac-url> ./local-test.sh -- --project=showcase-rbac"
+  echo "   CI=true BASE_URL=<showcase-url> ./local-test.sh -- --project=${HOST_PW_PROJECT_SHOWCASE}"
+  echo "   CI=true BASE_URL=<rbac-url> ./local-test.sh -- --project=${HOST_PW_PROJECT_RBAC}"
   echo "   # Add --retries=0 when investigating first-attempt failures."
   echo ""
 fi
