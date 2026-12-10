@@ -86,6 +86,23 @@ upgrade::exit_handler() {
   return "${exit_status}"
 }
 
+# Seeds the baseline catalog and snapshots it. The showcase-upgrade project checks
+# the snapshot after the upgrade; without one, that test fails instead of skipping.
+# Args: $1 - RHDH URL, $2 - artifacts subdirectory
+upgrade::capture_integrity() {
+  local url=$1 artifacts_subdir=$2
+  export UPGRADE_INTEGRITY_SNAPSHOT="${TMPDIR:-${DIR}}/upgrade-integrity-snapshot.json"
+  rm -f "${UPGRADE_INTEGRITY_SNAPSHOT}"
+  # TLS is not verified, like the readiness probe's curl --insecure.
+  if BASE_URL="${url}" NODE_TLS_REJECT_UNAUTHORIZED=0 node \
+    "${DIR}/../../e2e-tests/playwright/support/upgrade/integrity-cli.ts" \
+    capture "${UPGRADE_INTEGRITY_SNAPSHOT}"; then
+    common::save_artifact "${artifacts_subdir}/baseline" "${UPGRADE_INTEGRITY_SNAPSHOT}" || true
+  else
+    log::error "Capturing the baseline catalog failed; the upgrade data integrity test will fail"
+  fi
+}
+
 handle_ocp_helm_upgrade() {
   export NAME_SPACE="${NAME_SPACE:-showcase-upgrade-nightly}"
   export NAME_SPACE_POSTGRES_DB="${NAME_SPACE_POSTGRES_DB:-${NAME_SPACE}-postgres-external-db}"
@@ -159,6 +176,9 @@ handle_ocp_helm_upgrade() {
     return 1
   fi
   upgrade::save_phase_artifacts "baseline"
+
+  UPGRADE_PHASE="integrity-capture"
+  upgrade::capture_integrity "${url}" "${upgrade_artifacts_subdir}"
 
   local previous_postgres_major target_postgres_major
   UPGRADE_PHASE="postgres-version-check"
