@@ -781,20 +781,20 @@ arches:
     name: cryptsetup-libs
     evr: 2.8.6-2.el10
     sourcerpm: cryptsetup-2.8.6-2.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/c/cups-filesystem-2.4.10-18.el10_2.noarch.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/c/cups-filesystem-2.4.10-21.el10_3.noarch.rpm
     repoid: ubi-10-for-aarch64-baseos-rpms
-    size: 17340
-    checksum: sha256:0697e149e26f91499782eb9c756a0b4a5da3e9926df8e588384e8cf2e43ec00d
+    size: 16397
+    checksum: sha256:60a34a1760c1c95206bc7aee26d8f0943d1927e5c8af477c1263c338e7c696e1
     name: cups-filesystem
-    evr: 1:2.4.10-18.el10_2
-    sourcerpm: cups-2.4.10-18.el10_2.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/c/cups-libs-2.4.10-18.el10_2.aarch64.rpm
+    evr: 1:2.4.10-21.el10_3
+    sourcerpm: cups-2.4.10-21.el10_3.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/c/cups-libs-2.4.10-21.el10_3.aarch64.rpm
     repoid: ubi-10-for-aarch64-baseos-rpms
-    size: 271246
-    checksum: sha256:ba4ab811bab890e9d2771d344befc955fc579e2e23fce5111ae925ba01b5a5cc
+    size: 270782
+    checksum: sha256:0c6618bf2aa0c78a3b24fcf2d648a82bf6a85b940c30cd434d81eeff544fd7f8
     name: cups-libs
-    evr: 1:2.4.10-18.el10_2
-    sourcerpm: cups-2.4.10-18.el10_2.src.rpm
+    evr: 1:2.4.10-21.el10_3
+    sourcerpm: cups-2.4.10-21.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/c/curl-8.12.1-9.el10_3.aarch64.rpm
     repoid: ubi-10-for-aarch64-baseos-rpms
     size: 226549
@@ -2828,12 +2828,12 @@ arches:
     checksum: sha256:9b522e8cac43f0aeed4139309548678c446f8b2b1649fc91e0242d5ea5777ece
     name: cryptsetup
     evr: 2.8.6-2.el10
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/source/SRPMS/Packages/c/cups-2.4.10-18.el10_2.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/source/SRPMS/Packages/c/cups-2.4.10-21.el10_3.src.rpm
     repoid: ubi-10-for-aarch64-baseos-source-rpms
-    size: 8459623
-    checksum: sha256:b22a069452cb9bc8d3f5dc37fa97d3f7e786549919ad12436097c61a7350503b
+    size: 8462206
+    checksum: sha256:a278fb2b134db0995d1acfdb042cc67648218893bf1d0471b182bd383f821c96
     name: cups
-    evr: 1:2.4.10-18.el10_2
+    evr: 1:2.4.10-21.el10_3
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/source/SRPMS/Packages/c/curl-8.12.1-9.el10_3.src.rpm
     repoid: ubi-10-for-aarch64-baseos-source-rpms
     size: 2916747
