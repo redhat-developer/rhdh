@@ -3,19 +3,13 @@ import { test, expect, type Page } from "@support/coverage/test";
 import { resolveLocale } from "../e2e/localization/locale";
 import { signInAsGuest } from "../support/auth/guest-auth";
 import { getRhdhSidebarDrawer } from "../support/navigation/rhdh-sidebar-adapter";
-import { expectVisualMatch } from "../support/visual/screenshot";
+import { expectVisualMatch, parkPointer } from "../support/visual/screenshot";
 
 // Backstage keeps the sidebar pin in localStorage; unpinned renders collapsed.
 async function seedSidebarPinned(page: Page, pinned: boolean): Promise<void> {
   await page.addInitScript((value) => {
     window.localStorage.setItem("sidebarPinState", value);
   }, String(pinned));
-}
-
-// Keep the pointer off the sidebar, which expands on hover.
-async function parkPointer(page: Page): Promise<void> {
-  const viewport = page.viewportSize();
-  await page.mouse.move((viewport?.width ?? 1280) - 1, (viewport?.height ?? 800) - 1);
 }
 
 test.describe("Visual regression: app shell", () => {

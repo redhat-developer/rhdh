@@ -1,7 +1,12 @@
 import { defineConfig } from "@playwright/test";
 
 import base from "./playwright.local.config";
-import { harnessReporters, isCI } from "./playwright/support/local-harness-servers";
+import {
+  backendWebServer,
+  frontendWebServer,
+  harnessReporters,
+  isCI,
+} from "./playwright/support/local-harness-servers";
 
 // Visual regression (RHIDP-16227). Baselines come from the CI image's browser, so
 // outside CI a remote browser is required (local-harness/visual-browser.sh).
@@ -24,6 +29,13 @@ export default defineConfig({
   // Never write a missing baseline implicitly; only --update-snapshots renders one.
   updateSnapshots: "none",
   reporter: harnessReporters("local-visual"),
+  // Own servers: the backend adds the catalog entities the catalog screens show.
+  webServer: [
+    backendWebServer({ reuseExistingServer: false }, [
+      "e2e-tests/local-harness/app-config.visual.yaml",
+    ]),
+    frontendWebServer({ reuseExistingServer: false }),
+  ],
   // No {platform} suffix: one platform (the pinned image) renders every baseline.
   snapshotPathTemplate: "{testDir}/__screenshots__/{testFilePath}/{arg}{ext}",
   use: {

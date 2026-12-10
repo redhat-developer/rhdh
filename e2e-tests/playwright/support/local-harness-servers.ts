@@ -58,20 +58,29 @@ export const harnessReporters = (suffix: string): ReporterDescription[] => [
  * backendWebServer), so everything is prefixed with `../../` here rather than at
  * the call sites, where a path relative to the backend reads like a mistake.
  */
-export const harnessConfigArgs = (): string =>
+export const harnessConfigArgs = (extraConfigs: string[] = []): string =>
   [
-    "--config ../../app-config.yaml",
-    "--config ../../dynamic-plugins-root/app-config.dynamic-plugins.yaml",
-    "--config ../../app-config.local-e2e.yaml",
-  ].join(" ");
+    "../../app-config.yaml",
+    "../../dynamic-plugins-root/app-config.dynamic-plugins.yaml",
+    "../../app-config.local-e2e.yaml",
+    ...extraConfigs.map((config) => `../../${config}`),
+  ]
+    .map((config) => `--config ${config}`)
+    .join(" ");
 
 // Playwright declares TestConfigWebServer but does not export it, so the item
 // type is recovered from the config surface instead of imported.
 type WebServer = Extract<NonNullable<PlaywrightTestConfig["webServer"]>, unknown[]>[number];
 
-/** Mirrors packages/backend's `start` script (--require instrumentation) — keep in sync. */
-export const backendWebServer = (overrides?: Partial<WebServer>): WebServer => ({
-  command: `backstage-cli package start --require ./src/instrumentation.js ${harnessConfigArgs()}`,
+/**
+ * Mirrors packages/backend's `start` script (--require instrumentation) — keep in sync.
+ * `extraConfigs` (repo-root relative) are layered after the E2E overlay.
+ */
+export const backendWebServer = (
+  overrides?: Partial<WebServer>,
+  extraConfigs: string[] = [],
+): WebServer => ({
+  command: `backstage-cli package start --require ./src/instrumentation.js ${harnessConfigArgs(extraConfigs)}`,
   cwd: "../packages/backend",
   env: harnessProcessEnv,
   url: backendReadiness,

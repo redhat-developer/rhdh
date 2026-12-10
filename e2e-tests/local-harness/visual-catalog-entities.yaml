@@ -1,0 +1,81 @@
+# Catalog entities for the visual regression catalog screens (app-config.visual.yaml).
+# Fixed names, types and owners, so the catalog table renders the same rows each run.
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: payments
+  description: Card and invoice payments
+spec:
+  owner: group:default/team-a
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: payments-api
+  description: Charges cards and issues refunds
+  tags: [java, payments]
+spec:
+  type: service
+  lifecycle: production
+  owner: group:default/team-a
+  system: payments
+  providesApis: [payments-rest]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: invoice-worker
+  description: Renders and mails monthly invoices
+  tags: [python]
+spec:
+  type: service
+  lifecycle: experimental
+  owner: group:default/team-b
+  system: payments
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: checkout-web
+  description: Storefront checkout pages
+  tags: [react]
+spec:
+  type: website
+  lifecycle: production
+  owner: group:default/team-a
+  system: payments
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: money-utils
+  description: Currency formatting and rounding helpers
+spec:
+  type: library
+  lifecycle: deprecated
+  owner: group:default/team-b
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: payments-rest
+  description: Public payments REST API
+spec:
+  type: openapi
+  lifecycle: production
+  owner: group:default/team-a
+  system: payments
+  definition: |
+    openapi: 3.0.0
+    info:
+      title: Payments
+      version: 1.0.0
+    paths: {}
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: team-b
+spec:
+  type: team
+  children: []

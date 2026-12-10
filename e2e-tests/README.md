@@ -33,6 +33,10 @@ config is `playwright.local-visual.config.ts`.
   caret; `playwright/visual/screenshot.css` also hides scrollbars.
 - **No retries.** The visual run uses `retries: 0`, so a flaky screenshot fails
   instead of passing on a retry.
+- **Fixed catalog.** The visual run starts its own backend with
+  `local-harness/app-config.visual.yaml`, which adds the entities in
+  `local-harness/visual-catalog-entities.yaml`. Catalog screens read those, so add
+  entities there rather than in the shared harness catalog.
 
 ### Refreshing baselines after an intended UI change
 

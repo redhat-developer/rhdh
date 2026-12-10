@@ -39,16 +39,28 @@ async function waitForStablePaint(page: Page): Promise<void> {
   }, 10_000);
 }
 
-/** Compares `target` (default: the viewport) to the committed baseline `name`. */
+/** Moves the pointer to the bottom-right corner, off anything that reacts to hover. */
+export async function parkPointer(page: Page): Promise<void> {
+  const viewport = page.viewportSize();
+  await page.mouse.move((viewport?.width ?? 1280) - 1, (viewport?.height ?? 800) - 1);
+}
+
+/** A region of the viewport, in CSS pixels. */
+export type Clip = { x: number; y: number; width: number; height: number };
+
+/**
+ * Compares `target` (default: the viewport, or its `clip` region) to the
+ * committed baseline `name`.
+ */
 export async function expectVisualMatch(
   page: Page,
   name: string,
-  options: { target?: Locator } = {},
+  options: { target?: Locator; clip?: Clip } = {},
 ): Promise<void> {
   await waitForStablePaint(page);
   const mask = dynamicContentMasks(page);
   if (options.target === undefined) {
-    await expect(page).toHaveScreenshot(name, { mask });
+    await expect(page).toHaveScreenshot(name, { mask, clip: options.clip });
   } else {
     await expect(options.target).toHaveScreenshot(name, { mask });
   }
