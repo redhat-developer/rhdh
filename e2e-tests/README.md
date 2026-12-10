@@ -126,6 +126,10 @@ For automation or quick runs, use CLI flags to skip interactive prompts:
 # Disconnected Operator / Helm nightlies (requires a real OpenShift cluster)
 ./local-run.sh -j periodic-ci-redhat-developer-rhdh-main-e2e-ocp-disconnected-operator-nightly -r rhdh-community/rhdh -t next -s
 ./local-run.sh -j periodic-ci-redhat-developer-rhdh-main-e2e-ocp-disconnected-helm-nightly -r rhdh-community/rhdh -t next -s
+
+# Keep one K8s deployment for local debugging, then remove it and Keycloak
+./local-run.sh -j periodic-ci-redhat-developer-rhdh-main-e2e-eks-helm-nightly -r rhdh/rhdh-hub-rhel10 -t next -s -d showcase
+./local-run.sh --cleanup -j periodic-ci-redhat-developer-rhdh-main-e2e-eks-helm-nightly
 ```
 
 #### Local disconnected OCP smokes
@@ -143,7 +147,26 @@ Disconnected Operator and Helm nightlies can be started only via `local-run.sh` 
 | `-p, --pr`           | PR number (sets repo to `rhdh-community/rhdh`, tag to `pr-<number>`)               |
 | `-i, --runner-image` | Override the runner image (default: `quay.io/rhdh-community/rhdh-e2e-runner:main`) |
 | `-s, --skip-tests`   | Deploy only, skip running tests                                                    |
+| `-d, --deployment`   | K8s jobs only: `showcase`, `showcase-rbac`, or `all` (default); a single type is kept |
+| `-c, --cleanup`      | Delete the kept K8s namespaces and `rhdh-keycloak`, then exit without deploying    |
 | `-h, --help`         | Show help message                                                                  |
+
+#### Kept K8s deployments and Keycloak
+
+K8s jobs (AKS, EKS, GKE) share one ingress, so `-d showcase` or `-d showcase-rbac` keeps
+a single deployment after the run for local test re-runs; `-d all` deletes both. Keycloak
+(`rhdh-keycloak`) stays in every mode, because the RHDH instance needs it for sign-in and
+catalog ingestion.
+
+The next local run reuses a healthy Keycloak instead of recreating it: the namespace, its
+load balancer and the client secret survive, so the URL stays stable and the deployment
+does not wait for a new load balancer. Set `FORCE_KEYCLOAK_REDEPLOY=1` to recreate it after
+changing the realm users, `KEYCLOAK_USER_PASS`/`KEYCLOAK_USER2_PASS`, or `realm.json`.
+
+When you are done, run `--cleanup` with the same job name (or omit `-j` to reuse the saved
+configuration). It deletes the kept suite namespaces and `rhdh-keycloak`, and prints the
+EKS Route53 records that must be deleted separately. CI always recreates Keycloak and
+ignores these flags.
 
 ---
 

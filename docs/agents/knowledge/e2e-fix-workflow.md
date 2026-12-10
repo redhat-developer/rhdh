@@ -45,7 +45,7 @@ BRANCH=$(echo "$JOB_NAME" | grep -oE '\-rhdh-(main|release-[0-9]+\.[0-9]+)-' | s
 Use the **full Prow CI job name** directly as the `-j` parameter. Do NOT use shortened names.
 
 **OCP** (deploy-only with `-s`): `./local-run.sh -j "$JOB_NAME" -r "$REPO" -t "$TAG" -s`
-**K8s** (deploy one suite and keep it): `./local-run.sh -j "$JOB_NAME" -r "$REPO" -t "$TAG" -s -d <showcase|showcase-rbac>` — pick the suite from the failing Playwright project (`showcase-k8s` → `showcase`, `showcase-rbac-k8s` → `showcase-rbac`); `-d all` deploys both and deletes them
+**K8s** (deploy one suite and keep it): `./local-run.sh -j "$JOB_NAME" -r "$REPO" -t "$TAG" -s -d <showcase|showcase-rbac>` — pick the suite from the failing Playwright project (`showcase-k8s` → `showcase`, `showcase-rbac-k8s` → `showcase-rbac`); `-d all` deploys both and deletes them. The next local run reuses the kept Keycloak; remove the kept suite and Keycloak with `./local-run.sh --cleanup -j "$JOB_NAME"` when done.
 
 ### Release Branch → Image Repo and Tag
 

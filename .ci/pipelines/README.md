@@ -187,6 +187,11 @@ ephemeral cluster claimed by a CI job for investigation.
 - The EKS load balancer is annotated `internet-facing`, because the AWS Load Balancer Controller
   creates an internal NLB by default. On the long-lived GKE and EKS clusters the `rhdh-keycloak`
   namespace is deleted in cleanup, which releases the load balancer.
+- Local runs (`OPENSHIFT_CI != true`) reuse a healthy Keycloak instead of recreating it, so the
+  namespace, its load balancer and the client secret survive between runs and reruns skip the load
+  balancer provisioning. Set `FORCE_KEYCLOAK_REDEPLOY=1` to recreate it after changing the realm
+  users, their passwords, or `realm.json`. `local-run.sh --cleanup` removes the kept K8s namespaces
+  and `rhdh-keycloak` when the work is done; CI always recreates Keycloak.
 
 ---
 

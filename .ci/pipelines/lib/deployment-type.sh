@@ -70,7 +70,7 @@ deployment::notice_kept() {
 
   log::info "DEPLOYMENT_TYPE=$(deployment::type) keeps the deployment after the run."
   log::info "Namespace '${namespace}' kept at ${url}"
-  log::info "Remove it with: kubectl delete namespace ${namespace}"
+  log::info "Remove it with: kubectl delete namespace ${namespace} rhdh-keycloak"
 }
 
 # Log the Route53 record kept for an EKS deployment. The wildcard ACM

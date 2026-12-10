@@ -32,6 +32,9 @@ Options:
   -d, --deployment TYPE   Deployment type for K8s jobs: showcase, showcase-rbac, or all
                           (default: all). A single type is kept after the run for local
                           test re-runs; "all" deletes both deployments (CI behaviour).
+  -c, --cleanup           Delete the kept K8s deployment namespaces and the Keycloak
+                          namespace, then exit without deploying. Uses -j or the saved
+                          configuration to pick the platform.
   -h, --help              Show this help message
 
 Examples:
@@ -55,6 +58,9 @@ Examples:
 
   # Deploy only showcase-rbac on EKS and keep it for local test re-runs
   ./local-run.sh -j periodic-ci-redhat-developer-rhdh-main-e2e-eks-helm-nightly -r rhdh/rhdh-hub-rhel10 -t next -s -d showcase-rbac
+
+  # Remove the kept K8s deployment and Keycloak when you are done
+  ./local-run.sh --cleanup -j periodic-ci-redhat-developer-rhdh-main-e2e-eks-helm-nightly
 
   # Run both deployments on GKE and delete them after the run
   ./local-run.sh -j periodic-ci-redhat-developer-rhdh-main-e2e-gke-helm-nightly -r rhdh/rhdh-hub-rhel10 -t next -s -d all
@@ -110,6 +116,10 @@ while [[ $# -gt 0 ]]; do
       CLI_DEPLOYMENT_TYPE="$2"
       shift 2
       ;;
+    -c | --cleanup)
+      CLI_CLEANUP="true"
+      shift
+      ;;
     -h | --help)
       show_help
       ;;
@@ -161,6 +171,79 @@ trap local_run::cleanup EXIT
 trap 'local_run::interrupt 130' INT
 trap 'local_run::interrupt 143' TERM
 trap 'local_run::interrupt 129' HUP
+
+# Derive the platform from the job name; also used by the host-side cleanup.
+local_run::container_platform() {
+  case "$1" in
+    *aks*) echo "aks" ;;
+    *eks*) echo "eks" ;;
+    *gke*) echo "gke" ;;
+    *osd*) echo "osd-gcp" ;;
+    *) echo "ocp" ;;
+  esac
+}
+
+# Delete the namespaces a kept K8s deployment leaves behind, including Keycloak.
+# Runs on the host because it needs no secrets; the caller already holds the run lock.
+local_run::cleanup_kept() {
+  local namespaces=(showcase-k8s-ci-nightly showcase-rbac-k8s-ci-nightly rhdh-keycloak)
+  local ns host
+
+  if ! command -v kubectl > /dev/null 2>&1; then
+    log::error "kubectl is required for --cleanup."
+    exit 1
+  fi
+  if ! kubectl cluster-info > /dev/null 2>&1; then
+    log::error "Cannot reach the cluster; check your kubeconfig."
+    exit 1
+  fi
+
+  log::section "Removing kept K8s deployments"
+  log::info "Namespace deletion waits for the load balancers to be released."
+  if [[ "$CONTAINER_PLATFORM" == "eks" ]]; then
+    # The Route53 records outlive the namespaces that own them.
+    for ns in "${namespaces[@]}"; do
+      host=$(kubectl get ingress --namespace="$ns" \
+        -o jsonpath='{range .items[*]}{range .spec.rules[*]}{.host}{"\n"}{end}{end}' 2> /dev/null \
+        | sed '/^$/d' | head -1)
+      [[ -n "$host" ]] || continue
+      log::warn "Route53 record '${host}' stays reserved; delete it when the deployment is gone."
+    done
+  fi
+  for ns in "${namespaces[@]}"; do
+    if kubectl get namespace "$ns" > /dev/null 2>&1; then
+      log::info "Deleting namespace ${ns}"
+      kubectl delete namespace "$ns" --ignore-not-found
+    else
+      log::info "Namespace ${ns} does not exist, nothing to delete"
+    fi
+  done
+  log::success "Kept K8s deployments removed"
+}
+
+if [[ "${CLI_CLEANUP:-false}" == "true" ]]; then
+  if [[ -n "${CLI_JOB_NAME:-}" ]]; then
+    JOB_NAME="$CLI_JOB_NAME"
+  elif [[ -f "$RUN_CONFIG_FILE" ]]; then
+    # shellcheck source=/dev/null
+    source "$RUN_CONFIG_FILE"
+    JOB_NAME="${JOB_NAME:-}"
+  else
+    JOB_NAME=""
+  fi
+  if [[ -z "$JOB_NAME" ]]; then
+    log::error "--cleanup needs a job name: pass -j or run once without --cleanup first."
+    exit 1
+  fi
+  CONTAINER_PLATFORM=$(local_run::container_platform "$JOB_NAME")
+  if [[ "$CONTAINER_PLATFORM" == "ocp" || "$CONTAINER_PLATFORM" == "osd-gcp" ]]; then
+    log::error "--cleanup removes the kept K8s deployments; for ${CONTAINER_PLATFORM} jobs delete the namespaces with oc."
+    log::info "Keycloak lives in namespace rhdh-keycloak."
+    exit 1
+  fi
+  local_run::cleanup_kept
+  exit 0
+fi
 
 # ========== Prerequisites Check ==========
 PREREQ_FAILED=false
@@ -501,17 +584,7 @@ else
 fi
 
 # Derive CONTAINER_PLATFORM from JOB_NAME
-if [[ "$JOB_NAME" == *"aks"* ]]; then
-  CONTAINER_PLATFORM="aks"
-elif [[ "$JOB_NAME" == *"eks"* ]]; then
-  CONTAINER_PLATFORM="eks"
-elif [[ "$JOB_NAME" == *"gke"* ]]; then
-  CONTAINER_PLATFORM="gke"
-elif [[ "$JOB_NAME" == *"osd"* ]]; then
-  CONTAINER_PLATFORM="osd-gcp"
-else
-  CONTAINER_PLATFORM="ocp"
-fi
+CONTAINER_PLATFORM=$(local_run::container_platform "$JOB_NAME")
 
 # Host-side Playwright defaults: K8s jobs use Kubernetes-specific projects, and
 # several tests only take the K8s path when IS_OPENSHIFT is explicitly false.
@@ -644,6 +717,8 @@ local_run::print_host_setup() {
     echo '   K8S_CLUSTER_TOKEN="$(kubectl create token rhdh-local-tester -n rhdh-local-test --duration=8h)" && export K8S_CLUSTER_TOKEN'
   fi
   echo ""
+  log::info "Keycloak: namespace rhdh-keycloak is kept and reused on the next local run."
+  log::info "  Set FORCE_KEYCLOAK_REDEPLOY=1 to recreate it after changing realm users, passwords, or realm.json."
   log::info "Bitwarden prerequisites: ../docs/e2e-tests/managing-e2e-secrets.md"
   echo ""
 }
@@ -657,6 +732,10 @@ if [[ "$SKIP_TESTS" == "true" ]]; then
     else
       log::info "Kept deployment: ${DEPLOYMENT_TYPE} (namespace, and the EKS DNS record if any, are left in place)."
     fi
+    log::info "Remove the kept namespaces and Keycloak when done: ./local-run.sh --cleanup -j ${JOB_NAME}"
+    echo ""
+  else
+    log::info "Keycloak and the deployed namespaces stay on the cluster; delete them with oc when done."
     echo ""
   fi
   local_run::print_host_setup

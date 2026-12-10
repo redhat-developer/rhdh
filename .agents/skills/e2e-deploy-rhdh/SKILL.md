@@ -111,6 +111,8 @@ cd e2e-tests
 - `-t / --tag`: Image tag (e.g., `1.9`, `next`)
 - `-s / --skip-tests`: Deploy only, skip test execution. Works for OCP and K8s jobs; K8s jobs need `-d` to keep one deployment
 - `-d / --deployment TYPE`: Deployment type for K8s jobs: `showcase`, `showcase-rbac`, or `all` (default: `all`). K8s jobs share a single ingress, so only one deployment can be kept. A single type stays alive after the run (namespace, and the EKS DNS record, left in place) for local test re-runs; `all` keeps CI behaviour and deletes both deployments
+- `-c / --cleanup`: Delete the kept K8s suite namespaces and `rhdh-keycloak`, then exit without deploying. Use the same `-j` as the deployment, or omit it to reuse the saved configuration
+- `FORCE_KEYCLOAK_REDEPLOY=1`: Recreate `rhdh-keycloak` instead of reusing it (needed after changing the realm users, the `KEYCLOAK_USER_PASS`/`KEYCLOAK_USER2_PASS` secrets, or `realm.json`)
 
 **WARNING**: Do NOT use shortened job names like `nightly-ocp-helm` for `-j` — these do not match the glob patterns in `openshift-ci-tests.sh`.
 
@@ -134,6 +136,8 @@ Deploy without running tests so you can run specific tests manually:
 ```
 
 A single `-d` type stays alive after the run, so you can re-run tests with `local-test.sh` against the same instance. On EKS the handler reuses the kept deployment's host, so repeated single-suite runs do not consume new Route53 slots. `-d all` deploys both sequentially and deletes them, which leaves nothing to debug.
+
+Keycloak (`rhdh-keycloak`) stays in every mode. The next local run reuses a healthy Keycloak instead of recreating it, so the URL and client secret stay stable and no new load balancer is provisioned. Set `FORCE_KEYCLOAK_REDEPLOY=1` when the realm users or passwords change. Remove the kept resources with `./local-run.sh --cleanup -j "$PROW_JOB_NAME"` when you are done; CI always recreates Keycloak.
 
 ### What local-run.sh Does
 

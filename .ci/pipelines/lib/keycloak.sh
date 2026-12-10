@@ -32,11 +32,18 @@ export KEYCLOAK_USER KEYCLOAK_USER2
 #   renders. The user passwords come from the KEYCLOAK_USER_PASS and KEYCLOAK_USER2_PASS
 #   secrets. Exposed through a Route on OpenShift, a LoadBalancer Service elsewhere.
 #   Call once per cluster, before the first apply_yaml_files.
+#   Local runs reuse a healthy deployment so the namespace, its load balancer and the
+#   client secret survive between runs; FORCE_KEYCLOAK_REDEPLOY=1 recreates it. CI
+#   always recreates it.
 # Returns:
 #   0 - Keycloak serves the realm on its external URL
 #   1 - Failure
 keycloak::deploy() {
   common::require_vars "KEYCLOAK_USER_PASS" "KEYCLOAK_USER2_PASS" || return 1
+
+  if _keycloak::reuse; then
+    return 0
+  fi
 
   local ns="${KEYCLOAK_NAMESPACE}"
   local resources="${DIR}/resources/keycloak"
@@ -87,6 +94,63 @@ keycloak::deploy() {
     "curl -ksSf --connect-timeout 5 --max-time 10 '${base_url}/auth/realms/${KEYCLOAK_REALM}/.well-known/openid-configuration'" 60 10 \
     "Keycloak realm ${KEYCLOAK_REALM} is reachable at ${base_url}" || return 1
 
+  _keycloak::export_auth "${base_url}" "${client_secret}"
+}
+
+# Function: keycloak::delete
+# Description: Removes the Keycloak namespace (for long-lived clusters)
+keycloak::delete() {
+  namespace::delete "${KEYCLOAK_NAMESPACE}"
+}
+
+# Reuses a healthy Keycloak on local runs so the namespace, its load balancer and the
+# client secret survive between runs. A rerun then only re-applies RHDH. CI keeps the
+# clean delete/recreate flow, and FORCE_KEYCLOAK_REDEPLOY=1 opts out (needed after
+# changing the realm users, passwords or realm.json).
+# Returns:
+#   0 - Existing Keycloak reused and KEYCLOAK_AUTH_* exported
+#   1 - No reusable deployment; the caller deploys a fresh one
+_keycloak::reuse() {
+  if [[ "${OPENSHIFT_CI:-false}" == "true" ]]; then
+    return 1
+  fi
+  if [[ "${FORCE_KEYCLOAK_REDEPLOY:-}" == "1" || "${FORCE_KEYCLOAK_REDEPLOY:-}" == "true" ]]; then
+    log::info "FORCE_KEYCLOAK_REDEPLOY=${FORCE_KEYCLOAK_REDEPLOY} recreates Keycloak"
+    return 1
+  fi
+
+  local ns="${KEYCLOAK_NAMESPACE}"
+  if ! oc get namespace "${ns}" > /dev/null 2>&1; then
+    return 1
+  fi
+
+  local encoded_secret client_secret base_url
+  encoded_secret=$(oc get secret keycloak-env --namespace="${ns}" \
+    -o jsonpath='{.data.RHDH_CLIENT_SECRET}' 2> /dev/null) || return 1
+  client_secret=$(printf '%s' "${encoded_secret}" | base64 -d 2> /dev/null) || return 1
+  base_url=$(_keycloak::existing_base_url "${ns}") || return 1
+
+  if [[ -z "${client_secret}" || -z "${base_url}" ]] \
+    || ! curl -ksSf --connect-timeout 5 --max-time 10 \
+      "${base_url}/auth/realms/${KEYCLOAK_REALM}/.well-known/openid-configuration" > /dev/null; then
+    log::warn "Existing Keycloak in namespace ${ns} is not usable; recreating it"
+    return 1
+  fi
+
+  log::section "Reusing Keycloak in namespace ${ns}"
+  log::info "Keycloak serves realm ${KEYCLOAK_REALM} at ${base_url}; reusing its client secret."
+  log::info "Set FORCE_KEYCLOAK_REDEPLOY=1 to recreate it after changing realm users, passwords or realm.json."
+  _keycloak::export_auth "${base_url}" "${client_secret}"
+}
+
+# Exports the base64-encoded values secrets-rhdh-secrets.yaml renders.
+# Args:
+#   $1 - base_url
+#   $2 - client_secret
+_keycloak::export_auth() {
+  local base_url=$1
+  local client_secret=$2
+
   KEYCLOAK_AUTH_BASE_URL=$(common::base64_encode "${base_url}")
   KEYCLOAK_AUTH_CLIENTID=$(common::base64_encode "${KEYCLOAK_CLIENT_ID}")
   KEYCLOAK_AUTH_CLIENT_SECRET=$(common::base64_encode "${client_secret}")
@@ -96,10 +160,24 @@ keycloak::deploy() {
     KEYCLOAK_AUTH_LOGIN_REALM KEYCLOAK_AUTH_REALM
 }
 
-# Function: keycloak::delete
-# Description: Removes the Keycloak namespace (for long-lived clusters)
-keycloak::delete() {
-  namespace::delete "${KEYCLOAK_NAMESPACE}"
+# Prints the external base URL of an existing Keycloak, empty when unavailable.
+# Args:
+#   $1 - namespace
+_keycloak::existing_base_url() {
+  local ns=$1
+
+  if [[ "${IS_OPENSHIFT}" == "true" ]]; then
+    local host
+    host=$(oc get route keycloak --namespace="${ns}" -o jsonpath='{.spec.host}' 2> /dev/null) || return 1
+    [[ -n "${host}" ]] || return 1
+    echo "https://${host}"
+    return 0
+  fi
+
+  local address
+  address=$(_keycloak::lb_address "${ns}") || return 1
+  [[ -n "${address}" ]] || return 1
+  echo "http://${address}"
 }
 
 # Prints the load balancer hostname (AWS) or IP (Azure, GCP), empty until assigned.
