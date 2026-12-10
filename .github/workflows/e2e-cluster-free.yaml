@@ -133,7 +133,10 @@ jobs:
         id: diffs
         if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.visual.outcome == 'failure' }}
         working-directory: ./e2e-tests
-        run: echo "screens=$(node local-harness/visual-report.ts collect test-results visual-diffs)" >> "${GITHUB_OUTPUT}"
+        # Assigned first: inside echo, a failing collect would not fail the step.
+        run: |
+          screens=$(node local-harness/visual-report.ts collect test-results visual-diffs)
+          echo "screens=${screens}" >> "${GITHUB_OUTPUT}"
 
       - name: Upload visual diffs
         if: ${{ !cancelled() && steps.diffs.outputs.screens != '' && steps.diffs.outputs.screens != '[]' }}

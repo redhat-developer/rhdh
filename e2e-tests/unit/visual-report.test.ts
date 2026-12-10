@@ -53,6 +53,21 @@ describe("collectVisualDiffs", () => {
     ]);
   });
 
+  it("fails on a screenshot name the comment cannot link", () => {
+    touch(join(root, "test-results/t/Home_Dark-diff.png"));
+    expect(() => collectVisualDiffs(join(root, "test-results"), join(root, "out"))).toThrow(
+      /lower-case letters/u,
+    );
+  });
+
+  it("fails when two specs write the same screenshot name", () => {
+    touch(join(root, "test-results/a/home-dark-diff.png"));
+    touch(join(root, "test-results/b/home-dark-diff.png"));
+    expect(() => collectVisualDiffs(join(root, "test-results"), join(root, "out"))).toThrow(
+      /two specs/u,
+    );
+  });
+
   it("returns no screens when the run left no results", () => {
     expect(collectVisualDiffs(join(root, "missing"), join(root, "out"))).toEqual([]);
   });
@@ -68,6 +83,12 @@ describe("collectVisualDiffs", () => {
     );
     expect(run.status).toBe(0);
     expect(JSON.parse(run.stdout)).toEqual(["home-dark"]);
+  });
+
+  it("exits 2 on bad usage", () => {
+    const run = spawnSync(process.execPath, [cli, "upload"], { encoding: "utf8" });
+    expect(run.status).toBe(2);
+    expect(run.stderr).toContain("Usage");
   });
 });
 
@@ -86,7 +107,6 @@ describe("parseVisualReport", () => {
     ['{"pr":12,"outcome":"skipped"}', /outcome/u],
     ["[]", /outcome|number/u],
     ["null", /not an object/u],
-    [`{"pr":12,"outcome":"failure","x":"${"a".repeat(2000)}"}`, /too large/u],
   ])("rejects %s", (text, error) => {
     expect(() => parseVisualReport(text)).toThrow(error);
   });
@@ -155,8 +175,15 @@ describe("buildVisualComment", () => {
 
 type Call = { method: string; params: Record<string, unknown> };
 
-function scriptContext(options: { headSha?: string; comments?: unknown[] } = {}) {
+const ATTEMPT_START = "2026-12-10T10:00:00Z";
+// The run's artifacts as the REST API lists them, all from the current attempt.
+const listed = artifacts.map((artifact) => ({ ...artifact, created_at: "2026-12-10T10:05:00Z" }));
+
+function scriptContext(
+  options: { headSha?: string; comments?: unknown[]; artifacts?: unknown[] } = {},
+) {
   const calls: Call[] = [];
+  const reads: Call[] = [];
   const messages: string[] = [];
   const listComments = Symbol("listComments");
   const listArtifacts = Symbol("listArtifacts");
@@ -166,8 +193,11 @@ function scriptContext(options: { headSha?: string; comments?: unknown[] } = {})
   };
   const ctx: ScriptContext = {
     github: {
-      paginate: (route: unknown) =>
-        Promise.resolve(route === listComments ? (options.comments ?? []) : artifacts),
+      paginate: (route: unknown, params: Record<string, unknown>) => {
+        const comments = route === listComments;
+        reads.push({ method: comments ? "listComments" : "listArtifacts", params });
+        return Promise.resolve(comments ? (options.comments ?? []) : (options.artifacts ?? listed));
+      },
       rest: {
         actions: { listWorkflowRunArtifacts: listArtifacts },
         issues: {
@@ -176,8 +206,10 @@ function scriptContext(options: { headSha?: string; comments?: unknown[] } = {})
           updateComment: record("update"),
         },
         pulls: {
-          get: () =>
-            Promise.resolve({ data: { head: { sha: options.headSha ?? "abcdef1234567" } } }),
+          get: (params: Record<string, unknown>) => {
+            reads.push({ method: "getPull", params });
+            return Promise.resolve({ data: { head: { sha: options.headSha ?? "abcdef1234567" } } });
+          },
         },
       },
     },
@@ -185,10 +217,12 @@ function scriptContext(options: { headSha?: string; comments?: unknown[] } = {})
       repo: { owner: "o", repo: "r" },
       serverUrl: "https://github.com",
       payload: {
+        repository: { default_branch: "trunk" },
         workflow_run: {
           id: 9,
           head_sha: "abcdef1234567",
           html_url: "https://github.com/o/r/actions/runs/9",
+          run_started_at: ATTEMPT_START,
         },
       },
     },
@@ -198,7 +232,7 @@ function scriptContext(options: { headSha?: string; comments?: unknown[] } = {})
       },
     },
   };
-  return { ctx, calls, messages };
+  return { ctx, calls, reads, messages };
 }
 
 function report(outcome: string): string {
@@ -207,20 +241,46 @@ function report(outcome: string): string {
   return file;
 }
 
-const ours = { id: 77, body: `${COMMENT_MARKER}\nold`, user: { type: "Bot" } };
+const ours = { id: 77, body: `${COMMENT_MARKER}\nold`, user: { login: "github-actions[bot]" } };
 
 describe("postVisualComment", () => {
   it("creates the comment on a first failure", async () => {
-    const { ctx, calls } = scriptContext();
+    const { ctx, calls, reads } = scriptContext();
     await postVisualComment(ctx, report("failure"));
     expect(calls).toHaveLength(1);
     expect(calls[0]?.method).toBe("create");
     expect(calls[0]?.params).toMatchObject({ owner: "o", repo: "r", issue_number: 12 });
-    expect(String(calls[0]?.params.body)).toContain("sidebar-expanded-dark");
+    const body = String(calls[0]?.params.body);
+    expect(body).toContain("sidebar-expanded-dark");
+    expect(body).toContain("https://github.com/o/r/blob/trunk/e2e-tests/README.md#");
+    expect(reads).toEqual([
+      { method: "getPull", params: { owner: "o", repo: "r", pull_number: 12 } },
+      {
+        method: "listComments",
+        params: { owner: "o", repo: "r", issue_number: 12, per_page: 100 },
+      },
+      { method: "listArtifacts", params: { owner: "o", repo: "r", run_id: 9, per_page: 100 } },
+    ]);
+  });
+
+  it("links only the current attempt's images after a re-run", async () => {
+    const stale = { id: 99, name: "home-dark-diff.png", created_at: "2026-12-10T09:00:00Z" };
+    const { ctx, calls } = scriptContext({ artifacts: [...listed, stale] });
+    await postVisualComment(ctx, report("failure"));
+    const body = String(calls[0]?.params.body);
+    expect(body).toContain("sidebar-expanded-dark");
+    expect(body).not.toContain("home-dark");
+  });
+
+  it("leaves another bot's comment alone", async () => {
+    const other = { id: 5, body: `${COMMENT_MARKER} quoted`, user: { login: "other[bot]" } };
+    const { ctx, calls } = scriptContext({ comments: [other] });
+    await postVisualComment(ctx, report("failure"));
+    expect(calls.map((call) => call.method)).toEqual(["create"]);
   });
 
   it("updates its own comment instead of adding one", async () => {
-    const human = { id: 5, body: `quoting ${COMMENT_MARKER}`, user: { type: "User" } };
+    const human = { id: 5, body: `quoting ${COMMENT_MARKER}`, user: { login: "someone" } };
     const { ctx, calls } = scriptContext({ comments: [human, ours] });
     await postVisualComment(ctx, report("failure"));
     expect(calls).toHaveLength(1);
@@ -247,6 +307,14 @@ describe("postVisualComment", () => {
     await postVisualComment(ctx, report("failure"));
     expect(calls).toEqual([]);
     expect(messages.join("\n")).toContain("stale");
+  });
+
+  it("rejects an oversized result before reading it", async () => {
+    const file = join(root, "visual-report.json");
+    writeFileSync(file, JSON.stringify({ pr: 12, outcome: "failure", x: "a".repeat(2000) }));
+    const { ctx, calls } = scriptContext();
+    await expect(postVisualComment(ctx, file)).rejects.toThrow(/too large/u);
+    expect(calls).toEqual([]);
   });
 
   it("does nothing when the run has no visual result", async () => {

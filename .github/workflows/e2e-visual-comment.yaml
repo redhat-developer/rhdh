@@ -11,6 +11,11 @@ on:
     workflows: ["E2E Cluster-free"]
     types: [completed]
 
+# One run per PR branch at a time, so two runs cannot both create the comment.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
 permissions: {}
 
 jobs:

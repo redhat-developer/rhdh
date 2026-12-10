@@ -1,29 +1,27 @@
 #!/usr/bin/env node
 /**
  * Visual regression results on the pull request (RHIDP-19954).
- *
- *   node local-harness/visual-report.ts collect <test-results> <out-dir>
- *
- * `collect` runs in E2E Cluster-free: it copies each failed screenshot's expected,
- * actual and diff PNG to <out-dir>/<screen>-<kind>.png and prints the screens as
- * a JSON array, which the workflow uploads as one unzipped artifact per image.
- *
- * `postVisualComment` runs in the workflow_run commenter through actions/github-script.
- * It reads that run's artifacts as data only, so it is safe for fork pull requests.
- *
+ * `node local-harness/visual-report.ts collect <test-results> <out-dir>` runs in E2E
+ * Cluster-free and prints the failed screens as JSON. `postVisualComment` runs in the
+ * workflow_run commenter (actions/github-script) and reads that run's artifacts as data.
  * No package imports: the commenter loads this file from a sparse checkout.
  */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { basename, join } from "node:path";
 
 export const COMMENT_MARKER = "<!-- e2e-visual-regression -->";
-type Kind = "expected" | "actual" | "diff";
+const KINDS = ["expected", "actual", "diff"] as const;
+type Kind = (typeof KINDS)[number];
 
 function isKind(value: string | undefined): value is Kind {
-  return value === "expected" || value === "actual" || value === "diff";
+  return KINDS.some((kind) => kind === value);
 }
-const IMAGE = /^([a-z0-9][a-z0-9-]*)-(expected|actual|diff)\.png$/u;
+// What Playwright writes next to a failed screenshot, and the screen names we accept.
+const ANY_IMAGE = new RegExp(`-(${KINDS.join("|")})\\.png$`, "u");
+const IMAGE = new RegExp(`^([a-z0-9][a-z0-9-]*)-(${KINDS.join("|")})\\.png$`, "u");
 const REPORT_MAX_BYTES = 1024;
+// The comment links to README.md on the default branch.
+const README_ANCHOR = "e2e-tests/README.md#refreshing-baselines-after-an-intended-ui-change";
 
 function filesUnder(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -32,7 +30,11 @@ function filesUnder(dir: string): string[] {
   });
 }
 
-/** Copies the failed screenshots' images to `outDir`; returns the screens, sorted. */
+/**
+ * Copies the failed screenshots' images to `outDir`; returns the screens, sorted.
+ * Throws rather than drop an image: a screen name the comment cannot link, or the
+ * same name from two specs (the copy is flat).
+ */
 export function collectVisualDiffs(testResults: string, outDir: string): string[] {
   if (!existsSync(testResults)) {
     return [];
@@ -40,13 +42,20 @@ export function collectVisualDiffs(testResults: string, outDir: string): string[
   mkdirSync(outDir, { recursive: true });
   const screens = new Set<string>();
   for (const file of filesUnder(testResults)) {
-    const name = file.split("/").at(-1) ?? "";
-    const match = IMAGE.exec(name);
-    if (match === null) {
+    const name = basename(file);
+    if (!ANY_IMAGE.test(name)) {
       continue;
     }
-    copyFileSync(file, join(outDir, name));
-    screens.add(match[1] ?? "");
+    const screen = IMAGE.exec(name)?.[1];
+    if (screen === undefined) {
+      throw new Error(`Screenshot ${file}: use lower-case letters, digits and dashes in its name`);
+    }
+    const target = join(outDir, name);
+    if (existsSync(target)) {
+      throw new Error(`Screenshot ${name} comes from two specs; give each a unique name`);
+    }
+    copyFileSync(file, target);
+    screens.add(screen);
   }
   return [...screens].toSorted();
 }
@@ -55,9 +64,6 @@ export type VisualReport = { pr: number; outcome: "success" | "failure" };
 
 /** The run's visual result, validated: it comes from a pull request's run. */
 export function parseVisualReport(text: string): VisualReport {
-  if (text.length > REPORT_MAX_BYTES) {
-    throw new Error("visual-report.json is too large");
-  }
   const value: unknown = JSON.parse(text);
   if (typeof value !== "object" || value === null) {
     throw new Error("visual-report.json is not an object");
@@ -171,7 +177,10 @@ export type ScriptContext = {
   context: {
     repo: { owner: string; repo: string };
     serverUrl: string;
-    payload: { workflow_run: { id: number; head_sha: string; html_url: string } };
+    payload: {
+      repository: { default_branch: string };
+      workflow_run: { id: number; head_sha: string; html_url: string; run_started_at: string };
+    };
   };
   core: { info: (message: string) => void };
 };
@@ -185,20 +194,31 @@ function idOf(item: unknown): number | undefined {
   return isRecord(item) && typeof item.id === "number" ? item.id : undefined;
 }
 
-/** Whether `item` is a bot comment carrying the marker. */
+// The GITHUB_TOKEN identity that posts the comment.
+const COMMENT_AUTHOR = "github-actions[bot]";
+
+/** Whether `item` is this workflow's comment. */
 function isOurComment(item: unknown): boolean {
   return (
     isRecord(item) &&
     isRecord(item.user) &&
-    item.user.type === "Bot" &&
+    item.user.login === COMMENT_AUTHOR &&
     typeof item.body === "string" &&
     item.body.includes(COMMENT_MARKER)
   );
 }
 
-function toArtifact(item: unknown): Artifact[] {
+/**
+ * The artifact, if `item` is one from the attempt that started at `attemptStart`.
+ * A re-run lists every attempt's artifacts; older ones would link stale images.
+ */
+function toArtifact(item: unknown, attemptStart: string): Artifact[] {
   const id = idOf(item);
-  return id !== undefined && isRecord(item) && typeof item.name === "string"
+  return id !== undefined &&
+    isRecord(item) &&
+    typeof item.name === "string" &&
+    typeof item.created_at === "string" &&
+    item.created_at >= attemptStart
     ? [{ id, name: item.name }]
     : [];
 }
@@ -224,6 +244,9 @@ export async function postVisualComment(
   if (!existsSync(reportFile)) {
     core.info("The run has no visual result; nothing to comment.");
     return;
+  }
+  if (statSync(reportFile).size > REPORT_MAX_BYTES) {
+    throw new Error("visual-report.json is too large");
   }
   const report = parseVisualReport(readFileSync(reportFile, "utf8"));
   const run = context.payload.workflow_run;
@@ -251,11 +274,11 @@ export async function postVisualComment(
   });
   const body = buildVisualComment({
     outcome: report.outcome,
-    artifacts: artifacts.flatMap((item) => toArtifact(item)),
+    artifacts: artifacts.flatMap((item) => toArtifact(item, run.run_started_at)),
     runUrl: run.html_url,
     artifactUrl: (id) => `${run.html_url}/artifacts/${id}`,
     sha: run.head_sha,
-    readmeUrl: `${context.serverUrl}/${owner}/${repo}/blob/main/e2e-tests/README.md#refreshing-baselines-after-an-intended-ui-change`,
+    readmeUrl: `${context.serverUrl}/${owner}/${repo}/blob/${context.payload.repository.default_branch}/${README_ANCHOR}`,
   });
   if (existing === undefined) {
     await github.rest.issues.createComment({ owner, repo, issue_number: report.pr, body });
