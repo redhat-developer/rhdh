@@ -629,7 +629,7 @@ fi
 local_run::print_host_setup() {
   local namespace_showcase=showcase
   local namespace_rbac=showcase-rbac
-  if [[ "$CONTAINER_PLATFORM" != "ocp" && "$CONTAINER_PLATFORM" != "osd-gcp" && "$DEPLOYMENT_TYPE" != "all" ]]; then
+  if [[ "$CONTAINER_PLATFORM" != "ocp" && "$CONTAINER_PLATFORM" != "osd-gcp" ]]; then
     namespace_showcase=showcase-k8s-ci-nightly
     namespace_rbac=showcase-rbac-k8s-ci-nightly
   fi

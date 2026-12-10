@@ -63,9 +63,9 @@ deployment::notice_kept() {
   local state_file="${ARTIFACT_DIR:-/tmp}/kept-deployment.env"
 
   {
-    echo "KEPT_DEPLOYMENT_TYPE=$(deployment::type)"
-    echo "KEPT_DEPLOYMENT_NAMESPACE=${namespace}"
-    echo "KEPT_DEPLOYMENT_URL=${url}"
+    printf 'KEPT_DEPLOYMENT_TYPE=%q\n' "$(deployment::type)"
+    printf 'KEPT_DEPLOYMENT_NAMESPACE=%q\n' "${namespace}"
+    printf 'KEPT_DEPLOYMENT_URL=%q\n' "${url}"
   } > "${state_file}"
 
   log::info "DEPLOYMENT_TYPE=$(deployment::type) keeps the deployment after the run."
@@ -80,5 +80,5 @@ deployment::notice_kept_dns_record() {
   local domain_name=$1
 
   log::info "Route53 record '${domain_name}' is kept; delete it when the deployment is gone."
-  log::warn "Each kept EKS run reserves a new Route53 slot; stale records from earlier runs still hold slots."
+  log::warn "The record stays reserved until deleted; reruns reuse it only while a kept ingress still holds the host."
 }

@@ -41,8 +41,12 @@ handle_eks_operator() {
 
   if deployment::includes "${DEPLOYMENT_TYPE_SHOWCASE}"; then
     # EKS gives each suite its own hostname, so a kept deployment does not hold
-    # a shared ingress. Reuse its host to keep the reserved Route53 slot.
+    # a shared ingress. Reuse its host to keep the reserved Route53 slot, then
+    # drop a kept RBAC deployment so its ALB is not orphaned.
     EKS_INSTANCE_DOMAIN_NAME=$(aws::find_existing_domain "${NAME_SPACE}" "${NAME_SPACE_RBAC}" || aws::generate_domain_name)
+    if deployment::keep; then
+      namespace::delete "${NAME_SPACE_RBAC}"
+    fi
     K8S_CLUSTER_ROUTER_BASE=$EKS_INSTANCE_DOMAIN_NAME
     export K8S_CLUSTER_ROUTER_BASE EKS_INSTANCE_DOMAIN_NAME
     aws::get_certificate "${EKS_INSTANCE_DOMAIN_NAME}"
@@ -60,7 +64,11 @@ handle_eks_operator() {
   fi
 
   if deployment::includes "${DEPLOYMENT_TYPE_SHOWCASE_RBAC}"; then
+    # Reuse a kept host before deleting the other suite that owns it.
     EKS_INSTANCE_DOMAIN_NAME=$(aws::find_existing_domain "${NAME_SPACE}" "${NAME_SPACE_RBAC}" || aws::generate_domain_name)
+    if deployment::keep; then
+      namespace::delete "${NAME_SPACE}"
+    fi
     K8S_CLUSTER_ROUTER_BASE=$EKS_INSTANCE_DOMAIN_NAME
     export K8S_CLUSTER_ROUTER_BASE EKS_INSTANCE_DOMAIN_NAME
     aws::get_certificate "${EKS_INSTANCE_DOMAIN_NAME}"
