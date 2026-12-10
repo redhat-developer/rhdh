@@ -62,8 +62,10 @@ keycloak::deploy() {
     --from-literal=KEYCLOAK_USER2="${KEYCLOAK_USER2}" \
     --from-literal=KEYCLOAK_USER_PASS="${KEYCLOAK_USER_PASS}" \
     --from-literal=KEYCLOAK_USER2_PASS="${KEYCLOAK_USER2_PASS}" > /dev/null || return 1
+  local realm_checksum
+  realm_checksum=$(_keycloak::realm_checksum) || return 1
   oc annotate secret keycloak-env --namespace="${ns}" --overwrite \
-    "rhdh.test/realm-checksum=$(_keycloak::realm_checksum)" > /dev/null || return 1
+    "rhdh.test/realm-checksum=${realm_checksum}" > /dev/null || return 1
   common::create_configmap_from_file "keycloak-realm" "${ns}" "realm.json" "${resources}/realm.json" || return 1
   oc apply --namespace="${ns}" -f "${resources}/keycloak.yaml" || return 1
 
@@ -173,15 +175,22 @@ _keycloak::realm_inputs_match() {
     fi
   done
 
-  current_checksum=$(_keycloak::realm_checksum)
+  current_checksum=$(_keycloak::realm_checksum) || return 1
   recorded_checksum=$(printf '%s' "${secret_json}" \
     | jq -r '.metadata.annotations["rhdh.test/realm-checksum"] // empty')
-  [[ "${recorded_checksum}" == "${current_checksum}" ]]
+  [[ -n "${current_checksum}" && -n "${recorded_checksum}" && "${recorded_checksum}" == "${current_checksum}" ]]
 }
 
 # Prints the sha256 of the realm import file used for the current checkout.
+# Fails when the file cannot be read or the digest is not a sha256.
 _keycloak::realm_checksum() {
-  openssl dgst -sha256 "${DIR}/resources/keycloak/realm.json" | awk '{print $NF}'
+  local realm_file="${DIR}/resources/keycloak/realm.json"
+  local checksum
+
+  [[ -r "${realm_file}" ]] || return 1
+  checksum=$(openssl dgst -sha256 "${realm_file}" 2> /dev/null | awk '{print $NF}') || return 1
+  [[ "${checksum}" =~ ^[0-9a-f]{64}$ ]] || return 1
+  echo "${checksum}"
 }
 
 # Exports the base64-encoded values secrets-rhdh-secrets.yaml renders.

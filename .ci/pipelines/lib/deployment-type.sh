@@ -63,9 +63,9 @@ deployment::notice_kept() {
   local state_file="${ARTIFACT_DIR:-/tmp}/kept-deployment.env"
 
   {
-    printf 'KEPT_DEPLOYMENT_TYPE=%q\n' "$(deployment::type)"
-    printf 'KEPT_DEPLOYMENT_NAMESPACE=%q\n' "${namespace}"
-    printf 'KEPT_DEPLOYMENT_URL=%q\n' "${url}"
+    printf 'KEPT_DEPLOYMENT_TYPE=%s\n' "$(deployment::type)"
+    printf 'KEPT_DEPLOYMENT_NAMESPACE=%s\n' "${namespace}"
+    printf 'KEPT_DEPLOYMENT_URL=%s\n' "${url}"
   } > "${state_file}"
 
   log::info "DEPLOYMENT_TYPE=$(deployment::type) keeps the deployment after the run."
@@ -82,4 +82,20 @@ deployment::notice_kept_dns_record() {
 
   log::info "Route53 record '${domain_name}' is kept; delete it when the deployment is gone."
   log::warn "The record stays reserved until deleted; reruns reuse it only while a kept ingress still holds the host."
+}
+
+# Persist the EKS hostname before a suite switch. In keep mode a failure is fatal:
+# the switch deletes the old ingress that would otherwise be the only recovery record.
+# Args: domain_name, namespace
+deployment::remember_domain() {
+  local domain_name=$1 namespace=$2
+
+  if aws::remember_domain "${domain_name}" "${namespace}"; then
+    return 0
+  fi
+  if deployment::keep; then
+    log::error "Cannot remember the EKS hostname; refusing to switch the kept deployment."
+    return 1
+  fi
+  log::warn "Could not remember the EKS hostname; an interrupted switch may leak the Route53 slot."
 }

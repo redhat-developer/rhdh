@@ -188,6 +188,11 @@ ephemeral cluster claimed by a CI job for investigation.
 - The EKS load balancer is annotated `internet-facing`, because the AWS Load Balancer Controller
   creates an internal NLB by default. On the long-lived GKE and EKS clusters the `rhdh-keycloak`
   namespace is deleted in cleanup, which releases the load balancer.
+- Kept EKS deployments remember their Route53 hostname in the `rhdh-e2e-state` namespace (ConfigMap
+  `rhdh-eks-domain`), together with the owning suite namespace, parent zone and cluster. The
+  hostname is reused only by the same cluster and suite, so an interrupted suite switch cannot leak
+  or steal a slot. `local-run.sh --cleanup` deletes the CNAME from that trusted zone and then
+  removes the state; a failed deletion keeps the state for a retry.
 - Local runs (`OPENSHIFT_CI != true`) reuse a healthy Keycloak instead of recreating it, so the
   namespace, its load balancer and the client secret survive between runs and reruns skip the load
   balancer provisioning. The realm is re-imported automatically when the users, passwords or

@@ -39,6 +39,13 @@ else
 fi
 log::info "K8S_CLUSTER_URL: $K8S_CLUSTER_URL"
 
+# Record the verified target outside the work copy. --cleanup needs it even when a
+# later launch fails before the container writes its own state.
+LAST_RUN_FILE="$SCRIPT_DIR/.local-test/last-run.env"
+mkdir -p "$(dirname "$LAST_RUN_FILE")"
+printf 'JOB_NAME=%s\nK8S_CLUSTER_URL=%s\nDEPLOYMENT_TYPE=%s\n' \
+  "$JOB_NAME" "$K8S_CLUSTER_URL" "${DEPLOYMENT_TYPE:-all}" > "$LAST_RUN_FILE"
+
 log::section "Copying repo to work directory"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 WORK_DIR="$SCRIPT_DIR/.local-test/rhdh"

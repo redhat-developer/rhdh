@@ -137,7 +137,7 @@ Deploy without running tests so you can run specific tests manually:
 
 A single `-d` type stays alive after the run, so you can re-run tests with `local-test.sh` against the same instance. On EKS the handler reuses the kept deployment's host, so repeated single-suite runs do not consume new Route53 slots. `-d all` deploys both sequentially and deletes them, which leaves nothing to debug.
 
-Keycloak (`rhdh-keycloak`) stays in every mode. The next local run reuses a healthy Keycloak instead of recreating it, so the URL and client secret stay stable and no new load balancer is provisioned. Changes to the realm users, passwords or `realm.json` are detected and re-imported automatically; `FORCE_KEYCLOAK_REDEPLOY=1` forces a clean redeploy. Remove the kept resources with `./local-run.sh --cleanup -j "$PROW_JOB_NAME"` when you are done; CI always recreates Keycloak.
+Keycloak (`rhdh-keycloak`) stays in every mode. The next local run reuses a healthy Keycloak instead of recreating it, so the URL and client secret stay stable and no new load balancer is provisioned. Changes to the realm users, passwords or `realm.json` are detected and re-imported automatically; `FORCE_KEYCLOAK_REDEPLOY=1` forces a clean redeploy. The kept EKS hostname is recorded in the `rhdh-e2e-state` namespace, so an interrupted suite switch can reclaim its Route53 slot. Remove the kept resources with `./local-run.sh --cleanup -j "$PROW_JOB_NAME"` when you are done (K8s jobs only; delete OCP namespaces with `oc`); CI always recreates Keycloak.
 
 ### What local-run.sh Does
 

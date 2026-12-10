@@ -167,9 +167,12 @@ to force a clean redeploy.
 
 When you are done, run `--cleanup` with the same job name (or omit `-j` to reuse the saved
 configuration). It deletes the kept namespaces, `rhdh-keycloak`, the `rhdh-local-test`
-service account namespace and its cluster role binding. On EKS it also deletes the kept
-Route53 records when AWS credentials are available; otherwise it prints the reserved
-hostnames. CI always recreates Keycloak and ignores these flags.
+service account namespace and its cluster role binding. On EKS it deletes the kept CNAME
+from the trusted zone recorded in the `rhdh-e2e-state` namespace when AWS credentials are
+available; if the deletion fails, it keeps that state for a retry and prints the hostname.
+Without a trusted state (for example a deployment created before this state existed) it
+does not delete any DNS record and prints the ingress hostnames for manual cleanup. CI
+always recreates Keycloak and ignores these flags.
 
 ---
 

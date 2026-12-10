@@ -44,7 +44,7 @@ handle_eks_operator() {
     # a shared ingress. Reuse its host to keep the reserved Route53 slot, then
     # drop a kept RBAC deployment so its ALB is not orphaned.
     EKS_INSTANCE_DOMAIN_NAME=$(aws::find_existing_domain "${NAME_SPACE}" "${NAME_SPACE_RBAC}" || aws::generate_domain_name)
-    aws::remember_domain "${EKS_INSTANCE_DOMAIN_NAME}" || log::warn "Could not remember the EKS hostname; an interrupted suite switch may leak the Route53 slot."
+    deployment::remember_domain "${EKS_INSTANCE_DOMAIN_NAME}" "${NAME_SPACE}" || return 1
     if deployment::keep; then
       namespace::delete "${NAME_SPACE_RBAC}"
     fi
@@ -68,7 +68,7 @@ handle_eks_operator() {
   if deployment::includes "${DEPLOYMENT_TYPE_SHOWCASE_RBAC}"; then
     # Reuse a kept host before deleting the other suite that owns it.
     EKS_INSTANCE_DOMAIN_NAME=$(aws::find_existing_domain "${NAME_SPACE}" "${NAME_SPACE_RBAC}" || aws::generate_domain_name)
-    aws::remember_domain "${EKS_INSTANCE_DOMAIN_NAME}" || log::warn "Could not remember the EKS hostname; an interrupted suite switch may leak the Route53 slot."
+    deployment::remember_domain "${EKS_INSTANCE_DOMAIN_NAME}" "${NAME_SPACE_RBAC}" || return 1
     if deployment::keep; then
       namespace::delete "${NAME_SPACE}"
     fi

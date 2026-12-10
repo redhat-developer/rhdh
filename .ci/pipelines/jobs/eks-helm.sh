@@ -42,7 +42,7 @@ handle_eks_helm() {
     EKS_INSTANCE_DOMAIN_NAME=$(aws::find_existing_domain "${NAME_SPACE}" "${NAME_SPACE_RBAC}" || aws::generate_domain_name)
     K8S_CLUSTER_ROUTER_BASE=$EKS_INSTANCE_DOMAIN_NAME
     export K8S_CLUSTER_ROUTER_BASE EKS_INSTANCE_DOMAIN_NAME
-    aws::remember_domain "${EKS_INSTANCE_DOMAIN_NAME}" || log::warn "Could not remember the EKS hostname; an interrupted suite switch may leak the Route53 slot."
+    deployment::remember_domain "${EKS_INSTANCE_DOMAIN_NAME}" "${NAME_SPACE}" || return 1
 
     aws::get_certificate "${EKS_INSTANCE_DOMAIN_NAME}"
 
@@ -64,7 +64,7 @@ handle_eks_helm() {
     EKS_INSTANCE_DOMAIN_NAME=$(aws::find_existing_domain "${NAME_SPACE}" "${NAME_SPACE_RBAC}" || aws::generate_domain_name)
     K8S_CLUSTER_ROUTER_BASE=$EKS_INSTANCE_DOMAIN_NAME
     export K8S_CLUSTER_ROUTER_BASE EKS_INSTANCE_DOMAIN_NAME
-    aws::remember_domain "${EKS_INSTANCE_DOMAIN_NAME}" || log::warn "Could not remember the EKS hostname; an interrupted suite switch may leak the Route53 slot."
+    deployment::remember_domain "${EKS_INSTANCE_DOMAIN_NAME}" "${NAME_SPACE_RBAC}" || return 1
     aws::get_certificate "${EKS_INSTANCE_DOMAIN_NAME}"
 
     initiate_rbac_eks_helm_deployment
