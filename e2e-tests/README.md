@@ -14,6 +14,54 @@ real RHDH image) lives in
 [rhdh-plugin-export-overlays](https://github.com/redhat-developer/rhdh-plugin-export-overlays),
 as the `release-plugin-sanity.yaml` workflow.
 
+## Visual Regression
+
+Screenshot comparisons run on the
+[cluster-free harness](../docs/e2e-tests/local-e2e-harness.md), in the
+`E2E Cluster-free` workflow (PRs, pushes and nightly). Specs live in
+`playwright/visual/`, baselines in `playwright/visual/__screenshots__/`, and the
+config is `playwright.local-visual.config.ts`.
+
+- **Platform pinning.** A baseline is only valid for the browser that rendered it.
+  Baselines are rendered by the Playwright image the workflow job runs in
+  (`mcr.microsoft.com/playwright`, pinned by digest). Outside CI the config refuses
+  to run without a remote browser, which `e2e:local:visual:container` starts in
+  that image.
+- **Masking.** Timestamps, avatars and counters are masked for every screenshot by
+  `expectVisualMatch` in `playwright/support/visual/screenshot.ts`. Add dynamic
+  content there, not as a per-spec mask. The config disables animations and the
+  caret; `playwright/visual/screenshot.css` also hides scrollbars.
+- **No retries.** The visual run uses `retries: 0`, so a flaky screenshot fails
+  instead of passing on a retry.
+
+### Refreshing baselines after an intended UI change
+
+When a visual check fails on a screenshot mismatch or a missing baseline (a new
+spec), the workflow renders those baselines in the same container and uploads the
+full set as the `visual-baselines` artifact. Review the diff in the
+`playwright-report-local-visual` artifact first, then replace the baselines with it
+from the repository root (`gh run download` refuses to overwrite files):
+
+```bash
+rm -rf e2e-tests/playwright/visual/__screenshots__ &&
+  gh run download <run-id> -n visual-baselines -D e2e-tests/playwright/visual/__screenshots__
+```
+
+### Running locally
+
+Populate the harness first (see the harness doc), then run the browser in the CI
+image with Docker or Podman. The harness servers run on the host:
+
+```bash
+yarn --cwd e2e-tests e2e:local:visual:container                      # compare
+yarn --cwd e2e-tests e2e:local:visual:container --update-snapshots   # re-render (amd64 only)
+```
+
+The container uses the host's native architecture, because Chromium crashes under
+amd64 emulation. CI renders on amd64, so on an arm64 machine, such as Apple
+Silicon, the script refuses `--update-snapshots`; take the baselines from the CI
+artifact.
+
 ## Local Test Runner
 
 This directory contains scripts to run e2e tests locally against an OpenShift cluster.

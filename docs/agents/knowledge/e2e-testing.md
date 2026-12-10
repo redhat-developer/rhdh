@@ -239,6 +239,10 @@ Playwright configuration (`e2e-tests/playwright.config.ts`):
 - **Screenshots**: Enabled for all tests
 - **Trace**: Retain on failure
 
+Visual regression (`e2e-tests/playwright.local-visual.config.ts`) runs on the cluster-free
+harness with retries 0 and never writes missing baselines. See `e2e-tests/README.md` for the
+refresh workflow.
+
 ## CI/CD Infrastructure
 
 ### OpenShift CI Overview

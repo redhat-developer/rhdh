@@ -10,6 +10,7 @@ void shellcheck;
 /** POM and helper methods that perform assertions on behalf of E2E specs. */
 const playwrightAssertFunctions = [
   "expect",
+  "expectVisualMatch",
   "toPass",
   "verifyHeading",
   "verifyWelcomeHeading",
