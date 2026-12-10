@@ -134,7 +134,10 @@ export function buildVisualComment(input: CommentInput): string {
     "",
   ];
   if (screens.size === 0) {
-    lines.push("No screenshot differs: the check failed for another reason. See the report.");
+    // A missing baseline writes no image, so a new screen lands here too.
+    lines.push(
+      "No screenshot differs from its baseline: a new screen has none yet, or another failure. See the report.",
+    );
   } else {
     lines.push("| Screen | Expected | Actual | Diff |", "|---|---|---|---|");
     for (const [screen, images] of screens) {
@@ -142,7 +145,6 @@ export function buildVisualComment(input: CommentInput): string {
         `| \`${screen}\` | ${link("expected", images.expected, input)} | ${link("actual", images.actual, input)} | ${link("diff", images.diff, input)} |`,
       );
     }
-    lines.push("", "A screen with no expected image has no baseline yet.");
   }
   const report = byName.get("playwright-report-local-visual");
   const baselines = byName.get("visual-baselines");
