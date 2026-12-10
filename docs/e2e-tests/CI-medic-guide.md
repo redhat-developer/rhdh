@@ -469,7 +469,7 @@ Tests on AWS Elastic Kubernetes Service. See [`eks-helm.sh`](../../.ci/pipelines
 
 **Platform specifics** (DNS/cert logic in [`aws.sh`](../../.ci/pipelines/cluster/eks/aws.sh)):
 - **Dynamic DNS**: Generates domain names (`eks-ci-{N}.{region}.{parent-domain}`), tries up to 50 numbers
-- **AWS Certificate Manager**: Requests/retrieves SSL certificates per domain. DNS validation with Route53.
+- **AWS Certificate Manager**: One wildcard certificate per region (`*.{region}.{parent-domain}`) shared by all slots. A new one is requested (DNS validation with Route53) when none stays valid for at least two more days, and expired or failed ones are deleted.
 - **ALB ingress controller**: AWS Application Load Balancer with SSL redirect -- see [`eks-operator-ingress.yaml`](../../.ci/pipelines/cluster/eks/manifest/eks-operator-ingress.yaml)
 - **External DNS**: Automatically creates Route53 records from ingress annotations
 
