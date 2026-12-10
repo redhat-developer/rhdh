@@ -37,6 +37,18 @@ config is `playwright.local-visual.config.ts`.
   `local-harness/app-config.visual.yaml`, which adds the entities in
   `local-harness/visual-catalog-entities.yaml`. Catalog screens read those, so add
   entities there rather than in the shared harness catalog.
+- **Prebuilt TechDocs.** The same config serves the TechDocs site in
+  `local-harness/visual-techdocs`, so the suite never builds docs. After editing
+  `local-harness/visual-techdocs-src`, regenerate it with the pinned image, then
+  drop what the reader does not load (scripts, search, source maps) and set
+  `build_timestamp` to 0 and `files` to what is left in `techdocs_metadata.json`:
+
+  ```bash
+  npx @techdocs/cli@1.15.0 generate --no-pull \
+    --source-dir e2e-tests/local-harness/visual-techdocs-src \
+    --output-dir e2e-tests/local-harness/visual-techdocs/default/component/payments-api \
+    --docker-image docker.io/spotify/techdocs@sha256:b70939da3f12f3c539a584288a5809ee3cc71ad59c5fe0ebd29eac69a84d2be2
+  ```
 
 ### Refreshing baselines after an intended UI change
 

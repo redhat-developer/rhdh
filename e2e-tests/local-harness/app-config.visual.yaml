@@ -1,5 +1,5 @@
 # Visual regression only (playwright.local-visual.config.ts): adds a fixed set of
-# catalog entities for the catalog screens. Kept out of the main harness so its
+# catalog entities for the catalog screens, and serves a prebuilt TechDocs site. Kept out of the main harness so its
 # specs keep their empty-catalog home page. Arrays replace on merge, so the
 # guest ownership location from app-config.local-e2e.yaml is repeated here.
 catalog:
@@ -12,3 +12,12 @@ catalog:
       target: ../../e2e-tests/local-harness/visual-catalog-entities.yaml
       rules:
         - allow: [Component, API, System, Group]
+
+# The site under visual-techdocs is generated from visual-techdocs-src (README),
+# so no docs build runs during the suite.
+techdocs:
+  builder: external
+  publisher:
+    type: local
+    local:
+      publishDirectory: ../../e2e-tests/local-harness/visual-techdocs
