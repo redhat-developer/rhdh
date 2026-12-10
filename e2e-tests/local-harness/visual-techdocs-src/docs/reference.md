@@ -1,6 +1,6 @@
 # Reference
 
-| Field | Type |
-|---|---|
-| amount | integer |
-| currency | string |
+| Field    | Type    |
+| -------- | ------- |
+| amount   | integer |
+| currency | string  |

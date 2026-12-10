@@ -5,3 +5,4 @@ coverage
 *.yaml
 .yarn
 packages/app/src/build-metadata.json
+e2e-tests/local-harness/visual-techdocs

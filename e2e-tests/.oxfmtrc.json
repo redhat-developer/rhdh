@@ -1,5 +1,9 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "sortImports": true,
-  "ignorePatterns": [".local-test", "coverage"]
+  "ignorePatterns": [
+    ".local-test",
+    "coverage",
+    "local-harness/visual-techdocs"
+  ]
 }
