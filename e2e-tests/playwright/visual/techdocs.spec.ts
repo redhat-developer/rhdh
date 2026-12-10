@@ -16,13 +16,17 @@ describeInBothThemes("TechDocs", "techdocs", (colorScheme) => {
         .getByRole("navigation", { name: "Table of contents" })
         .getByRole("link", { name: "Support", exact: true }),
     ]);
-    // The reader places the table of contents after the page renders; until then
-    // it can sit over the header. Both columns start level once it is placed.
+    // The reader sets the sidebars' top once, then only on scroll or resize, so a
+    // header that grows later leaves the table of contents over it. A resize makes
+    // it measure again; both columns start level once it is placed.
     const top = async (name: string): Promise<number> =>
       (await guestPage.getByRole("navigation", { name, exact: true }).boundingBox())?.y ??
       Number.NaN;
     await expect
-      .poll(async () => Math.abs((await top("Table of contents")) - (await top("Navigation"))))
+      .poll(async () => {
+        await guestPage.evaluate(() => window.dispatchEvent(new Event("resize")));
+        return Math.abs((await top("Table of contents")) - (await top("Navigation")));
+      })
       .toBeLessThan(2);
     await parkPointer(guestPage);
 
