@@ -64,7 +64,7 @@
     "app": "workspace:*",
     "better-sqlite3": "13.0.3",
     "express": "4.22.3",
-    "mongodb": "7.6.0",
+    "mongodb": "7.8.0",
     "winston": "3.14.2"
   },
   "devDependencies": {
