@@ -48,25 +48,29 @@ export function isValidJSONTranslation(json: Record<string, any>): boolean {
   );
 }
 
-const DANGEROUS_MERGE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-
 export function deepMergeTranslations(
   target: Record<string, any>,
   source: Record<string, any>,
 ): Record<string, any> {
   for (const key of Object.keys(source)) {
-    // Customer-mounted catalogs must not be able to pollute Object.prototype.
-    if (DANGEROUS_MERGE_KEYS.has(key)) {
+    // Customer-mounted catalogs must not pollute Object.prototype.
+    // Inline equality checks (not a Set) so CodeQL recognizes the sanitizer.
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
       continue;
     }
-    if (
-      source[key] &&
-      typeof source[key] === 'object' &&
-      !Array.isArray(source[key])
-    ) {
-      target[key] = deepMergeTranslations(target[key] || {}, source[key]);
+
+    const sourceValue = source[key];
+    if (isPlainObject(sourceValue)) {
+      // Only recurse into own properties of the destination so prototype-chain
+      // values cannot be reached through recursive merge.
+      const targetValue =
+        Object.prototype.hasOwnProperty.call(target, key) &&
+        isPlainObject(target[key])
+          ? target[key]
+          : {};
+      target[key] = deepMergeTranslations(targetValue, sourceValue);
     } else {
-      target[key] = source[key];
+      target[key] = sourceValue;
     }
   }
   return target;
