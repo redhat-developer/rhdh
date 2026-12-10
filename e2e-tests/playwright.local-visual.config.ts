@@ -8,6 +8,9 @@ import {
   isCI,
 } from "./playwright/support/local-harness-servers";
 
+// Repo-root relative: fixed catalog entities and a prebuilt TechDocs site.
+const VISUAL_APP_CONFIG = "e2e-tests/local-harness/app-config.visual.yaml";
+
 // Visual regression (RHIDP-16227). Baselines come from the CI image's browser, so
 // outside CI a remote browser is required (local-harness/visual-browser.sh).
 const endpoint = process.env.PW_TEST_CONNECT_WS_ENDPOINT;
@@ -29,12 +32,11 @@ export default defineConfig({
   // Never write a missing baseline implicitly; only --update-snapshots renders one.
   updateSnapshots: "none",
   reporter: harnessReporters("local-visual"),
-  // Own servers: the backend adds the catalog entities the catalog screens show.
+  // Own servers with the visual catalog and TechDocs config; both read it, since
+  // techdocs.builder is frontend-visible.
   webServer: [
-    backendWebServer({ reuseExistingServer: false }, [
-      "e2e-tests/local-harness/app-config.visual.yaml",
-    ]),
-    frontendWebServer({ reuseExistingServer: false }),
+    backendWebServer({ reuseExistingServer: false }, [VISUAL_APP_CONFIG]),
+    frontendWebServer({ reuseExistingServer: false }, [VISUAL_APP_CONFIG]),
   ],
   // No {platform} suffix: one platform (the pinned image) renders every baseline.
   snapshotPathTemplate: "{testDir}/__screenshots__/{testFilePath}/{arg}{ext}",

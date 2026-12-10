@@ -36,7 +36,9 @@ config is `playwright.local-visual.config.ts`.
 - **Fixed catalog.** The visual run starts its own backend with
   `local-harness/app-config.visual.yaml`, which adds the entities in
   `local-harness/visual-catalog-entities.yaml`. Catalog screens read those, so add
-  entities there rather than in the shared harness catalog.
+  entities there rather than in the shared harness catalog. Stop any harness or
+  `yarn start` servers on ports 7007 and 3000 first: the visual run never reuses
+  them.
 - **Prebuilt TechDocs.** The same config serves the TechDocs site in
   `local-harness/visual-techdocs`, so the suite never builds docs. After editing
   `local-harness/visual-techdocs-src`, regenerate it with the pinned image, then

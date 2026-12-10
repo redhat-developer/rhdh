@@ -91,9 +91,15 @@ export const backendWebServer = (
   ...overrides,
 });
 
-/** NFS app (`packages/app`) webpack/rspack dev server for the cluster-free harness. */
-export const frontendWebServer = (overrides?: Partial<WebServer>): WebServer => ({
-  command: `backstage-cli package start ${harnessConfigArgs()}`,
+/**
+ * NFS app (`packages/app`) webpack/rspack dev server for the cluster-free harness.
+ * `extraConfigs` as for backendWebServer: frontend-visible keys must match it.
+ */
+export const frontendWebServer = (
+  overrides?: Partial<WebServer>,
+  extraConfigs: string[] = [],
+): WebServer => ({
+  command: `backstage-cli package start ${harnessConfigArgs(extraConfigs)}`,
   cwd: "../packages/app",
   env: harnessProcessEnv,
   url: frontendUrl,

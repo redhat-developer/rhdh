@@ -1,8 +1,22 @@
+import { readFileSync } from "node:fs";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { parse } from "yaml";
 
 async function loadConfig() {
   vi.resetModules();
   return (await import("../playwright.local-visual.config")).default;
+}
+
+/** The catalog.locations array of an app-config file, relative to this test. */
+function catalogLocations(path: string): unknown[] {
+  const config: unknown = parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+  const catalog = isRecord(config) ? config.catalog : undefined;
+  return isRecord(catalog) && Array.isArray(catalog.locations) ? catalog.locations : [];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
 }
 
 afterEach(() => {
@@ -36,15 +50,23 @@ describe("playwright.local-visual.config", () => {
     expect(config.snapshotPathTemplate).not.toContain("{platform}");
   });
 
-  it("starts its own backend with the visual catalog and TechDocs config last", async () => {
+  it("starts its own servers with the visual catalog and TechDocs config last", async () => {
     vi.stubEnv("CI", "true");
     const config = await loadConfig();
     const servers = Array.isArray(config.webServer) ? config.webServer : [];
-    const backend = servers.find((server) => server.cwd === "../packages/backend");
-    expect(backend?.reuseExistingServer).toBe(false);
-    expect(backend?.command).toMatch(
-      /--config \.\.\/\.\.\/app-config\.local-e2e\.yaml --config \.\.\/\.\.\/e2e-tests\/local-harness\/app-config\.visual\.yaml$/u,
-    );
-    expect(servers.every((server) => server.reuseExistingServer === false)).toBe(true);
+    expect(servers).toHaveLength(2);
+    for (const server of servers) {
+      expect(server.command).toMatch(
+        /--config \.\.\/\.\.\/app-config\.local-e2e\.yaml --config \.\.\/\.\.\/e2e-tests\/local-harness\/app-config\.visual\.yaml$/u,
+      );
+      expect(server.reuseExistingServer).toBe(false);
+    }
+  });
+
+  it("keeps every catalog location of the E2E overlay, which it replaces", () => {
+    const e2e = catalogLocations("../../app-config.local-e2e.yaml");
+    const visual = catalogLocations("../local-harness/app-config.visual.yaml");
+    expect(e2e.length).toBeGreaterThan(0);
+    expect(visual).toEqual(expect.arrayContaining(e2e));
   });
 });
