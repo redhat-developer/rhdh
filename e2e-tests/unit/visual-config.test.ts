@@ -35,4 +35,16 @@ describe("playwright.local-visual.config", () => {
     expect(config.updateSnapshots).toBe("none");
     expect(config.snapshotPathTemplate).not.toContain("{platform}");
   });
+
+  it("starts its own backend with the visual catalog and TechDocs config last", async () => {
+    vi.stubEnv("CI", "true");
+    const config = await loadConfig();
+    const servers = Array.isArray(config.webServer) ? config.webServer : [];
+    const backend = servers.find((server) => server.cwd === "../packages/backend");
+    expect(backend?.reuseExistingServer).toBe(false);
+    expect(backend?.command).toMatch(
+      /--config \.\.\/\.\.\/app-config\.local-e2e\.yaml --config \.\.\/\.\.\/e2e-tests\/local-harness\/app-config\.visual\.yaml$/u,
+    );
+    expect(servers.every((server) => server.reuseExistingServer === false)).toBe(true);
+  });
 });

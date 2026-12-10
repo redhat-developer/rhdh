@@ -6,7 +6,7 @@ import { expectVisualMatch, parkPointer } from "../support/visual/screenshot";
 
 // The header and the top of the page under it: enough to see a menu that
 // overlaps, or hides behind, the header (RHDHBUGS-2935, RHDHBUGS-379).
-const HEADER_REGION = { x: 0, y: 0, width: 1280, height: 260 };
+const HEADER_REGION_HEIGHT = 260;
 
 const MENUS = [
   { button: "Application launcher", screen: "app-launcher" },
@@ -33,7 +33,12 @@ test.describe("Visual regression: global header", () => {
           await parkPointer(page);
 
           await expectVisualMatch(page, `header-${screen}-${colorScheme}.png`, {
-            clip: HEADER_REGION,
+            clip: {
+              x: 0,
+              y: 0,
+              width: page.viewportSize()?.width ?? 0,
+              height: HEADER_REGION_HEIGHT,
+            },
           });
         });
       }
