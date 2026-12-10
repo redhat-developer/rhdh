@@ -4304,13 +4304,13 @@ arches:
     name: nss_wrapper-libs
     evr: 1.1.15-7.el10
     sourcerpm: nss_wrapper-1.1.15-7.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/o/openssl-devel-3.5.9-1.el10_3.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/o/openssl-devel-3.5.10-1.el10_3.x86_64.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
-    size: 4430344
-    checksum: sha256:66089419e8cfd699c8ee9333ce97954987eac66742484fcd3aa0c8f78c4dab2e
+    size: 4458177
+    checksum: sha256:27231ce440ed1dff01a7bdffbbd7fb2c4f41d6c300b6e0750420ad93c9e7b979
     name: openssl-devel
-    evr: 1:3.5.9-1.el10_3
-    sourcerpm: openssl-3.5.9-1.el10_3.src.rpm
+    evr: 1:3.5.10-1.el10_3
+    sourcerpm: openssl-3.5.10-1.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/p/pango-1.54.0-4.el10.x86_64.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
     size: 372126
@@ -4542,20 +4542,20 @@ arches:
     name: cryptsetup-libs
     evr: 2.8.6-2.el10
     sourcerpm: cryptsetup-2.8.6-2.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/c/cups-filesystem-2.4.10-18.el10_2.noarch.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/c/cups-filesystem-2.4.10-21.el10_3.noarch.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 17340
-    checksum: sha256:0697e149e26f91499782eb9c756a0b4a5da3e9926df8e588384e8cf2e43ec00d
+    size: 16397
+    checksum: sha256:60a34a1760c1c95206bc7aee26d8f0943d1927e5c8af477c1263c338e7c696e1
     name: cups-filesystem
-    evr: 1:2.4.10-18.el10_2
-    sourcerpm: cups-2.4.10-18.el10_2.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/c/cups-libs-2.4.10-18.el10_2.x86_64.rpm
+    evr: 1:2.4.10-21.el10_3
+    sourcerpm: cups-2.4.10-21.el10_3.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/c/cups-libs-2.4.10-21.el10_3.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 272819
-    checksum: sha256:7edad901c78d1d69d265205adcce4d2ae86ba136b672a238e2b69bf1b13dd3d6
+    size: 271866
+    checksum: sha256:27545b6510b891a5fe3f432da0d675251e22a463f6caf09852fda396d475e248
     name: cups-libs
-    evr: 1:2.4.10-18.el10_2
-    sourcerpm: cups-2.4.10-18.el10_2.src.rpm
+    evr: 1:2.4.10-21.el10_3
+    sourcerpm: cups-2.4.10-21.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/c/curl-8.12.1-9.el10_3.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
     size: 229786
@@ -5550,13 +5550,13 @@ arches:
     name: openssh-clients
     evr: 9.9p1-34.el10_3
     sourcerpm: openssh-9.9p1-34.el10_3.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/o/openssl-3.5.9-1.el10_3.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/o/openssl-3.5.10-1.el10_3.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 1340049
-    checksum: sha256:6f8e0e6d780f4bdfbbbabeca48fc356d5a617eae3829117b61e966b66e6e7c1b
+    size: 1342612
+    checksum: sha256:f93289c07ec1d520a7664bd3f814e308f26d9d378582dabd04224c2f93cabf73
     name: openssl
-    evr: 1:3.5.9-1.el10_3
-    sourcerpm: openssl-3.5.9-1.el10_3.src.rpm
+    evr: 1:3.5.10-1.el10_3
+    sourcerpm: openssl-3.5.10-1.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/o/openssl-fips-provider-3.0.7-11.el10_2.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
     size: 14156
@@ -5571,13 +5571,13 @@ arches:
     name: openssl-fips-provider-so
     evr: 3.0.7-11.el10_2
     sourcerpm: openssl-fips-provider-3.0.7-11.el10_2.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/o/openssl-libs-3.5.9-1.el10_3.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/o/openssl-libs-3.5.10-1.el10_3.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 2379104
-    checksum: sha256:9a741cf101cae42be8b1cb362228ea1bb5ba71bfcf42810603606c4258e3657f
+    size: 2386111
+    checksum: sha256:aab4e7b1fc236452b96d047cc04f9f5eace2521c9c53633fb54a26ccc9eb3897
     name: openssl-libs
-    evr: 1:3.5.9-1.el10_3
-    sourcerpm: openssl-3.5.9-1.el10_3.src.rpm
+    evr: 1:3.5.10-1.el10_3
+    sourcerpm: openssl-3.5.10-1.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/p/p11-kit-0.26.4-1.el10_2.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
     size: 583951
@@ -6582,12 +6582,12 @@ arches:
     checksum: sha256:9b522e8cac43f0aeed4139309548678c446f8b2b1649fc91e0242d5ea5777ece
     name: cryptsetup
     evr: 2.8.6-2.el10
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/c/cups-2.4.10-18.el10_2.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/c/cups-2.4.10-21.el10_3.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
-    size: 8459623
-    checksum: sha256:b22a069452cb9bc8d3f5dc37fa97d3f7e786549919ad12436097c61a7350503b
+    size: 8462206
+    checksum: sha256:a278fb2b134db0995d1acfdb042cc67648218893bf1d0471b182bd383f821c96
     name: cups
-    evr: 1:2.4.10-18.el10_2
+    evr: 1:2.4.10-21.el10_3
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/c/curl-8.12.1-9.el10_3.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
     size: 2916747
@@ -7212,12 +7212,12 @@ arches:
     checksum: sha256:d818ec755433f9e2888ee9ac1ba154d792236216facd748677bf3c526c654e08
     name: openssh
     evr: 9.9p1-34.el10_3
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/o/openssl-3.5.9-1.el10_3.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/o/openssl-3.5.10-1.el10_3.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
-    size: 54111102
-    checksum: sha256:231aac48ecf66f5be2516aae08c808047f29e46494f2402a089cde9765bef421
+    size: 54261756
+    checksum: sha256:c7bc02ee3f4fe46cedcd8341870f08b085f16a1aa9d8b8b4d193d3596de7d7fd
     name: openssl
-    evr: 1:3.5.9-1.el10_3
+    evr: 1:3.5.10-1.el10_3
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/o/openssl-fips-provider-3.0.7-11.el10_2.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
     size: 28691851
