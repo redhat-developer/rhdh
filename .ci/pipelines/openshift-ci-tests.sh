@@ -26,6 +26,12 @@ log::debug "Sourcing env_variables.sh"
 # shellcheck source=.ci/pipelines/env_variables.sh
 source "${DIR}/env_variables.sh"
 
+# Persist the effective namespaces for local-run.sh --cleanup. The handler
+# defaults are not used because env_variables.sh already sets these values.
+mkdir -p "${ARTIFACT_DIR:-/tmp}"
+printf 'NAME_SPACE=%q\nNAME_SPACE_RBAC=%q\n' "${NAME_SPACE}" "${NAME_SPACE_RBAC}" \
+  > "${ARTIFACT_DIR:-/tmp}/namespaces.env"
+
 log::debug "Sourcing reporting.sh"
 # shellcheck source=.ci/pipelines/reporting.sh
 source "${DIR}/reporting.sh"

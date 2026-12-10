@@ -33,8 +33,9 @@ export KEYCLOAK_USER KEYCLOAK_USER2
 #   secrets. Exposed through a Route on OpenShift, a LoadBalancer Service elsewhere.
 #   Call once per cluster, before the first apply_yaml_files.
 #   Local runs reuse a healthy deployment so the namespace, its load balancer and the
-#   client secret survive between runs; FORCE_KEYCLOAK_REDEPLOY=1 recreates it. CI
-#   always recreates it.
+#   client secret survive between runs. The realm is re-imported automatically when the
+#   users, passwords or realm.json change; FORCE_KEYCLOAK_REDEPLOY=1 forces a clean
+#   redeploy. CI always recreates it.
 # Returns:
 #   0 - Keycloak serves the realm on its external URL
 #   1 - Failure
@@ -61,6 +62,8 @@ keycloak::deploy() {
     --from-literal=KEYCLOAK_USER2="${KEYCLOAK_USER2}" \
     --from-literal=KEYCLOAK_USER_PASS="${KEYCLOAK_USER_PASS}" \
     --from-literal=KEYCLOAK_USER2_PASS="${KEYCLOAK_USER2_PASS}" > /dev/null || return 1
+  oc annotate secret keycloak-env --namespace="${ns}" --overwrite \
+    "rhdh.test/realm-checksum=$(_keycloak::realm_checksum)" > /dev/null || return 1
   common::create_configmap_from_file "keycloak-realm" "${ns}" "realm.json" "${resources}/realm.json" || return 1
   oc apply --namespace="${ns}" -f "${resources}/keycloak.yaml" || return 1
 
@@ -104,12 +107,12 @@ keycloak::delete() {
 }
 
 # Reuses a healthy Keycloak on local runs so the namespace, its load balancer and the
-# client secret survive between runs. A rerun then only re-applies RHDH. CI keeps the
-# clean delete/recreate flow, and FORCE_KEYCLOAK_REDEPLOY=1 opts out (needed after
-# changing the realm users, passwords or realm.json).
+# client secret survive between runs. A rerun then only re-applies RHDH. The realm is
+# re-imported when the users, passwords or realm.json changed. CI keeps the clean
+# delete/recreate flow, and FORCE_KEYCLOAK_REDEPLOY=1 opts out (forced clean slate).
 # Returns:
 #   0 - Existing Keycloak reused and KEYCLOAK_AUTH_* exported
-#   1 - No reusable deployment; the caller deploys a fresh one
+#   1 - No reusable deployment (missing, stale or unhealthy); the caller deploys a fresh one
 _keycloak::reuse() {
   if [[ "${OPENSHIFT_CI:-false}" == "true" ]]; then
     return 1
@@ -130,17 +133,55 @@ _keycloak::reuse() {
   client_secret=$(printf '%s' "${encoded_secret}" | base64 -d 2> /dev/null) || return 1
   base_url=$(_keycloak::existing_base_url "${ns}") || return 1
 
-  if [[ -z "${client_secret}" || -z "${base_url}" ]] \
-    || ! curl -ksSf --connect-timeout 5 --max-time 10 \
-      "${base_url}/auth/realms/${KEYCLOAK_REALM}/.well-known/openid-configuration" > /dev/null; then
-    log::warn "Existing Keycloak in namespace ${ns} is not usable; recreating it"
+  if [[ -z "${client_secret}" || -z "${base_url}" ]]; then
+    log::warn "Existing Keycloak in namespace ${ns} is incomplete; recreating it"
+    return 1
+  fi
+  if ! _keycloak::realm_inputs_match "${ns}"; then
+    log::warn "Keycloak realm inputs changed (users, passwords or realm.json); recreating it"
+    return 1
+  fi
+  if ! common::poll_until \
+    "curl -ksSf --connect-timeout 5 --max-time 10 '${base_url}/auth/realms/${KEYCLOAK_REALM}/.well-known/openid-configuration'" 3 10 \
+    "Existing Keycloak realm ${KEYCLOAK_REALM} is reachable at ${base_url}"; then
+    log::warn "Existing Keycloak in namespace ${ns} is not reachable; recreating it"
     return 1
   fi
 
   log::section "Reusing Keycloak in namespace ${ns}"
   log::info "Keycloak serves realm ${KEYCLOAK_REALM} at ${base_url}; reusing its client secret."
-  log::info "Set FORCE_KEYCLOAK_REDEPLOY=1 to recreate it after changing realm users, passwords or realm.json."
+  log::info "Set FORCE_KEYCLOAK_REDEPLOY=1 to force a clean redeploy."
   _keycloak::export_auth "${base_url}" "${client_secret}"
+}
+
+# Returns 0 when the running Keycloak was deployed with the current realm inputs:
+# the users and passwords in keycloak-env and the sha256 of realm.json. A mismatch
+# means the imported realm holds stale values and must be re-imported.
+# Args:
+#   $1 - namespace
+_keycloak::realm_inputs_match() {
+  local ns=$1
+  local secret_json key value current_checksum recorded_checksum
+  secret_json=$(oc get secret keycloak-env --namespace="${ns}" -o json 2> /dev/null) || return 1
+
+  for key in KEYCLOAK_USER KEYCLOAK_USER2 KEYCLOAK_USER_PASS KEYCLOAK_USER2_PASS; do
+    value=$(printf '%s' "${secret_json}" \
+      | jq -r --arg key "${key}" '.data[$key] // empty' | base64 -d 2> /dev/null) || return 1
+    if [[ "${value}" != "${!key}" ]]; then
+      log::debug "Keycloak secret ${key} differs from the current value"
+      return 1
+    fi
+  done
+
+  current_checksum=$(_keycloak::realm_checksum)
+  recorded_checksum=$(printf '%s' "${secret_json}" \
+    | jq -r '.metadata.annotations["rhdh.test/realm-checksum"] // empty')
+  [[ "${recorded_checksum}" == "${current_checksum}" ]]
+}
+
+# Prints the sha256 of the realm import file used for the current checkout.
+_keycloak::realm_checksum() {
+  openssl dgst -sha256 "${DIR}/resources/keycloak/realm.json" | awk '{print $NF}'
 }
 
 # Exports the base64-encoded values secrets-rhdh-secrets.yaml renders.
@@ -175,7 +216,7 @@ _keycloak::existing_base_url() {
   fi
 
   local address
-  address=$(_keycloak::lb_address "${ns}") || return 1
+  address=$(_keycloak::lb_address "${ns}" 2> /dev/null) || return 1
   [[ -n "${address}" ]] || return 1
   echo "http://${address}"
 }

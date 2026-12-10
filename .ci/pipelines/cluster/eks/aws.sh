@@ -468,12 +468,57 @@ aws::generate_domain_name() {
   echo "${domain_name}"
 }
 
+# Kept local deployments must remember their Route53 hostname even when no ingress
+# exists yet, so an interrupted suite switch can reclaim the slot instead of leaking
+# it. The state lives in a ConfigMap on the cluster: local reruns and Prow retries
+# both start with a fresh work directory.
+readonly _AWS_EKS_DOMAIN_CONFIGMAP="rhdh-eks-domain"
+
+_aws::domain_namespace() {
+  echo "${KEYCLOAK_NAMESPACE:-rhdh-keycloak}"
+}
+
+# Remember the hostname of the deployment being prepared.
+# Args: domain_name
+aws::remember_domain() {
+  local domain_name=$1 manifest
+
+  _aws::require_param "domain_name" "${domain_name}" "aws::remember_domain <domain_name>" || return 1
+  manifest=$(kubectl create configmap "${_AWS_EKS_DOMAIN_CONFIGMAP}" \
+    --namespace="$(_aws::domain_namespace)" \
+    --from-literal=domain="${domain_name}" --dry-run=client -o yaml) || return 1
+  printf '%s\n' "${manifest}" | kubectl apply -f - > /dev/null
+}
+
+# Forget the remembered hostname once its Route53 record is released.
+aws::forget_domain() {
+  kubectl delete configmap "${_AWS_EKS_DOMAIN_CONFIGMAP}" \
+    --namespace="$(_aws::domain_namespace)" --ignore-not-found > /dev/null 2>&1 || true
+}
+
 # Print the host of an existing ingress that belongs to the EKS parent domain.
 # Kept local deployments retain their namespace and Route53 record; reusing that
 # host keeps the reserved slot instead of leaking it on every redeploy.
+# The remembered hostname covers an interrupted switch that deleted the ingress
+# before the replacement existed.
 # Args: namespace...
 aws::find_existing_domain() {
-  local namespace host
+  local namespace host remembered cluster_region
+  remembered=$(kubectl get configmap "${_AWS_EKS_DOMAIN_CONFIGMAP}" \
+    --namespace="$(_aws::domain_namespace)" -o jsonpath='{.data.domain}' 2> /dev/null || true)
+  if [[ -n "${remembered}" && "${remembered}" == *".${AWS_EKS_PARENT_DOMAIN}" ]]; then
+    # A work copy can be reused against another region; only reuse a matching host.
+    cluster_region=$(aws::get_cluster_region "${K8S_CLUSTER_URL}" 2> /dev/null || true)
+    if [[ -n "${cluster_region}" && "${remembered}" != *".${cluster_region}."* ]]; then
+      log::warn "Remembered EKS hostname belongs to another region; ignoring it"
+      remembered=""
+    fi
+  fi
+  if [[ -n "${remembered}" ]]; then
+    log::debug "Reusing the remembered EKS hostname"
+    echo "${remembered}"
+    return 0
+  fi
   for namespace in "$@"; do
     host=$(kubectl get ingress -n "${namespace}" \
       -o jsonpath='{range .items[*]}{range .spec.rules[*]}{.host}{"\n"}{end}{end}' 2> /dev/null \

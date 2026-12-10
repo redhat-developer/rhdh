@@ -138,35 +138,38 @@ Disconnected Operator and Helm nightlies can be started only via `local-run.sh` 
 
 `local-run.sh` sets `DISCONNECTED=true` and `LOCAL_DISCONNECTED=1` for `*disconnected*` jobs. The e2e-runner bootstraps `MIRROR_*` **inside the container**, using the cluster image registry route: the public route CA goes under `${SHARED_DIR}/disconnected-mirror/` (worktree mount), and the merged registry pull secret stays in a private container-only temporary directory. Operator prepare uses `--to-registry OCP_INTERNAL`; Helm oc-mirrors to the exposed registry route. For air-gap prepare semantics, see [rhdh-operator](https://github.com/redhat-developer/rhdh-operator) docs — this path does not duplicate them.
 
-| Flag                 | Description                                                                        |
-| -------------------- | ---------------------------------------------------------------------------------- |
-| `-j, --job`          | Job name                                                                           |
-| `-R, --registry`     | Image registry (default: `quay.io`)                                                |
-| `-r, --repo`         | Image repository (e.g., `rhdh/rhdh-hub-rhel10` or `rhdh/rhdh-hub-rhel9`)           |
-| `-t, --tag`          | Image tag (e.g., `next`, `latest`, `1.5`)                                          |
-| `-p, --pr`           | PR number (sets repo to `rhdh-community/rhdh`, tag to `pr-<number>`)               |
-| `-i, --runner-image` | Override the runner image (default: `quay.io/rhdh-community/rhdh-e2e-runner:main`) |
-| `-s, --skip-tests`   | Deploy only, skip running tests                                                    |
-| `-d, --deployment`   | K8s jobs only: `showcase`, `showcase-rbac`, or `all` (default); a single type is kept |
-| `-c, --cleanup`      | Delete the kept K8s namespaces and `rhdh-keycloak`, then exit without deploying    |
-| `-h, --help`         | Show help message                                                                  |
+| Flag                 | Description                                                                                                                   |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `-j, --job`          | Job name                                                                                                                      |
+| `-R, --registry`     | Image registry (default: `quay.io`)                                                                                           |
+| `-r, --repo`         | Image repository (e.g., `rhdh/rhdh-hub-rhel10` or `rhdh/rhdh-hub-rhel9`)                                                      |
+| `-t, --tag`          | Image tag (e.g., `next`, `latest`, `1.5`)                                                                                     |
+| `-p, --pr`           | PR number (sets repo to `rhdh-community/rhdh`, tag to `pr-<number>`)                                                          |
+| `-i, --runner-image` | Override the runner image (default: `quay.io/rhdh-community/rhdh-e2e-runner:main`)                                            |
+| `-s, --skip-tests`   | Deploy only, skip running tests                                                                                               |
+| `-d, --deployment`   | K8s jobs only: `showcase`, `showcase-rbac`, or `all` (CLI default); the interactive deploy-only prompt defaults to `showcase` |
+| `-c, --cleanup`      | Delete the kept namespaces (`showcase`, `showcase-rbac`), `rhdh-keycloak` and the tester service account                      |
+| `-h, --help`         | Show help message                                                                                                             |
 
 #### Kept K8s deployments and Keycloak
 
 K8s jobs (AKS, EKS, GKE) share one ingress, so `-d showcase` or `-d showcase-rbac` keeps
-a single deployment after the run for local test re-runs; `-d all` deletes both. Keycloak
-(`rhdh-keycloak`) stays in every mode, because the RHDH instance needs it for sign-in and
-catalog ingestion.
+a single deployment after the run for local test re-runs; `-d all` deletes both. The
+effective namespaces come from `.ci/pipelines/env_variables.sh`: `showcase` and
+`showcase-rbac`. Keycloak (`rhdh-keycloak`) stays in every mode, because the RHDH instance
+needs it for sign-in and catalog ingestion.
 
 The next local run reuses a healthy Keycloak instead of recreating it: the namespace, its
 load balancer and the client secret survive, so the URL stays stable and the deployment
-does not wait for a new load balancer. Set `FORCE_KEYCLOAK_REDEPLOY=1` to recreate it after
-changing the realm users, `KEYCLOAK_USER_PASS`/`KEYCLOAK_USER2_PASS`, or `realm.json`.
+does not wait for a new load balancer. Changes to the realm users, passwords or
+`realm.json` are detected and re-imported automatically. Set `FORCE_KEYCLOAK_REDEPLOY=1`
+to force a clean redeploy.
 
 When you are done, run `--cleanup` with the same job name (or omit `-j` to reuse the saved
-configuration). It deletes the kept suite namespaces and `rhdh-keycloak`, and prints the
-EKS Route53 records that must be deleted separately. CI always recreates Keycloak and
-ignores these flags.
+configuration). It deletes the kept namespaces, `rhdh-keycloak`, the `rhdh-local-test`
+service account namespace and its cluster role binding. On EKS it also deletes the kept
+Route53 records when AWS credentials are available; otherwise it prints the reserved
+hostnames. CI always recreates Keycloak and ignores these flags.
 
 ---
 
