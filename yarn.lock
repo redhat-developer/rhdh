@@ -6552,10 +6552,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@module-federation/sdk@npm:2.9.3, @module-federation/sdk@npm:^2.3.3, @module-federation/sdk@npm:~2.9.0":
+"@module-federation/sdk@npm:2.9.3":
   version: 2.9.3
   resolution: "@module-federation/sdk@npm:2.9.3"
   checksum: 10c0/82584160ea309c6cae4055002390af5a84f38bf46025bbb264e7b4e1dbe82b42d0af93c80abeee2d9d8d136ddb0a4119940da413c4471b363c4b6d8b19424fb5
+  languageName: node
+  linkType: hard
+
+"@module-federation/sdk@npm:^2.3.3, @module-federation/sdk@npm:~2.9.0":
+  version: 2.9.7
+  resolution: "@module-federation/sdk@npm:2.9.7"
+  checksum: 10c0/8da1f2b00056923b13580e6b2aa43e50503b8fd785ecf55004fb0fa6e09b3654d3d4201ab3dd6f5e2a90cf8165f67c344e0fb4c16cabfe51b4cd56452525cd01
   languageName: node
   linkType: hard
 
