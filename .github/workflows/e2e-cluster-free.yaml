@@ -62,6 +62,8 @@ jobs:
     # (which hung on plain ubuntu runners). Keep the tag in sync with the
     # @playwright/test version in e2e-tests/package.json (currently 1.62.1) — a
     # mismatch fails with "Executable doesn't exist at /ms-playwright/...".
+    outputs:
+      visual-screens: ${{ steps.diffs.outputs.screens }}
     container:
       image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
     steps:
@@ -126,6 +128,37 @@ jobs:
           path: e2e-tests/playwright-report-local-visual
           retention-days: 7
 
+      # Before the re-render below, which replaces test-results.
+      - name: Collect visual diffs
+        id: diffs
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.visual.outcome == 'failure' }}
+        working-directory: ./e2e-tests
+        run: echo "screens=$(node local-harness/visual-report.ts collect test-results visual-diffs)" >> "${GITHUB_OUTPUT}"
+
+      - name: Upload visual diffs
+        if: ${{ !cancelled() && steps.diffs.outputs.screens != '' && steps.diffs.outputs.screens != '[]' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-diffs
+          path: e2e-tests/visual-diffs
+          retention-days: 7
+
+      # Read by e2e-visual-comment.yaml, which comments the result on the PR.
+      - name: Record the visual result
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && (steps.visual.outcome == 'success' || steps.visual.outcome == 'failure') }}
+        env:
+          PR_NUMBER: ${{ github.event.number }}
+          OUTCOME: ${{ steps.visual.outcome }}
+        run: printf '{"pr":%d,"outcome":"%s"}\n' "${PR_NUMBER}" "${OUTCOME}" > visual-report.json
+
+      - name: Upload the visual result
+        if: ${{ !cancelled() && hashFiles('visual-report.json') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-report
+          path: visual-report.json
+          retention-days: 7
+
       # On failure, re-render the mismatched baselines here and publish the set
       # (README). A failure that is not a mismatch changes no PNG: no artifact.
       - name: Render visual baselines
@@ -150,4 +183,46 @@ jobs:
         with:
           name: visual-baselines
           path: e2e-tests/playwright/visual/__screenshots__
+          retention-days: 7
+
+  # One unzipped artifact per image, so the PR comment can link each one.
+  # upload-artifact takes a single file when it does not zip, hence a job per screen.
+  visual-diff-images:
+    name: visual diff (${{ matrix.screen }})
+    needs: e2e
+    if: ${{ !cancelled() && needs.e2e.outputs.visual-screens != '' && needs.e2e.outputs.visual-screens != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        screen: ${{ fromJSON(needs.e2e.outputs.visual-screens) }}
+    steps:
+      - name: Download visual diffs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: visual-diffs
+          path: visual-diffs
+
+      - name: Upload expected image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: visual-diffs/${{ matrix.screen }}-expected.png
+          archive: false
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload actual image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: visual-diffs/${{ matrix.screen }}-actual.png
+          archive: false
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload diff image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: visual-diffs/${{ matrix.screen }}-diff.png
+          archive: false
+          if-no-files-found: ignore
           retention-days: 7
