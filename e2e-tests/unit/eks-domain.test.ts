@@ -57,7 +57,9 @@ case "$1 $2" in
       shift
     done
     name=$(printf '%s' "$query" | sed -n "s/.*Name == '\\([^']*\\)'.*/\\1/p")
-    jq -c --arg name "$name" '[.[] | select(.Name == $name and .Type == "CNAME")]' "$STATE/zone.json"
+    type=$(printf '%s' "$query" | sed -n "s/.*Type == '\\([^']*\\)'.*/\\1/p")
+    jq -c --arg name "$name" --arg type "$type" \\
+      '[.[] | select(.Name == $name and ($type == "" or .Type == $type))]' "$STATE/zone.json"
     ;;
   "route53 change-resource-record-sets")
     batch=""
