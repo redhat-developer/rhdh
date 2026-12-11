@@ -526,6 +526,7 @@ testing::check_backstage_running() {
     # Connect/TLS failures are not-ready and retry within the existing attempt budget.
     if testing::probe_rhdh_healthcheck "${url}"; then
       log::success "Backstage is up and running!"
+      arch::log_pod_node_arch "${namespace}"
       return 0
     else
       log::warn "Attempt ${i} of ${max_attempts}: Backstage /healthcheck not yet available (${_TESTING_LAST_HEALTH_DETAIL:-unknown})"
