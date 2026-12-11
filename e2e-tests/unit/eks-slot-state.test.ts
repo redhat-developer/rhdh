@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -68,13 +68,17 @@ exit 0
     join(root, "bin/kubectl"),
     `#!/bin/bash
 if [[ "$1 $2" == "get configmap" ]]; then
-  case "$*" in
-    *'.data.domain}'*) printf '%s' "$REMEMBERED_DOMAIN" ;;
-    *'.data.namespace}'*) printf '%s' "$REMEMBERED_NAMESPACE" ;;
-    *'.data.zone}'*) printf '%s' "$REMEMBERED_ZONE" ;;
-    *'.data.cluster}'*) printf '%s' "$REMEMBERED_CLUSTER" ;;
-    *'.data.lb}'*) printf '%s' "$REMEMBERED_LB" ;;
-  esac
+  printf 'configmap\\n' >> "$STATE/kubectl-calls"
+  if [[ -f "$STATE/state-not-found" ]]; then
+    printf 'Error from server (NotFound): configmaps "rhdh-eks-domain" not found\\n' >&2
+    exit 1
+  fi
+  if [[ -f "$STATE/state-unreadable" ]]; then
+    printf 'Unable to connect to the server: dial tcp 10.0.0.1:443: i/o timeout\\n' >&2
+    exit 1
+  fi
+  printf '{"data":{"domain":"%s","namespace":"%s","zone":"%s","cluster":"%s","lb":"%s"}}\\n' \\
+    "$REMEMBERED_DOMAIN" "$REMEMBERED_NAMESPACE" "$REMEMBERED_ZONE" "$REMEMBERED_CLUSTER" "$REMEMBERED_LB"
   exit 0
 fi
 if [[ "$1 $2" == "get ingress" ]]; then
@@ -178,6 +182,48 @@ printf '%s\\n' "$resolved"
       { REMEMBERED_LB: "old.example.net", INGRESS_SHOWCASE: "new.example.net" },
     );
     expect(result.stdout).toBe(`${domain}\tnew.example.net\n`);
+  });
+
+  it("treats a missing remembered state as nothing to reuse", () => {
+    writeFileSync(join(root, "state-not-found"), "");
+    const result = bash(`
+rc=0
+aws::find_existing_domain showcase showcase-rbac || rc=$?
+printf 'rc=%s\\n' "$rc"
+`);
+    expect(result.stdout).toBe("rc=1\n");
+  });
+
+  it("refuses to replace the state when it cannot be read", () => {
+    writeFileSync(join(root, "state-unreadable"), "");
+    const result = bash(`
+rc=0
+aws::find_existing_domain showcase showcase-rbac || rc=$?
+printf 'rc=%s\\n' "$rc"
+`);
+    expect(result.stdout).toBe("rc=2\n");
+    expect(result.stderr).toContain("Cannot read the remembered EKS hostname state");
+  });
+
+  it("reserves no fresh slot when the remembered state cannot be read", () => {
+    writeFileSync(join(root, "state-unreadable"), "");
+    const result = bash(`
+rc=0
+DEPLOYMENT_TYPE=showcase deployment::resolve_eks_domain showcase showcase-rbac || rc=$?
+printf 'rc=%s\\n' "$rc"
+`);
+    expect(result.stdout).toBe("rc=2\n");
+    expect(result.stderr).toContain("Cannot read the remembered EKS hostname state");
+    expect(events()).not.toContain("change");
+  });
+
+  it("never reads the remembered state in all mode", () => {
+    const result = bash(`
+aws::generate_domain_name() { printf 'eks-ci-9.eu-west-3.rhdh.click\\n'; }
+DEPLOYMENT_TYPE=all deployment::resolve_eks_domain showcase showcase-rbac
+`);
+    expect(result.status).toBe(0);
+    expect(existsSync(join(root, "kubectl-calls"))).toBe(false);
   });
 });
 

@@ -465,11 +465,23 @@ aws::generate_domain_name() {
 readonly _AWS_EKS_DOMAIN_NAMESPACE="rhdh-e2e-state"
 readonly _AWS_EKS_DOMAIN_CONFIGMAP="rhdh-eks-domain"
 
-# Print one field of the remembered hostname state, empty when unknown.
+# Print the remembered hostname state as JSON.
+# Returns 1 when nothing has been remembered yet, 2 when the state cannot be read:
+# a transient API error must not look like a released slot.
 _aws::domain_state() {
-  local key=$1
-  kubectl get configmap "${_AWS_EKS_DOMAIN_CONFIGMAP}" \
-    --namespace="${_AWS_EKS_DOMAIN_NAMESPACE}" -o jsonpath="{.data.${key}}" 2> /dev/null || true
+  local state rc=0
+
+  state=$(kubectl get configmap "${_AWS_EKS_DOMAIN_CONFIGMAP}" \
+    --namespace="${_AWS_EKS_DOMAIN_NAMESPACE}" -o json 2>&1) || rc=$?
+  if [[ ${rc} -ne 0 ]]; then
+    # The namespace is created with the first state write, so a missing namespace
+    # and a missing ConfigMap both mean that nothing was remembered.
+    if [[ "${state}" == *NotFound* ]]; then
+      return 1
+    fi
+    return 2
+  fi
+  printf '%s\n' "${state}"
 }
 
 _aws::ensure_domain_namespace() {
@@ -534,23 +546,42 @@ aws::remember_domain_lb() {
 # holds the reservation placeholder, the load balancer remembered from the last run
 # for a namespace requested here, or one that a requested namespace currently serves.
 # A released slot can already belong to another cluster.
-# Returns 1 when there is no reusable domain, 2 when the record cannot be read.
+# Returns 1 when nothing is remembered or the record is gone, 2 when the remembered
+# state or the record cannot be read.
 # Args: namespace...
 aws::find_existing_domain() {
   local remembered remembered_ns remembered_zone remembered_cluster remembered_lb
   local cluster_region record_targets target namespace host owned=false record_rc=0
-  local remembered_requested=false matched=""
+  local remembered_requested=false matched="" state fields="" state_rc=0
   local -a hosts=() targets=()
 
   [[ -n "${AWS_EKS_PARENT_DOMAIN:-}" ]] || return 1
   cluster_region=$(aws::get_cluster_region "${K8S_CLUSTER_URL}" 2> /dev/null || true)
   [[ -n "${cluster_region}" ]] || return 1
 
-  remembered=$(_aws::domain_state domain)
-  remembered_ns=$(_aws::domain_state namespace)
-  remembered_zone=$(_aws::domain_state zone)
-  remembered_cluster=$(_aws::domain_state cluster)
-  remembered_lb=$(_aws::domain_state lb)
+  # A read error is not the same as a released slot: regenerating then would
+  # overwrite the only state that identifies the kept record.
+  state=$(_aws::domain_state) || state_rc=$?
+  case "${state_rc}" in
+    0) ;;
+    1)
+      log::debug "No remembered EKS hostname state"
+      return 1
+      ;;
+    *)
+      log::error "Cannot read the remembered EKS hostname state; refusing to replace it"
+      return 2
+      ;;
+  esac
+
+  # Join on a pipe, not a tab: read collapses empty tab-separated fields. None of
+  # the state values can hold a pipe.
+  if ! fields=$(printf '%s' "${state}" \
+    | jq -r '[(.data.domain // ""), (.data.namespace // ""), (.data.zone // ""), (.data.cluster // ""), (.data.lb // "")] | join("|")'); then
+    log::error "Cannot parse the remembered EKS hostname state; refusing to replace it"
+    return 2
+  fi
+  IFS='|' read -r remembered remembered_ns remembered_zone remembered_cluster remembered_lb <<< "${fields}"
   [[ -n "${remembered}" ]] || return 1
   [[ "${remembered_cluster}" == "${K8S_CLUSTER_URL}" ]] || return 1
   [[ "${remembered_zone}" == "${AWS_EKS_PARENT_DOMAIN}" ]] || return 1
