@@ -43,9 +43,13 @@ handle_eks_operator() {
     # EKS gives each suite its own hostname, so a kept deployment does not hold
     # a shared ingress. Reuse its host to keep the reserved Route53 slot, then
     # drop a kept RBAC deployment so its ALB is not orphaned.
-    EKS_INSTANCE_DOMAIN_NAME=$(deployment::eks_domain_name "${NAME_SPACE}" "${NAME_SPACE_RBAC}")
+    deployment::resolve_eks_domain "${NAME_SPACE}" "${NAME_SPACE_RBAC}" || return 1
+    EKS_INSTANCE_DOMAIN_NAME="${DEPLOYMENT_EKS_DOMAIN}"
     if deployment::keep; then
-      deployment::remember_domain "${EKS_INSTANCE_DOMAIN_NAME}" "${NAME_SPACE}" || return 1
+      if ! deployment::remember_domain "${EKS_INSTANCE_DOMAIN_NAME}" "${NAME_SPACE}" "${DEPLOYMENT_EKS_RECORD_TARGET}"; then
+        deployment::release_reserved_domain "${EKS_INSTANCE_DOMAIN_NAME}"
+        return 1
+      fi
       namespace::delete "${NAME_SPACE_RBAC}"
     fi
     K8S_CLUSTER_ROUTER_BASE=$EKS_INSTANCE_DOMAIN_NAME
@@ -55,7 +59,11 @@ handle_eks_operator() {
     initiate_eks_operator_deployment "${NAME_SPACE}" "https://${K8S_CLUSTER_ROUTER_BASE}"
     aws::configure_ingress_and_dns "${NAME_SPACE}" "dh-ingress" "${EKS_INSTANCE_DOMAIN_NAME}"
     if deployment::keep; then
-      deployment::remember_domain_lb "${EKS_INGRESS_HOSTNAME}"
+      if [[ "${EKS_DNS_UPDATE_CONFIRMED:-false}" == "true" ]]; then
+        deployment::remember_domain_lb "${EKS_INGRESS_HOSTNAME}"
+      else
+        log::warn "DNS update was not confirmed; keeping the previous ownership record for the EKS slot."
+      fi
     fi
     testing::check_and_test "${RELEASE_NAME}" "${NAME_SPACE}" "${PW_PROJECT_SHOWCASE_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30
     if deployment::keep; then
@@ -69,9 +77,13 @@ handle_eks_operator() {
 
   if deployment::includes "${DEPLOYMENT_TYPE_SHOWCASE_RBAC}"; then
     # Reuse a kept host before deleting the other suite that owns it.
-    EKS_INSTANCE_DOMAIN_NAME=$(deployment::eks_domain_name "${NAME_SPACE}" "${NAME_SPACE_RBAC}")
+    deployment::resolve_eks_domain "${NAME_SPACE}" "${NAME_SPACE_RBAC}" || return 1
+    EKS_INSTANCE_DOMAIN_NAME="${DEPLOYMENT_EKS_DOMAIN}"
     if deployment::keep; then
-      deployment::remember_domain "${EKS_INSTANCE_DOMAIN_NAME}" "${NAME_SPACE_RBAC}" || return 1
+      if ! deployment::remember_domain "${EKS_INSTANCE_DOMAIN_NAME}" "${NAME_SPACE_RBAC}" "${DEPLOYMENT_EKS_RECORD_TARGET}"; then
+        deployment::release_reserved_domain "${EKS_INSTANCE_DOMAIN_NAME}"
+        return 1
+      fi
       namespace::delete "${NAME_SPACE}"
     fi
     K8S_CLUSTER_ROUTER_BASE=$EKS_INSTANCE_DOMAIN_NAME
@@ -81,7 +93,11 @@ handle_eks_operator() {
     initiate_rbac_eks_operator_deployment "${NAME_SPACE_RBAC}" "https://${K8S_CLUSTER_ROUTER_BASE}"
     aws::configure_ingress_and_dns "${NAME_SPACE_RBAC}" "dh-ingress" "${EKS_INSTANCE_DOMAIN_NAME}"
     if deployment::keep; then
-      deployment::remember_domain_lb "${EKS_INGRESS_HOSTNAME}"
+      if [[ "${EKS_DNS_UPDATE_CONFIRMED:-false}" == "true" ]]; then
+        deployment::remember_domain_lb "${EKS_INGRESS_HOSTNAME}"
+      else
+        log::warn "DNS update was not confirmed; keeping the previous ownership record for the EKS slot."
+      fi
     fi
     testing::check_and_test "${RELEASE_NAME}" "${NAME_SPACE_RBAC}" "${PW_PROJECT_SHOWCASE_RBAC_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30
     if deployment::keep; then

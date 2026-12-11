@@ -83,38 +83,80 @@ deployment::notice_kept_dns_record() {
   log::warn "The record reserves the slot until then; the next kept run reuses it."
 }
 
-# Print the hostname of an EKS deployment. In keep mode the host of a kept
-# deployment is reused when its Route53 record still belongs to one of the
-# namespaces; an unreadable record aborts instead of leaking it. `all` mode
-# always generates a fresh slot, so CI never reads or writes the remembered state.
+# Resolve the hostname of an EKS deployment and the Route53 target that proves
+# ownership. In keep mode the host of a kept deployment is reused when its record
+# still belongs to one of the namespaces; an unreadable record aborts instead of
+# leaking it. `all` mode always generates a fresh slot, so CI never reads or writes
+# the remembered state.
+# Sets DEPLOYMENT_EKS_DOMAIN and DEPLOYMENT_EKS_RECORD_TARGET ("localhost" for a
+# newly reserved slot, the verified record target for a reused one).
 # Requires aws.sh. Args: namespace...
-deployment::eks_domain_name() {
-  local domain_name rc=0
+deployment::resolve_eks_domain() {
+  local resolved rc=0
 
   if deployment::keep; then
-    domain_name=$(aws::find_existing_domain "$@") || rc=$?
+    resolved=$(aws::find_existing_domain "$@") || rc=$?
     if [[ "${rc}" -eq 0 ]]; then
-      echo "${domain_name}"
+      IFS=$'\t' read -r DEPLOYMENT_EKS_DOMAIN DEPLOYMENT_EKS_RECORD_TARGET <<< "${resolved}"
       return 0
     fi
     if [[ "${rc}" -ne 1 ]]; then
       return "${rc}"
     fi
   fi
-  aws::generate_domain_name
+  # shellcheck disable=SC2034 # Read by the EKS job handlers after the call.
+  DEPLOYMENT_EKS_DOMAIN=$(aws::generate_domain_name) || return 1
+  # shellcheck disable=SC2034 # Read by the EKS job handlers after the call.
+  DEPLOYMENT_EKS_RECORD_TARGET="localhost"
 }
 
-# Persist the EKS hostname before a suite switch. A failure is fatal: the switch
-# deletes the old ingress that would otherwise be the only recovery record. Only
-# called in keep mode; `all` mode never touches the remembered state.
-# Args: domain_name, namespace
+# Persist the EKS hostname and the target that proves the slot before a suite
+# switch. A failure is fatal: the switch deletes the old ingress that would
+# otherwise be the only recovery record. Only called in keep mode; `all` mode
+# never touches the remembered state.
+# Args: domain_name, namespace, record_target
 deployment::remember_domain() {
-  local domain_name=$1 namespace=$2
+  local domain_name=$1 namespace=$2 record_target=$3
 
-  if aws::remember_domain "${domain_name}" "${namespace}"; then
+  if aws::remember_domain "${domain_name}" "${namespace}" "${record_target}"; then
     return 0
   fi
   log::error "Cannot remember the EKS hostname; refusing to switch the kept deployment."
+  return 1
+}
+
+# Release a slot whose state write failed after it was reserved. Only the
+# "localhost" reservation placeholder is deleted: a record that points at a load
+# balancer belongs to a deployment and must not be touched here.
+# Args: domain_name
+deployment::release_reserved_domain() {
+  local domain_name=$1 snapshot zone_id record targets rc=0
+
+  snapshot=$(eks_domain::record_snapshot "${AWS_EKS_PARENT_DOMAIN}" "${domain_name}") || rc=$?
+  case "${rc}" in
+    0) ;;
+    2)
+      log::warn "Reserved EKS hostname '${domain_name}' is already absent."
+      return 0
+      ;;
+    *)
+      log::warn "Cannot verify reserved EKS hostname '${domain_name}'; delete its Route53 record by hand."
+      return 1
+      ;;
+  esac
+  zone_id=$(printf '%s' "${snapshot}" | cut -f1)
+  record=$(printf '%s' "${snapshot}" | cut -f2-)
+  targets=$(printf '%s' "${record}" | jq -r '.ResourceRecords[].Value' 2> /dev/null) || targets=""
+  targets=$(printf '%s\n' "${targets}" | sed 's/\.$//')
+  if [[ "${targets}" != "localhost" ]]; then
+    log::warn "EKS hostname '${domain_name}' already points at '${targets}'; leaving the record alone."
+    return 0
+  fi
+  if eks_domain::delete_snapshot "${zone_id}" "${record}"; then
+    log::info "Released reserved EKS hostname '${domain_name}'."
+    return 0
+  fi
+  log::warn "Could not delete the reserved Route53 record '${domain_name}'; remove it by hand."
   return 1
 }
 

@@ -159,8 +159,9 @@ _keycloak::reuse() {
 }
 
 # Returns 0 when the running Keycloak was deployed with the current realm inputs:
-# the users and passwords in keycloak-env and the sha256 of realm.json. A mismatch
-# means the imported realm holds stale values and must be re-imported.
+# the users and passwords in keycloak-env and the checksum of the realm, deployment
+# and exposure manifests. A mismatch means the imported realm or the exposure is
+# stale and the deployment has to be recreated.
 # Args:
 #   $1 - namespace
 _keycloak::realm_inputs_match() {
@@ -184,14 +185,20 @@ _keycloak::realm_inputs_match() {
 }
 
 # Prints the sha256 of the manifests used for the current checkout: the realm
-# import and the Keycloak deployment, so an image or config change redeploys too.
+# import, the Keycloak deployment and the platform exposure manifest, so an image,
+# config or exposure change redeploys too.
 # Fails when a file cannot be read or the digest is not a sha256.
 _keycloak::realm_checksum() {
   local resources="${DIR}/resources/keycloak"
-  local checksum
+  local exposure checksum
 
-  [[ -r "${resources}/realm.json" && -r "${resources}/keycloak.yaml" ]] || return 1
-  checksum=$(cat "${resources}/keycloak.yaml" "${resources}/realm.json" \
+  if [[ "${IS_OPENSHIFT}" == "true" ]]; then
+    exposure="${resources}/keycloak-route.yaml"
+  else
+    exposure="${resources}/keycloak-lb.yaml"
+  fi
+  [[ -r "${resources}/realm.json" && -r "${resources}/keycloak.yaml" && -r "${exposure}" ]] || return 1
+  checksum=$(cat "${resources}/keycloak.yaml" "${resources}/realm.json" "${exposure}" \
     | openssl dgst -sha256 2> /dev/null | awk '{print $NF}') || return 1
   [[ "${checksum}" =~ ^[0-9a-f]{64}$ ]] || return 1
   echo "${checksum}"

@@ -48,30 +48,14 @@ eks_domain::zone_id() {
   echo "${zone_id}"
 }
 
-# Prints the CNAME targets currently published for the hostname.
-# Returns 1 on failure (missing tools, zone, AWS) and 2 when the record is absent,
-# because an absent record means the slot is free for another cluster to claim.
+# Prints the zone ID and the complete CNAME record set of a slot on one tab-separated
+# line. Deletion reuses this snapshot, so ownership is verified and deleted from the
+# same Route53 read instead of two.
+# Returns 1 on failure (missing tools, zone, AWS) and 2 when the record is absent.
 # Args: parent_zone, hostname
-eks_domain::record_targets() {
+eks_domain::record_snapshot() {
   local parent_zone=$1 hostname=${2%.}
   local zone_id record
-
-  [[ -n "${hostname}" ]] || return 1
-  zone_id=$(eks_domain::zone_id "${parent_zone}") || return 1
-  record=$(aws route53 list-resource-record-sets --hosted-zone-id "${zone_id}" \
-    --query "ResourceRecordSets[?Name == '${hostname}.' && Type == 'CNAME'].ResourceRecords" \
-    --output json 2> /dev/null) || return 1
-  [[ -n "${record}" && "${record}" != "[]" && "${record}" != "null" ]] || return 2
-  printf '%s' "${record}" | jq -r '.[0][].Value' | sed 's/\.$//'
-}
-
-# Deletes the CNAME of a slot. The caller has to prove that the record belongs to
-# the deployment first; this function only refuses to run without a hostname.
-# Returns 0 when deleted, 2 when the record is absent, 1 on any other failure.
-# Args: parent_zone, hostname
-eks_domain::delete_record() {
-  local parent_zone=$1 hostname=${2%.}
-  local zone_id record batch tmp
 
   [[ -n "${hostname}" ]] || return 1
   zone_id=$(eks_domain::zone_id "${parent_zone}") || return 1
@@ -79,10 +63,24 @@ eks_domain::delete_record() {
     --query "ResourceRecordSets[?Name == '${hostname}.' && Type == 'CNAME'].{Name:Name,Type:Type,TTL:TTL,ResourceRecords:ResourceRecords}" \
     --output json 2> /dev/null) || return 1
   [[ -n "${record}" && "${record}" != "[]" && "${record}" != "null" ]] || return 2
+  record=$(printf '%s' "${record}" | jq -c '.[0]') || return 1
+  printf '%s\t%s\n' "${zone_id}" "${record}"
+}
 
-  batch=$(printf '%s' "${record}" | jq '{Changes: [{Action: "DELETE", ResourceRecordSet: .[0]}]}') || return 1
+# Deletes the exact record set from a verified snapshot. Route53 rejects a DELETE
+# whose values no longer match, so a slot that changed hands is not touched.
+# Returns 0 when deleted, 1 on failure.
+# Args: zone_id, record_json
+eks_domain::delete_snapshot() {
+  local zone_id=$1 record=$2 batch tmp
+
+  [[ -n "${zone_id}" && -n "${record}" ]] || return 1
+  batch=$(printf '%s' "${record}" | jq -c '{Changes: [{Action: "DELETE", ResourceRecordSet: .}]}') || return 1
   tmp=$(mktemp "${TMPDIR:-/tmp}/route53-XXXXXX.json") || return 1
-  printf '%s\n' "${batch}" > "${tmp}"
+  if ! printf '%s\n' "${batch}" > "${tmp}"; then
+    rm -f "${tmp}"
+    return 1
+  fi
   if aws route53 change-resource-record-sets --hosted-zone-id "${zone_id}" \
     --change-batch "file://${tmp}" > /dev/null; then
     rm -f "${tmp}"
@@ -90,4 +88,32 @@ eks_domain::delete_record() {
   fi
   rm -f "${tmp}"
   return 1
+}
+
+# Prints the CNAME targets currently published for the hostname.
+# Returns 1 on failure (missing tools, zone, AWS) and 2 when the record is absent,
+# because an absent record means the slot is free for another cluster to claim.
+# Args: parent_zone, hostname
+eks_domain::record_targets() {
+  local snapshot record record_targets rc=0
+
+  snapshot=$(eks_domain::record_snapshot "$@") || rc=$?
+  [[ "${rc}" -eq 0 ]] || return "${rc}"
+  record=$(printf '%s\n' "${snapshot}" | cut -f2-)
+  record_targets=$(printf '%s' "${record}" | jq -r '.ResourceRecords[].Value') || return 1
+  printf '%s\n' "${record_targets}" | sed 's/\.$//'
+}
+
+# Deletes the CNAME of a slot. The caller has to prove that the record belongs to
+# the deployment first; this function only refuses to run without a hostname.
+# Returns 0 when deleted, 2 when the record is absent, 1 on any other failure.
+# Args: parent_zone, hostname
+eks_domain::delete_record() {
+  local snapshot zone_id record rc=0
+
+  snapshot=$(eks_domain::record_snapshot "$@") || rc=$?
+  [[ "${rc}" -eq 0 ]] || return "${rc}"
+  zone_id=$(printf '%s' "${snapshot}" | cut -f1)
+  record=$(printf '%s' "${snapshot}" | cut -f2-)
+  eks_domain::delete_snapshot "${zone_id}" "${record}"
 }
