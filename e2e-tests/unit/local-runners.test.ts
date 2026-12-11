@@ -611,6 +611,75 @@ fi`,
     expect(result.status).toBe(0);
     expect(readFileSync(lastRunFile(), "utf8")).toContain("https://cluster-b.test");
   });
+
+  it("records the new target when the runner is interrupted after initialization", async () => {
+    mockEksKubectl("https://cluster-b.test");
+    writeLastRun("https://cluster-a.test");
+    mock(
+      "podman",
+      `
+printf 'podman %s\\n' "$1" >> "$EVENTS"
+if [[ "$1" == run ]]; then
+  work=""
+  for argument in "$@"; do
+    case "$argument" in
+      */rhdh:/tmp/rhdh) work="\${argument%%:*}" ;;
+    esac
+  done
+  mkdir -p "$work/.local-test"
+  printf 'K8S_CLUSTER_URL="https://cluster-b.test"\\n' > "$work/.local-test/config.env"
+  trap 'printf "stopping\\n" >> "$EVENTS"; while [[ ! -f "$RELEASE" ]]; do sleep 0.05; done; exit 143' TERM
+  while true; do sleep 0.05; done
+fi`,
+    );
+    const first = spawn(
+      "/bin/bash",
+      [join(root, "e2e-tests/local-run.sh"), ...runArgs, "-j", eksJob],
+      { env, stdio: "ignore" },
+    );
+    const completed = once(first, "exit");
+    try {
+      await expect.poll(events, { timeout: 10_000 }).toContain("podman run");
+      first.kill("SIGTERM");
+      await expect.poll(events).toContain("stopping");
+      expect(readFileSync(lastRunFile(), "utf8")).toContain("https://cluster-a.test");
+    } finally {
+      writeFileSync(join(root, "release"), "");
+      await completed;
+    }
+    expect(first.exitCode).toBe(143);
+    expect(readFileSync(lastRunFile(), "utf8")).toContain("https://cluster-b.test");
+  }, 15_000);
+
+  it("keeps the previous target when interrupted before initialization", async () => {
+    mockEksKubectl("https://cluster-b.test");
+    writeLastRun("https://cluster-a.test");
+    mock(
+      "podman",
+      `
+printf 'podman %s\\n' "$1" >> "$EVENTS"
+if [[ "$1" == run ]]; then
+  trap 'printf "stopping\\n" >> "$EVENTS"; while [[ ! -f "$RELEASE" ]]; do sleep 0.05; done; exit 143' TERM
+  while true; do sleep 0.05; done
+fi`,
+    );
+    const first = spawn(
+      "/bin/bash",
+      [join(root, "e2e-tests/local-run.sh"), ...runArgs, "-j", eksJob],
+      { env, stdio: "ignore" },
+    );
+    const completed = once(first, "exit");
+    try {
+      await expect.poll(events, { timeout: 10_000 }).toContain("podman run");
+      first.kill("SIGTERM");
+      await expect.poll(events).toContain("stopping");
+    } finally {
+      writeFileSync(join(root, "release"), "");
+      await completed;
+    }
+    expect(first.exitCode).toBe(143);
+    expect(readFileSync(lastRunFile(), "utf8")).toContain("https://cluster-a.test");
+  }, 15_000);
 });
 
 describe("cluster claim login", () => {

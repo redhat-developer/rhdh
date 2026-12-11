@@ -87,8 +87,16 @@ PODMAN_ARGS=(
 )
 # The generated token precedes the secret stream on stdin so it never appears
 # in the container environment, podman inspect output, or process arguments.
+# The container writes config.env before it deploys. Only then is the pending
+# target real: a launch that never reached that point keeps the previous one.
+promote_pending_run() {
+  [[ -f "$WORK_DIR/.local-test/config.env" ]] || return 0
+  mv "$PENDING_RUN_FILE" "$LAST_RUN_FILE" \
+    || log::warn "Could not record the cluster target for --cleanup: $PENDING_RUN_FILE"
+}
+
 # Signals have to reach podman while this script waits for it to exit, so the
-# promotion below can still run after a clean container exit.
+# promotion below can still run after a clean container exit or an interruption.
 PODMAN_PID=''
 forward_runner_signal() {
   local exit_code=$1 pid
@@ -99,6 +107,7 @@ forward_runner_signal() {
     kill -TERM "${pid}" 2> /dev/null || true
     wait "${pid}" 2> /dev/null || true
   done
+  promote_pending_run
   exit "${exit_code}"
 }
 trap 'forward_runner_signal 130' INT
@@ -113,10 +122,5 @@ podman "${PODMAN_ARGS[@]}" 0< <(
 PODMAN_PID=$!
 wait "$PODMAN_PID" || PODMAN_EXIT_CODE=$?
 trap - INT TERM HUP
-# The container writes config.env before it deploys. Only then is the pending
-# target real: a launch that never reached that point keeps the previous one.
-if [[ -f "$WORK_DIR/.local-test/config.env" ]]; then
-  mv "$PENDING_RUN_FILE" "$LAST_RUN_FILE" \
-    || log::warn "Could not record the cluster target for --cleanup: $PENDING_RUN_FILE"
-fi
+promote_pending_run
 exit "$PODMAN_EXIT_CODE"
