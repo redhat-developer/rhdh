@@ -313,8 +313,13 @@ helm::get_image_params() {
 
   if [[ -n "${pull_secret}" ]]; then
     # The PostgreSQL subchart runs as its own service account, so the
-    # namespace-level pull secret on the default SA does not reach it.
-    params+="--set global.imagePullSecrets[0]=${pull_secret} "
+    # namespace-level pull secret on the default SA does not reach it. The
+    # 2.x chart takes {name: ...} entries; the 1.x chart takes plain strings.
+    if [[ "${CHART_VERSION:-}" =~ ^1\. ]]; then
+      params+="--set global.imagePullSecrets[0]=${pull_secret} "
+    else
+      params+="--set global.imagePullSecrets[0].name=${pull_secret} "
+    fi
   fi
 
   if [[ -n "${CATALOG_INDEX_IMAGE:-}" ]]; then

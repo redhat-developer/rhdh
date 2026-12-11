@@ -110,9 +110,19 @@ describe("initiate_upgrade_deployments", () => {
 });
 
 describe("helm::get_image_params", () => {
-  it("adds a global pull secret for the chart and its PostgreSQL subchart", () => {
+  it("adds an object pull secret for the 2.x chart and its PostgreSQL subchart", () => {
     const result = run(
       "helm::get_image_params --internal-postgresql-image --pull-secret rh-pull-secret",
+    );
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("global.imagePullSecrets[0].name=rh-pull-secret");
+    expect(result.stdout).toContain("postgresql.image.registry=quay.io");
+  });
+
+  it("adds a string pull secret for the legacy 1.x chart", () => {
+    const result = run(
+      "CHART_VERSION=1.10-1-CI helm::get_image_params --internal-postgresql-image --pull-secret rh-pull-secret",
     );
 
     expect(result.status, result.stderr).toBe(0);
