@@ -65,7 +65,7 @@
     "@backstage/types": "1.2.2",
     "@mui/icons-material": "5.18.0",
     "@mui/material": "5.18.0",
-    "i18next": "^22.4.15",
+    "i18next": "^26.0.0",
     "i18next-pseudo": "^2.2.1",
     "zen-observable": "0.10.0"
   },
