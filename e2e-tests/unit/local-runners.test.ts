@@ -590,6 +590,7 @@ esac`,
     const result = run("e2e-tests/local-run.sh", ["--cleanup", "-j", eksJob]);
     expect(result.status).toBe(0);
     expect(result.stderr).toContain("Could not determine the current Kubernetes identity");
+    expect(events()).toContain("delete clusterrolebinding rhdh-local-tester-binding");
   });
 
   it("reports a DNS cleanup failure in the exit status", () => {

@@ -13,6 +13,11 @@ const domain = "eks-ci-1.eu-west-3.rhdh.click";
 let root: string;
 
 const recordsFile = () => join(root, "records.json");
+const eventsFile = () => join(root, "events");
+
+function events() {
+  return readFileSync(eventsFile(), "utf8");
+}
 
 function records(...targets: string[]) {
   return JSON.stringify([
@@ -29,6 +34,7 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "rhdh-eks-slot-state-"));
   mkdirSync(join(root, "bin"));
   writeFileSync(recordsFile(), records("old.example.net."));
+  writeFileSync(eventsFile(), "");
   writeFileSync(
     join(root, "bin/aws"),
     `#!/bin/bash
@@ -37,9 +43,11 @@ case "$1 $2" in
     printf '%s\\n' '{"HostedZones":[{"Name":"${zone}.","Id":"/hostedzone/Z1"}]}'
     ;;
   "route53 list-resource-record-sets")
+    [[ ! -f "$STATE/fail-list" ]] || exit 1
     cat "$STATE/records.json" || exit 1
     ;;
   "route53 change-resource-record-sets")
+    printf 'change\\n' >> "$EVENTS"
     batch=""
     while [[ $# -gt 0 ]]; do
       if [[ "$1" == --change-batch ]]; then batch="\${2#file://}"; fi
@@ -106,6 +114,7 @@ ${script}`,
         PIPELINES: pipelines,
         DIR: pipelines,
         STATE: root,
+        EVENTS: eventsFile(),
         AWS_EKS_PARENT_DOMAIN: zone,
         K8S_CLUSTER_URL: cluster,
         REMEMBERED_DOMAIN: domain,
@@ -197,15 +206,18 @@ printf 'cleaned\\n'
 `);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("cleaned");
+    expect(events()).not.toContain("change");
   });
 
   it("fails closed when the record cannot be read", () => {
-    rmSync(recordsFile());
+    writeFileSync(join(root, "fail-list"), "");
     const result = bash(`
 rc=0
 aws::cleanup_dns_record "${domain}" || rc=$?
 printf 'rc=%s\\n' "$rc"
 `);
     expect(result.stdout.trim()).toBe("rc=1");
+    expect(events()).not.toContain("change");
+    expect(readFileSync(recordsFile(), "utf8")).toContain("old.example.net.");
   });
 });
