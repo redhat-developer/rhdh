@@ -14,11 +14,11 @@
 
 name: Auto-Approve Bot PRs
 
-# This workflow automatically adds labels and approves PRs that match specific criteria:
-# - Created by rhdh-bot, or by rhdh-gh-app[bot] (the RHDH GitHub App token that
-#   update-versions.yaml and update-dynamic-plugins-default.yaml push with)
-# - Branch name matches specific patterns (base image updates, version bumps, etc.)
-# - Adds lgtm and approved labels if not present
+# This workflow approves bot PRs only when the triggering actor is the bot and
+# the PR changes the single file expected from a known automation. It never
+# checks out or runs PR code. The bot PR branches must also be protected from
+# human pushes by repository rules; a commit's author/committer is not proof of
+# who pushed it.
 #
 # pull_request_target runs this file from the *base* branch, so every release-*
 # line needs the same debounce. updateBaseImages.sh opens the PR on the first
@@ -51,48 +51,81 @@ jobs:
     name: Auto-Approve and Label PRs
     runs-on: ubuntu-latest
 
-    # Only run if PR is from rhdh-bot or the RHDH GitHub App bot. Both are checked
-    # because some automation pushes with a PAT (author rhdh-bot) and some with
-    # actions/create-github-app-token (author rhdh-gh-app[bot]). The branch
-    # allowlist below stays the filter for what may be approved.
+    # Run on human pushes too, so an inherited e2e override can be cancelled.
+    # Only matching bot events pass the approval check below.
     if: |
-      contains(fromJSON('["rhdh-bot", "rhdh-gh-app[bot]"]'), github.event.pull_request.user.login)
+      contains(fromJSON('["rhdh-bot", "rhdh-gh-app[bot]"]'), github.event.pull_request.user.login) &&
+      github.event.pull_request.head.repo.full_name == github.repository
 
     steps:
       - name: Check PR eligibility
         id: check-eligibility
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           PR_DRAFT: ${{ github.event.pull_request.draft }}
+          EVENT_SENDER: ${{ github.event.sender.login }}
         run: |
-          # Don't auto-approve draft PRs
-          if [[ "$PR_DRAFT" == "true" ]]; then
-            echo "eligible=false" >> $GITHUB_OUTPUT
-            echo "reason=PR is in draft state" >> $GITHUB_OUTPUT
+          set -euo pipefail
+
+          if [[ "$PR_DRAFT" == true || "$PR_AUTHOR" != "$EVENT_SENDER" ]]; then
+            echo "Draft PR or non-bot triggering actor; skipping auto-approval."
             exit 0
           fi
 
-          # Labels will be added automatically if eligible
-
-          # Define branch patterns that are eligible for auto-approval
-          # Add more patterns as needed
-          ELIGIBLE_PATTERNS=(
-            "^chore/automated-.*"
-          )
-
-          ELIGIBLE=false
-          for pattern in "${ELIGIBLE_PATTERNS[@]}"; do
-            if [[ "$PR_BRANCH" =~ $pattern ]]; then
-              ELIGIBLE=true
-              break
-            fi
-          done
-
-          if [[ "$ELIGIBLE" == "true" ]]; then
-            echo "eligible=true" >> $GITHUB_OUTPUT
-          else
-            echo "eligible=false" >> $GITHUB_OUTPUT
+          if [[ "$BASE_REF" != "main" && ! "$BASE_REF" =~ ^release-[0-9]+\.[0-9]+$ ]]; then
+            echo "Base branch is not main or a release branch."
+            exit 0
           fi
+          # author | allowed base | branch pattern | changed file | policy | committer
+          BASE_PATTERN=${BASE_REF//./[.]}
+          ALLOWLIST=(
+            "rhdh-bot|*|^chore/automated-update-rpm-lockfile/${BASE_PATTERN}$|rpms.lock.yaml|rpm-lockfile|rhdh-bot"
+            "rhdh-bot|*|^chore/automated-update-repo-deps/${BASE_PATTERN}$|rpms.lock.yaml|rpm-lockfile|rhdh-bot"
+            "rhdh-bot|*|^chore/automated-update-versions-doc-${BASE_PATTERN}$|docs/dynamic-plugins/versions.md|versions-doc|rhdh-bot"
+            "rhdh-bot|*|^chore/automated-update-base-images-[0-9]+$|build/containerfiles/Containerfile|base-image|rhdh-bot"
+          )
+          EXPECTED_FILE=""
+          for rule in "${ALLOWLIST[@]}"; do
+            IFS='|' read -r author base pattern file policy committer <<< "$rule"
+            [[ "$PR_AUTHOR" == "$author" ]] || continue
+            [[ "$base" == '*' || "$BASE_REF" == "$base" ]] || continue
+            [[ "$PR_BRANCH" =~ $pattern ]] || continue
+            EXPECTED_FILE=$file
+            POLICY=$policy
+            EXPECTED_COMMITTER=$committer
+            break
+          done
+          if [[ -z "$EXPECTED_FILE" ]]; then
+            echo "Branch is not a known bot automation for this PR author and base."
+            exit 0
+          fi
+
+          # The files API shows the complete PR diff, including changes made by
+          # earlier commits. Do not approve a branch with any extra file.
+          FILES=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files?per_page=100" |
+            jq -s '[.[][] | .filename]')
+          if ! jq -e --arg expected "$EXPECTED_FILE" \
+              'length == 1 and .[0] == $expected' <<< "$FILES" > /dev/null; then
+            echo "PR files do not match ${POLICY} policy: ${FILES}"
+            exit 0
+          fi
+
+          # This catches ordinary human commits on a bot branch. GitHub account
+          # attribution is based on commit metadata and can be spoofed, so branch
+          # push restrictions are still required to establish provenance.
+          COMMIT_OK=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/commits?per_page=100" |
+            jq -s -r --arg committer "$EXPECTED_COMMITTER" \
+              '[.[][]] | length > 0 and all(.[]; .author.login == "rhdh-bot" and .committer.login == $committer)')
+          if [[ "$COMMIT_OK" != "true" ]]; then
+            echo "PR contains a commit outside the expected bot attribution."
+            exit 0
+          fi
+
+          echo "eligible=true" >> "$GITHUB_OUTPUT"
 
       - name: Wait until HEAD is stable
         id: debounce
@@ -116,9 +149,8 @@ jobs:
           echo "HEAD unchanged for ${DEBOUNCE_SECONDS}s: ${CURRENT_SHA}"
           echo "stable=true" >> "$GITHUB_OUTPUT"
 
-      # Runs before lgtm is added. On any failure the next step adds lgtm as usual.
-      # Only for events rhdh-bot triggered: the sender can't be spoofed, so a
-      # human's push, "Update branch" or reopen skips the override.
+      # Eligible rhdh-bot PRs to main may request the [skip-e2e] exception.
+      # If Prow is slow to confirm it, lgtm starts the e2e fallback.
       - name: Override e2e-ocp-helm for [skip-e2e] PRs
         id: override
         if: >-
@@ -127,7 +159,6 @@ jobs:
           github.event.pull_request.base.ref == 'main' &&
           github.event.pull_request.user.login == 'rhdh-bot' &&
           github.event.sender.login == 'rhdh-bot'
-        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BOT_TOKEN: ${{ secrets.RHDH_BOT_TOKEN }}
@@ -144,11 +175,11 @@ jobs:
             exit 0
           fi
 
-          # Skip if anyone else's commit is on the branch.
-          OTHERS=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/commits" \
-            --jq '.[] | select(.author.login != "rhdh-bot" or .committer.login != "rhdh-bot") | .sha')
-          if [[ -n "${OTHERS}" ]]; then
-            echo "::notice::Commits not from rhdh-bot (${OTHERS//$'\n'/ }); not overriding, so lgtm starts e2e-ocp-helm."
+          # A human can edit the title without pushing. Require the marker in
+          # the checked bot commit as well as the mutable PR title.
+          HEAD_MESSAGE=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${EVENT_SHA}" --jq '.commit.message')
+          if [[ "$HEAD_MESSAGE" != *"[skip-e2e]"* ]]; then
+            echo "HEAD commit has no [skip-e2e]; nothing to override."
             exit 0
           fi
 
@@ -193,18 +224,13 @@ jobs:
           done
           echo "::warning::${CONTEXT} not green 3 minutes after /override; lgtm will start it."
 
-      # A new commit can inherit an /override posted for the previous one (Prow
-      # applies it to the current head, and the earlier run is usually cancelled
-      # by the push). If this run didn't override, cancel it so e2e fails closed.
+      # A new commit can inherit an /override posted for the previous one. This
+      # also runs for human pushes to bot PRs, which are never auto-approved.
       - name: Cancel an override this run did not validate
         if: >-
-          !cancelled() &&
-          github.event.action == 'synchronize' &&
-          steps.check-eligibility.outputs.eligible == 'true' &&
-          steps.debounce.outputs.stable == 'true' &&
+          success() &&
           github.event.pull_request.base.ref == 'main' &&
           steps.override.outputs.overridden != 'true'
-        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BOT_TOKEN: ${{ secrets.RHDH_BOT_TOKEN }}
@@ -213,33 +239,59 @@ jobs:
           CONTEXT: ci/prow/e2e-ocp-helm
         run: |
           set -euo pipefail
+          CURRENT_SHA=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.head.sha')
+          if [[ "$CURRENT_SHA" != "$EVENT_SHA" ]]; then
+            echo "HEAD moved; a newer run will inspect the override."
+            exit 0
+          fi
           DESC=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${EVENT_SHA}/statuses" \
             --jq "[.[] | select(.context == \"${CONTEXT}\")][0].description // \"\"")
           if [[ "${DESC}" == "Overridden by"* ]]; then
-            echo "::warning::${CONTEXT} on ${EVENT_SHA} was overridden for a previous commit; cancelling."
+            echo "::error::${CONTEXT} on ${EVENT_SHA} inherited an override; cancelling and withholding approval."
             GH_TOKEN="${BOT_TOKEN}" gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" \
               --body "/override-cancel ${CONTEXT}"
+            exit 1
           fi
+
+      - name: Cancel an override after a failed check
+        if: failure() && steps.override.outputs.overridden == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RHDH_BOT_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" \
+            --body "/override-cancel ci/prow/e2e-ocp-helm"
 
       - name: Add required labels and approve PR
         if: >-
-          !cancelled() &&
+          success() &&
           steps.check-eligibility.outputs.eligible == 'true' &&
           steps.debounce.outputs.stable == 'true' &&
           steps.override.outputs.head_moved != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
-          # Add the required labels if not already present
+          set -euo pipefail
+          current_pr() {
+            CURRENT=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" \
+              --json headRefOid,baseRefName,isDraft \
+              --jq '[.headRefOid, .baseRefName, (.isDraft | tostring)] | join(" ")')
+            [[ "$CURRENT" == "$EVENT_SHA $EVENT_BASE_REF false" ]]
+          }
+
+          # Bind the review to the checked commit. A push after the debounce or
+          # e2e wait must not receive a review for the new head.
+          current_pr
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews" \
+            -f event=APPROVE -f commit_id="$EVENT_SHA" \
+            -f body="Auto-approved by the bot PR workflow for ${EVENT_SHA}."
+
           gh pr edit "$PR_NUMBER" --add-label "lgtm,approved" --repo "$GITHUB_REPOSITORY"
-
-          # Auto-approve the PR
-          gh pr review "$PR_NUMBER" \
-            --approve \
-            --repo "$GITHUB_REPOSITORY" \
-            --body "**Auto-Approved**
-
-          This PR has been automatically approved by the auto-approve workflow.
-
-          **Labels Added:** \`lgtm\`, \`approved\`"
+          if ! current_pr; then
+            gh pr edit "$PR_NUMBER" --remove-label "lgtm,approved" --repo "$GITHUB_REPOSITORY"
+            echo "::error::HEAD or PR state changed while adding labels; removed them."
+            exit 1
+          fi
