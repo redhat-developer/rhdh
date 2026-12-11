@@ -70,6 +70,8 @@ beforeEach(async () => {
     "e2e-tests/ephemeral-cluster-secrets.profile.json",
     "e2e-tests/playwright/projects.json",
     ".ci/pipelines/lib/log.sh",
+    ".ci/pipelines/lib/deployment-type.sh",
+    ".ci/pipelines/lib/eks-domain.sh",
     ".ci/pipelines/ocp-cluster-claim-login.sh",
   ]) {
     const target = join(root, path);
