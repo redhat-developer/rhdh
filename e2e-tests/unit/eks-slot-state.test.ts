@@ -37,7 +37,7 @@ case "$1 $2" in
     printf '%s\\n' '{"HostedZones":[{"Name":"${zone}.","Id":"/hostedzone/Z1"}]}'
     ;;
   "route53 list-resource-record-sets")
-    cat "$STATE/records.json"
+    cat "$STATE/records.json" || exit 1
     ;;
   "route53 change-resource-record-sets")
     batch=""
@@ -135,7 +135,6 @@ printf 'rc=%s\\n%s\\n' "$rc" "$resolved"
   });
 
   it("rejects the remembered load balancer outside the requested namespaces", () => {
-    writeFileSync(recordsFile(), records("old.example.net."));
     const result = bash(
       `
 rc=0
@@ -186,5 +185,27 @@ describe("reserved EKS placeholder", () => {
     const result = bash(`deployment::release_reserved_domain "${domain}"`);
     expect(result.status).toBe(0);
     expect(readFileSync(recordsFile(), "utf8")).toContain("live.example.net.");
+  });
+});
+
+describe("CI DNS cleanup", () => {
+  it("treats an absent record as already cleaned", () => {
+    writeFileSync(recordsFile(), "[]");
+    const result = bash(`
+aws::cleanup_dns_record "${domain}"
+printf 'cleaned\\n'
+`);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("cleaned");
+  });
+
+  it("fails closed when the record cannot be read", () => {
+    rmSync(recordsFile());
+    const result = bash(`
+rc=0
+aws::cleanup_dns_record "${domain}" || rc=$?
+printf 'rc=%s\\n' "$rc"
+`);
+    expect(result.stdout.trim()).toBe("rc=1");
   });
 });

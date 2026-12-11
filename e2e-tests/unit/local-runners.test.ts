@@ -551,6 +551,25 @@ esac`,
     expect(log.indexOf("delete clusterrolebinding")).toBeLessThan(log.indexOf("delete namespace"));
   });
 
+  it("warns when the current identity cannot be determined", () => {
+    mock(
+      "kubectl",
+      `
+printf 'kubectl %s\\n' "$*" >> "$EVENTS"
+case "$*" in
+  'cluster-info') exit 0 ;;
+  'config view'*) printf 'https://cluster.test\\n' ;;
+  'auth whoami'*) exit 1 ;;
+  'get namespace '*) exit 0 ;;
+  'get configmap '*) exit 1 ;;
+  'get ingress '*) exit 0 ;;
+esac`,
+    );
+    const result = run("e2e-tests/local-run.sh", ["--cleanup", "-j", eksJob]);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain("Could not determine the current Kubernetes identity");
+  });
+
   it("reports a DNS cleanup failure in the exit status", () => {
     mock(
       "kubectl",
