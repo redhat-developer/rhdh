@@ -179,6 +179,20 @@ created before this state existed) it deletes no DNS record and prints the ingre
 hostnames captured before the namespaces were removed, for manual cleanup. CI always
 recreates Keycloak and ignores these flags.
 
+#### EKS prerequisites for local runs
+
+The host side of a local EKS run uses your kubeconfig and your own AWS credentials:
+`local-run.sh` creates the tester service account with them, and `--cleanup` deletes the
+Route53 record with them. The container uses the Bitwarden `rhdh/AWS_*` credentials for
+Route53 and ACM. The ACM certificate referenced by the ingress has to be in the same AWS
+account as the cluster, so the cluster must belong to the account behind those
+credentials. It does not have to be the same IAM user.
+
+`local-run.sh` keeps your `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`,
+`AWS_PROFILE`, `AWS_REGION` and `AWS_DEFAULT_REGION` for the host-side setup even though
+the secret stream strips every variable named after a secret. Export them before the run;
+the container still receives the Bitwarden values through the secret stream.
+
 ---
 
 ### Running Tests Locally in Headed Mode (Recommended for Debugging)

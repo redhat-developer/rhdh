@@ -878,6 +878,10 @@ echo ""
 CONTAINER_EXIT_CODE=0
 export CONTAINER_PLATFORM JOB_NAME IMAGE_REGISTRY IMAGE_REPO TAG_NAME
 export SKIP_TESTS DEPLOYMENT_TYPE DISCONNECTED LOCAL_DISCONNECTED RUNNER_IMAGE
+# Host-side cluster setup runs inside the secret stream, which drops every variable
+# named after a secret. Keep the caller's cloud credentials for its kubeconfig auth
+# plugins; the container still receives the profile values on the secret stream.
+local_secrets::preserve_caller_environment "${RHDH_LOCAL_SECRETS_CALLER_VARIABLES[@]}"
 # Cancellation signals every background job and waits for it to stop before
 # releasing the checkout lock. Drain the log before reporting the result.
 mkfifo "$RUN_LOCK_DIR/output"

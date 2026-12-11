@@ -55,6 +55,42 @@ local_secrets::preflight() {
   fi
 }
 
+# The stream removes every variable whose name matches a secret, which also strips
+# the caller's own cloud credentials from the wrapped command. Copy them aside under
+# a prefix no secret can produce, then put them back inside that command.
+# Cloud credential variables the wrapped command needs for its kubeconfig auth
+# plugins. The secret stream strips them because the profile carries secrets with
+# the same names, so the caller's values are preserved separately.
+# shellcheck disable=SC2034 # Sourced by local-run.sh and local-run-container.sh.
+readonly RHDH_LOCAL_SECRETS_CALLER_VARIABLES=(
+  AWS_ACCESS_KEY_ID
+  AWS_SECRET_ACCESS_KEY
+  AWS_SESSION_TOKEN
+  AWS_PROFILE
+  AWS_REGION
+  AWS_DEFAULT_REGION
+)
+
+local_secrets::preserve_caller_environment() {
+  local variable
+  for variable in "$@"; do
+    if [[ "${!variable+x}" == "x" ]]; then
+      export "RHDH_LOCAL_SECRETS_CALLER_${variable}=${!variable}"
+    fi
+  done
+}
+
+local_secrets::restore_caller_environment() {
+  local variable preserved
+  for variable in "$@"; do
+    preserved="RHDH_LOCAL_SECRETS_CALLER_${variable}"
+    if [[ "${!preserved+x}" == "x" ]]; then
+      export "${variable}=${!preserved}"
+      unset "$preserved"
+    fi
+  done
+}
+
 local_secrets::exec_with_stream() {
   local script_dir=${1:?'Script directory is required'}
   local profile=${2:?'Secret profile is required'}

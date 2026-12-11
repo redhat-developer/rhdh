@@ -110,7 +110,10 @@ printf 'secrets\\n' >> "$EVENTS"
 while [[ "$1" != -- ]]; do shift; done
 shift
 export RHDH_E2E_SECRET_FD=3
-unset BW_SESSION NAME_SPACE BASE_URL K8S_CLUSTER_TOKEN
+# The real stream deletes every variable named after a profile secret, including
+# the AWS credentials that the local EKS profile also carries.
+unset BW_SESSION NAME_SPACE BASE_URL K8S_CLUSTER_TOKEN \\
+  AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
 exec "$@" 3< "$TEST_STREAM"`,
   );
   mock("uname", "printf 'Linux\\n'");
@@ -440,6 +443,26 @@ while true; do sleep 0.05; done`,
     expect(first.exitCode).toBe(exitCode);
     expect(events()).not.toContain("podman run");
     expect(existsSync(join(root, "e2e-tests/.local-test/run.lock"))).toBe(false);
+  });
+
+  it("keeps the caller's AWS credentials for host-side cluster setup", () => {
+    mock(
+      "kubectl",
+      `
+printf 'kubectl %s\\n' "$*" >> "$EVENTS"
+case "$*" in
+  'cluster-info') [[ "\${AWS_ACCESS_KEY_ID:-}" == caller-aws-key ]] ;;
+  'config view'*) printf 'https://eks.test\\n' ;;
+  'create token '*) printf 'eks-token\\n' ;;
+esac`,
+    );
+    const result = run(
+      "e2e-tests/local-run.sh",
+      [...runArgs, "-j", "periodic-ci-redhat-developer-rhdh-main-e2e-eks-helm-nightly"],
+      { AWS_ACCESS_KEY_ID: "caller-aws-key" },
+    );
+    expect(result.status).toBe(0);
+    expect(events()).toContain("kubectl cluster-info");
   });
 
   it("passes the cluster token on stdin ahead of the secret stream", () => {

@@ -9,6 +9,12 @@ if [[ "${RHDH_E2E_SECRET_FD:-}" != 3 ]] || ! { true <&3; } 2> /dev/null; then
   log::error "Run local-run.sh to provide the secret stream."
   exit 1
 fi
+# shellcheck source=e2e-tests/local-secrets.sh
+source "$SCRIPT_DIR/local-secrets.sh"
+# The secret stream removed the caller's cloud credentials, which the kubeconfig
+# auth plugins need to reach the cluster. local-run.sh saved copies for this setup;
+# podman does not forward them to the container.
+local_secrets::restore_caller_environment "${RHDH_LOCAL_SECRETS_CALLER_VARIABLES[@]}"
 
 log::section "Setting up cluster access"
 SA_NAME="rhdh-local-tester"
