@@ -1,14 +1,3 @@
-## Release notes
-
-### Translations foundation packaging
-
-The translations frontend API (`translationsApiModule`) and translations
-backend now ship as in-tree RHDH foundation packages under `plugins/`
-(`@internal/plugin-translations`, `@internal/plugin-translations-backend`).
-They are registered by default in `packages/app` and `packages/backend`. No
-customer import or app-config change is required for NFS JSON catalog support.
-The independent `rhdh-plugins/workspaces/translations` workspace is removed;
-see [ADR-0006](../adr/0006-translations-in-foundation-stack.md).
 
 ## RHDH next (pre-release, versions can change for final release)
 
