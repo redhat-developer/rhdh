@@ -374,6 +374,16 @@ local_run::cleanup_kept() {
     fi
   fi
 
+  # The binding is cluster-scoped and must go first: a caller-authenticated kubeconfig
+  # may use the tester token, and deleting its namespace first invalidates the token.
+  if ! output=$(kubectl delete clusterrolebinding rhdh-local-tester-binding --ignore-not-found 2>&1); then
+    log::error "Cannot delete clusterrolebinding rhdh-local-tester-binding: ${output}"
+    failures=$((failures + 1))
+  elif [[ "$output" == *"deleted"* ]]; then
+    log::info "Deleted clusterrolebinding rhdh-local-tester-binding"
+    deleted=$((deleted + 1))
+  fi
+
   for ns in "${namespaces[@]}"; do
     if ! output=$(kubectl get namespace "$ns" 2>&1); then
       if [[ "$output" == *"NotFound"* || "$output" == *"not found"* ]]; then
@@ -392,15 +402,6 @@ local_run::cleanup_kept() {
       failures=$((failures + 1))
     fi
   done
-
-  # The tester service account is cluster-scoped and outlives its namespace.
-  if ! output=$(kubectl delete clusterrolebinding rhdh-local-tester-binding --ignore-not-found 2>&1); then
-    log::error "Cannot delete clusterrolebinding rhdh-local-tester-binding: ${output}"
-    failures=$((failures + 1))
-  elif [[ "$output" == *"deleted"* ]]; then
-    log::info "Deleted clusterrolebinding rhdh-local-tester-binding"
-    deleted=$((deleted + 1))
-  fi
 
   if [[ "$CONTAINER_PLATFORM" == "eks" ]]; then
     if [[ -n "$eks_domain" && -n "$eks_zone" && "$eks_cluster" == "$current_url" ]] \
