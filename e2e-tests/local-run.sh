@@ -266,25 +266,29 @@ local_run::saved_eks_state() {
 
 # Release the Route53 record of a kept EKS deployment. A slot counts as taken only
 # while its record exists, so only a record that still belongs here is deleted: the
-# reservation placeholder or a load balancer served by one of the namespaces. A
-# released slot can already belong to another cluster and must be left alone.
+# reservation placeholder or a load balancer served by one of the namespaces. The
+# delete reuses the verified snapshot, so a record that changed hands in between is
+# rejected by Route53 instead of being removed.
 # Returns 0 when deleted, 2 when absent, 3 when the record is not ours, 1 on failure.
 # Args: hostname, parent zone, allowed load balancer hostname...
 local_run::release_route53_record() {
   local hostname=${1%.} zone=${2%.}
   shift 2
   local -a targets=()
-  local target allowed target_rc=0 matched=false record_targets
+  local target allowed target_rc=0 matched=false snapshot zone_id record record_targets
 
-  record_targets=$(eks_domain::record_targets "$zone" "$hostname") || target_rc=$?
+  snapshot=$(eks_domain::record_snapshot "$zone" "$hostname") || target_rc=$?
   case "$target_rc" in
     0) ;;
     2) return 2 ;;
     *) return 1 ;;
   esac
+  zone_id=$(printf '%s' "$snapshot" | cut -f1)
+  record=$(printf '%s' "$snapshot" | cut -f2-)
+  record_targets=$(printf '%s' "$record" | jq -r '.ResourceRecords[].Value' 2> /dev/null) || return 1
   while IFS= read -r target; do
     [[ -n "$target" ]] && targets+=("$target")
-  done <<< "$record_targets"
+  done < <(printf '%s\n' "$record_targets" | sed 's/\.$//')
 
   for target in "${targets[@]}"; do
     if [[ "$target" == "localhost" ]]; then
@@ -300,7 +304,7 @@ local_run::release_route53_record() {
   done
   [[ "$matched" == "true" ]] || return 3
 
-  eks_domain::delete_record "$zone" "$hostname"
+  eks_domain::delete_snapshot "$zone_id" "$record"
 }
 
 # Delete the namespaces a kept K8s deployment leaves behind, including Keycloak.
@@ -309,7 +313,7 @@ local_run::cleanup_kept() {
   # env_variables.sh sets the effective names; the handler fallbacks (for example
   # showcase-k8s-ci-nightly) never apply because NAME_SPACE is already set.
   local namespaces=(showcase showcase-rbac rhdh-local-test rhdh-keycloak)
-  local ns host current_url saved_url kept_namespace output
+  local ns host current_url saved_url kept_namespace output identity
   local deleted=0 failures=0 keep_state=false
   local saved_namespaces=() alb_hosts=() ingress_hosts=() allowed_targets=()
   local eks_domain="" eks_zone="" eks_cluster="" eks_lb="" eks_rc=0
@@ -333,6 +337,16 @@ local_run::cleanup_kept() {
   if [[ -n "$saved_url" && -n "$current_url" && "$saved_url" != "$current_url" ]]; then
     log::error "The current kubeconfig points to ${current_url}, but the last run used ${saved_url}."
     log::info "Switch to the deployment cluster before running --cleanup."
+    exit 1
+  fi
+  # The tester binding grants cluster-admin. Deleting it while the current
+  # kubeconfig authenticates as that account would revoke the permission needed
+  # to remove the namespaces, so refuse before changing anything.
+  identity=$(kubectl auth whoami -o jsonpath='{.status.userInfo.username}' 2> /dev/null || true)
+  if [[ "$identity" == "system:serviceaccount:rhdh-local-test:rhdh-local-tester" ]]; then
+    log::error "The current kubeconfig authenticates as the rhdh-local-tester service account."
+    log::info "Cleanup revokes that account's cluster-admin binding, so it could not finish."
+    log::info "Switch to a kubeconfig with its own cluster-admin access to this cluster, then re-run --cleanup."
     exit 1
   fi
   while IFS= read -r ns; do
@@ -412,18 +426,19 @@ local_run::cleanup_kept() {
         2) log::info "Route53 record '${eks_domain}' is already absent" ;;
         3)
           keep_state=true
-          log::warn "Route53 record '${eks_domain}' does not point at this deployment; leaving it alone."
-          log::warn "Delete it with 'aws route53', then re-run --cleanup to remove the state."
+          log::warn "Route53 record '${eks_domain}' does not point at this deployment; leaving it untouched."
+          log::warn "Verify that the record belongs to this deployment before deleting it by hand."
           ;;
         *)
           keep_state=true
-          log::warn "Route53 record '${eks_domain}' could not be released; check the AWS credentials and re-run, or delete it with 'aws route53'."
+          failures=$((failures + 1))
+          log::warn "Route53 record '${eks_domain}' could not be released; check the AWS credentials and re-run --cleanup."
           ;;
       esac
     else
       log::warn "No trusted EKS hostname state for this cluster; not deleting any Route53 record."
       for host in "${ingress_hosts[@]}"; do
-        log::warn "Ingress '${host}' may still have a Route53 record; delete it manually."
+        log::warn "Ingress '${host}' may have used a Route53 record; verify ownership before deleting anything."
       done
     fi
     if [[ "$keep_state" == "true" ]]; then

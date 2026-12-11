@@ -22,6 +22,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const prow = "https://prow.ci.openshift.org/view/gs/test-platform-results/logs/test-job/123";
 const runArgs = ["-R", "example.com", "-r", "rhdh", "-t", "test", "-s"];
+const eksJob = "periodic-ci-redhat-developer-rhdh-main-e2e-eks-helm-nightly";
 let root: string;
 let env: NodeJS.ProcessEnv;
 
@@ -53,6 +54,26 @@ function run(path: string, args: string[] = [], overrides: NodeJS.ProcessEnv = {
     encoding: "utf8",
     timeout: 10_000,
   });
+}
+
+const lastRunFile = () => join(root, "e2e-tests/.local-test/last-run.env");
+
+function writeLastRun(url: string) {
+  mkdirSync(dirname(lastRunFile()), { recursive: true });
+  writeFileSync(lastRunFile(), `JOB_NAME=previous-job\nK8S_CLUSTER_URL=${url}\n`);
+}
+
+function mockEksKubectl(server: string) {
+  mock(
+    "kubectl",
+    `
+printf 'kubectl %s\\n' "$*" >> "$EVENTS"
+case "$*" in
+  'cluster-info') exit 0 ;;
+  'config view'*) printf '${server}\\n' ;;
+  'create token '*) printf 'synthetic-token\\n' ;;
+esac`,
+  );
 }
 
 beforeEach(async () => {
@@ -451,7 +472,10 @@ while true; do sleep 0.05; done`,
       `
 printf 'kubectl %s\\n' "$*" >> "$EVENTS"
 case "$*" in
-  'cluster-info') [[ "\${AWS_ACCESS_KEY_ID:-}" == caller-aws-key ]] ;;
+  'cluster-info')
+    [[ "\${AWS_ACCESS_KEY_ID:-}" == "caller-aws-key" ]] || exit 1
+    printf 'aws-secret=%s\\n' "\${AWS_SECRET_ACCESS_KEY-unset}" >> "$EVENTS"
+    ;;
   'config view'*) printf 'https://eks.test\\n' ;;
   'create token '*) printf 'eks-token\\n' ;;
 esac`,
@@ -462,7 +486,8 @@ esac`,
       { AWS_ACCESS_KEY_ID: "caller-aws-key" },
     );
     expect(result.status).toBe(0);
-    expect(events()).toContain("kubectl cluster-info");
+    expect(events()).toContain("aws-secret=unset");
+    expect(events().indexOf("secrets\n")).toBeLessThan(events().indexOf("kubectl cluster-info"));
   });
 
   it("passes the cluster token on stdin ahead of the secret stream", () => {
@@ -485,6 +510,105 @@ fi`,
     expect(readFileSync(join(root, "events.header"), "utf8")).toBe("RHDHSEC1");
     expect(readFileSync(join(root, "events.args"), "utf8")).not.toContain("TOKEN");
     expect(readFileSync(join(root, "events.env"), "utf8")).not.toContain("synthetic-token");
+  });
+});
+
+describe("kept deployment cleanup", () => {
+  it("refuses a kubeconfig that authenticates as the tester service account", () => {
+    mock(
+      "kubectl",
+      `
+printf 'kubectl %s\\n' "$*" >> "$EVENTS"
+case "$*" in
+  'cluster-info') exit 0 ;;
+  'config view'*) printf 'https://cluster.test\\n' ;;
+  'auth whoami'*) printf 'system:serviceaccount:rhdh-local-test:rhdh-local-tester\\n' ;;
+esac`,
+    );
+    const result = run("e2e-tests/local-run.sh", ["--cleanup", "-j", eksJob]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("rhdh-local-tester service account");
+    expect(events()).not.toContain("delete");
+  });
+
+  it("deletes the tester binding before the namespaces", () => {
+    mock(
+      "kubectl",
+      `
+printf 'kubectl %s\\n' "$*" >> "$EVENTS"
+case "$*" in
+  'cluster-info') exit 0 ;;
+  'config view'*) printf 'https://cluster.test\\n' ;;
+  'auth whoami'*) printf 'arn:aws:iam::000000000000:user/local\\n' ;;
+  'get namespace '*) exit 0 ;;
+  'get configmap '*) exit 1 ;;
+esac`,
+    );
+    const result = run("e2e-tests/local-run.sh", ["--cleanup", "-j", eksJob]);
+    expect(result.status).toBe(0);
+    const log = events();
+    expect(log).toContain("delete clusterrolebinding rhdh-local-tester-binding");
+    expect(log.indexOf("delete clusterrolebinding")).toBeLessThan(log.indexOf("delete namespace"));
+  });
+  it("reports a DNS cleanup failure in the exit status", () => {
+    mock(
+      "kubectl",
+      `
+printf 'kubectl %s\\n' "$*" >> "$EVENTS"
+case "$*" in
+  'cluster-info') exit 0 ;;
+  'config view'*) printf 'https://cluster.test\\n' ;;
+  'auth whoami'*) printf 'arn:aws:iam::000000000000:user/local\\n' ;;
+  'get configmap '*) printf 'eks-ci-1.eu-west-3.rhdh.click\\trhdh.click\\thttps://cluster.test\\ttarget-1.example.net\\n' ;;
+  'get namespace '*) exit 0 ;;
+  'get ingress '*) exit 0 ;;
+esac`,
+    );
+    mock("aws", "exit 1");
+    const result = run("e2e-tests/local-run.sh", ["--cleanup", "-j", eksJob]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("could not be released");
+  });
+});
+
+describe("last run target", () => {
+  it("keeps the previous target when the launch fails before the container", () => {
+    mockEksKubectl("https://cluster-b.test");
+    writeLastRun("https://cluster-a.test");
+    mock(
+      "podman",
+      `
+printf 'podman %s\\n' "$1" >> "$EVENTS"
+[[ "$1" == pull ]] && exit 0
+exit 9`,
+    );
+    const result = run("e2e-tests/local-run.sh", [...runArgs, "-j", eksJob]);
+    expect(result.status).toBe(9);
+    expect(readFileSync(lastRunFile(), "utf8")).toContain("https://cluster-a.test");
+  });
+
+  it("records the target after the container initialized", () => {
+    mockEksKubectl("https://cluster-b.test");
+    writeLastRun("https://cluster-a.test");
+    mock(
+      "podman",
+      `
+printf 'podman %s\\n' "$1" >> "$EVENTS"
+if [[ "$1" == run ]]; then
+  work=""
+  for argument in "$@"; do
+    case "$argument" in
+      */rhdh:/tmp/rhdh) work="\${argument%%:*}" ;;
+    esac
+  done
+  mkdir -p "$work/.local-test"
+  printf 'K8S_CLUSTER_URL="https://cluster-b.test"\\n' > "$work/.local-test/config.env"
+  cat > /dev/null
+fi`,
+    );
+    const result = run("e2e-tests/local-run.sh", [...runArgs, "-j", eksJob]);
+    expect(result.status).toBe(0);
+    expect(readFileSync(lastRunFile(), "utf8")).toContain("https://cluster-b.test");
   });
 });
 

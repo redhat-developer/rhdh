@@ -55,12 +55,11 @@ local_secrets::preflight() {
   fi
 }
 
-# The stream removes every variable whose name matches a secret, which also strips
-# the caller's own cloud credentials from the wrapped command. Copy them aside under
-# a prefix no secret can produce, then put them back inside that command.
 # Cloud credential variables the wrapped command needs for its kubeconfig auth
-# plugins. The secret stream strips them because the profile carries secrets with
-# the same names, so the caller's values are preserved separately.
+# plugins. The profile carries secrets with the same names, so the stream strips
+# them from the child; the caller's values are preserved under a dedicated prefix.
+# A Bitwarden item that reused a prefixed name would override the copy and the
+# stream would remove it again, so that misconfiguration fails closed.
 # shellcheck disable=SC2034 # Sourced by local-run.sh and local-run-container.sh.
 readonly RHDH_LOCAL_SECRETS_CALLER_VARIABLES=(
   AWS_ACCESS_KEY_ID
@@ -71,6 +70,9 @@ readonly RHDH_LOCAL_SECRETS_CALLER_VARIABLES=(
   AWS_DEFAULT_REGION
 )
 
+# The stream removes every variable whose name matches a secret, which also strips
+# the caller's own cloud credentials from the wrapped command. Copy them aside and
+# put them back inside that command.
 local_secrets::preserve_caller_environment() {
   local variable
   for variable in "$@"; do

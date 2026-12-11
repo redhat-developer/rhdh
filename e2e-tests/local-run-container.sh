@@ -45,12 +45,14 @@ else
 fi
 log::info "K8S_CLUSTER_URL: $K8S_CLUSTER_URL"
 
-# Record the verified target outside the work copy. --cleanup needs it even when a
-# later launch fails before the container writes its own state.
+# Record the verified target as pending. `--cleanup` keeps using the previous
+# last-run.env until this launch reaches the container, so a launch that fails
+# before starting podman cannot hide the earlier deployment from cleanup.
 LAST_RUN_FILE="$SCRIPT_DIR/.local-test/last-run.env"
+PENDING_RUN_FILE="$SCRIPT_DIR/.local-test/pending-run.env"
 mkdir -p "$(dirname "$LAST_RUN_FILE")"
 printf 'JOB_NAME=%s\nK8S_CLUSTER_URL=%s\n' \
-  "$JOB_NAME" "$K8S_CLUSTER_URL" > "$LAST_RUN_FILE"
+  "$JOB_NAME" "$K8S_CLUSTER_URL" > "$PENDING_RUN_FILE"
 
 log::section "Copying repo to work directory"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -85,7 +87,34 @@ PODMAN_ARGS=(
 )
 # The generated token precedes the secret stream on stdin so it never appears
 # in the container environment, podman inspect output, or process arguments.
-exec podman "${PODMAN_ARGS[@]}" 0< <(
+# Signals have to reach podman while this script waits for it to exit, so the
+# promotion below can still run after a clean container exit.
+PODMAN_PID=''
+forward_runner_signal() {
+  local exit_code=$1
+  trap '' INT TERM HUP
+  if [[ -n "${PODMAN_PID}" ]]; then
+    kill -TERM "${PODMAN_PID}" 2> /dev/null || true
+    wait "${PODMAN_PID}" 2> /dev/null || true
+  fi
+  exit "${exit_code}"
+}
+trap 'forward_runner_signal 130' INT
+trap 'forward_runner_signal 143' TERM
+trap 'forward_runner_signal 129' HUP
+
+PODMAN_EXIT_CODE=0
+podman "${PODMAN_ARGS[@]}" 0< <(
   printf '%s\n' "$K8S_CLUSTER_TOKEN"
   cat <&3
-) 3<&-
+) 3<&- &
+PODMAN_PID=$!
+wait "$PODMAN_PID" || PODMAN_EXIT_CODE=$?
+trap - INT TERM HUP
+# The container writes config.env before it deploys. Only then is the pending
+# target real: a launch that never reached that point keeps the previous one.
+if [[ -f "$WORK_DIR/.local-test/config.env" ]]; then
+  mv "$PENDING_RUN_FILE" "$LAST_RUN_FILE" \
+    || log::warn "Could not record the cluster target for --cleanup: $PENDING_RUN_FILE"
+fi
+exit "$PODMAN_EXIT_CODE"
