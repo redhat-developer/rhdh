@@ -11,6 +11,8 @@ readonly AWS_EKS_SOURCED=1
 
 # shellcheck source=.ci/pipelines/lib/log.sh
 source "${DIR}/lib/log.sh"
+# shellcheck source=.ci/pipelines/lib/eks-domain.sh
+source "${DIR}/lib/eks-domain.sh"
 
 # ==============================================================================
 # Internal Helpers
@@ -386,51 +388,39 @@ _aws::verify_dns_resolution() {
   return 1
 }
 
-# Delete a DNS record from Route53.
+# Delete a DNS record from Route53 using the verified record snapshot.
 # Args: domain_name
 aws::cleanup_dns_record() {
-  local domain_name=$1
+  local domain_name=$1 snapshot zone_id record rc=0
 
   _aws::require_param "domain_name" "${domain_name}" "aws::cleanup_dns_record <domain_name>" || return 1
+  _aws::require_param "AWS_EKS_PARENT_DOMAIN" "${AWS_EKS_PARENT_DOMAIN:-}" || return 1
 
   log::info "Cleaning up EKS DNS record"
-
-  local hosted_zone_id
-  hosted_zone_id=$(_aws::get_hosted_zone_id) || return 1
-
-  # Check if the DNS record exists before attempting to delete it
   log::debug "Checking if DNS record exists"
-  local existing_record
-  existing_record=$(aws route53 list-resource-record-sets \
-    --hosted-zone-id "${hosted_zone_id}" \
-    --query "ResourceRecordSets[?Name == '${domain_name}.'].{Name:Name,Type:Type,TTL:TTL,ResourceRecords:ResourceRecords}" \
-    --output json 2> /dev/null)
-
-  if [[ -z "${existing_record}" ]] || [[ "${existing_record}" == "[]" ]] || [[ "${existing_record}" == "null" ]]; then
-    log::success "DNS record does not exist, nothing to clean up"
-    return 0
-  fi
+  snapshot=$(eks_domain::record_snapshot "${AWS_EKS_PARENT_DOMAIN}" "${domain_name}") || rc=$?
+  case "${rc}" in
+    0) ;;
+    2)
+      log::success "DNS record does not exist, nothing to clean up"
+      return 0
+      ;;
+    *)
+      log::error "Cannot read the DNS record for ${domain_name}"
+      return 1
+      ;;
+  esac
 
   log::debug "Found existing DNS record"
-
-  # Build the DELETE change batch using jq from the existing record data
-  local change_batch
-  change_batch=$(echo "${existing_record}" | jq '{
-    Changes: [
-      {
-        Action: "DELETE",
-        ResourceRecordSet: .[0]
-      }
-    ]
-  }' 2> /dev/null)
-
-  if [[ -z "${change_batch}" || "${change_batch}" == "null" ]]; then
-    log::error "Could not construct deletion request from existing record"
-    return 1
-  fi
-
+  zone_id=$(printf '%s' "${snapshot}" | cut -f1)
+  record=$(printf '%s' "${snapshot}" | cut -f2-)
   log::info "Deleting DNS record..."
-  _aws::apply_route53_change "${hosted_zone_id}" "${change_batch}"
+  if eks_domain::delete_snapshot "${zone_id}" "${record}"; then
+    log::success "DNS record deleted"
+    return 0
+  fi
+  log::error "Failed to delete DNS record"
+  return 1
 }
 
 # ==============================================================================
@@ -466,6 +456,186 @@ aws::generate_domain_name() {
 
   log::success "Successfully reserved domain number ${number} with placeholder record"
   echo "${domain_name}"
+}
+
+# Kept local deployments must remember their Route53 hostname even when no ingress
+# exists yet, so an interrupted suite switch can reclaim the slot instead of leaking
+# it. The state lives in a dedicated namespace: a Keycloak rebuild or a suite switch
+# cannot erase it, and local reruns start with a fresh work directory.
+readonly _AWS_EKS_DOMAIN_NAMESPACE="rhdh-e2e-state"
+readonly _AWS_EKS_DOMAIN_CONFIGMAP="rhdh-eks-domain"
+
+# Print the remembered hostname state as JSON.
+# Returns 1 when nothing has been remembered yet, 2 when the state cannot be read:
+# a transient API error must not look like a released slot.
+_aws::domain_state() {
+  local state rc=0
+
+  state=$(kubectl get configmap "${_AWS_EKS_DOMAIN_CONFIGMAP}" \
+    --namespace="${_AWS_EKS_DOMAIN_NAMESPACE}" -o json 2>&1) || rc=$?
+  if [[ ${rc} -ne 0 ]]; then
+    # The namespace is created with the first state write, so a missing namespace
+    # and a missing ConfigMap both mean that nothing was remembered.
+    if [[ "${state}" == *NotFound* ]]; then
+      return 1
+    fi
+    return 2
+  fi
+  printf '%s\n' "${state}"
+}
+
+_aws::ensure_domain_namespace() {
+  local manifest
+  manifest=$(kubectl create namespace "${_AWS_EKS_DOMAIN_NAMESPACE}" --dry-run=client -o yaml) || return 1
+  printf '%s\n' "${manifest}" | kubectl apply -f - > /dev/null
+}
+
+# Print the load balancer hostnames of the ingresses in the given namespaces.
+# Args: namespace...
+_aws::ingress_lb_hosts() {
+  local namespace host
+  for namespace in "$@"; do
+    while IFS= read -r host; do
+      [[ -n "${host}" ]] && echo "${host}"
+    done < <(kubectl get ingress --namespace="${namespace}" \
+      -o jsonpath='{range .items[*]}{.status.loadBalancer.ingress[*].hostname}{"\n"}{end}' 2> /dev/null || true)
+  done
+}
+
+# Remember the hostname of the deployment being prepared, the namespace that owns
+# it and the Route53 target that proves the slot. For a reused slot this is the
+# verified record target, so an interrupted switch can still prove ownership even
+# when the previous best-effort load balancer patch did not run. For a fresh
+# reservation it is "localhost", the placeholder this run created.
+# Args: domain_name, owner_namespace, record_target
+aws::remember_domain() {
+  local domain_name=$1 owner_namespace=$2 record_target=$3 manifest
+
+  _aws::require_param "domain_name" "${domain_name}" "aws::remember_domain <domain_name> <namespace> <target>" || return 1
+  _aws::require_param "owner_namespace" "${owner_namespace}" "aws::remember_domain <domain_name> <namespace> <target>" || return 1
+  _aws::require_param "record_target" "${record_target}" "aws::remember_domain <domain_name> <namespace> <target>" || return 1
+  _aws::require_param "AWS_EKS_PARENT_DOMAIN" "${AWS_EKS_PARENT_DOMAIN:-}" || return 1
+  _aws::require_param "K8S_CLUSTER_URL" "${K8S_CLUSTER_URL:-}" || return 1
+  _aws::ensure_domain_namespace || return 1
+  manifest=$(kubectl create configmap "${_AWS_EKS_DOMAIN_CONFIGMAP}" \
+    --namespace="${_AWS_EKS_DOMAIN_NAMESPACE}" \
+    --from-literal=domain="${domain_name}" \
+    --from-literal=namespace="${owner_namespace}" \
+    --from-literal=zone="${AWS_EKS_PARENT_DOMAIN}" \
+    --from-literal=cluster="${K8S_CLUSTER_URL}" \
+    --from-literal=lb="${record_target}" \
+    --dry-run=client -o yaml) || return 1
+  printf '%s\n' "${manifest}" | kubectl apply -f - > /dev/null
+}
+
+# Remember the load balancer the kept deployment's record points at, so a rerun can
+# prove the slot is ours even after the namespace and its ingress are gone.
+# Args: lb_hostname
+aws::remember_domain_lb() {
+  local lb_hostname=$1
+
+  _aws::require_param "lb_hostname" "${lb_hostname}" "aws::remember_domain_lb <lb_hostname>" || return 1
+  kubectl patch configmap "${_AWS_EKS_DOMAIN_CONFIGMAP}" \
+    --namespace="${_AWS_EKS_DOMAIN_NAMESPACE}" --type merge \
+    --patch "{\"data\":{\"lb\":\"${lb_hostname}\"}}" > /dev/null
+}
+
+# Print the host of a kept deployment and the Route53 target that proves ownership,
+# separated by a tab. A slot counts as taken only while its Route53 record exists,
+# so the remembered hostname is reused only when the record still belongs here: it
+# holds the reservation placeholder, the load balancer remembered from the last run
+# for a namespace requested here, or one that a requested namespace currently serves.
+# A released slot can already belong to another cluster.
+# Returns 1 when nothing is remembered or the record is gone, 2 when the remembered
+# state or the record cannot be read.
+# Args: namespace...
+aws::find_existing_domain() {
+  local remembered remembered_ns remembered_zone remembered_cluster remembered_lb
+  local cluster_region record_targets target namespace host owned=false record_rc=0
+  local remembered_requested=false matched="" state fields="" state_rc=0
+  local -a hosts=() targets=()
+
+  [[ -n "${AWS_EKS_PARENT_DOMAIN:-}" ]] || return 1
+  cluster_region=$(aws::get_cluster_region "${K8S_CLUSTER_URL}" 2> /dev/null || true)
+  [[ -n "${cluster_region}" ]] || return 1
+
+  # A read error is not the same as a released slot: regenerating then would
+  # overwrite the only state that identifies the kept record.
+  state=$(_aws::domain_state) || state_rc=$?
+  case "${state_rc}" in
+    0) ;;
+    1)
+      log::debug "No remembered EKS hostname state"
+      return 1
+      ;;
+    *)
+      log::error "Cannot read the remembered EKS hostname state; refusing to replace it"
+      return 2
+      ;;
+  esac
+
+  # Join on a pipe, not a tab: read collapses empty tab-separated fields. None of
+  # the state values can hold a pipe.
+  if ! fields=$(printf '%s' "${state}" \
+    | jq -r '[(.data.domain // ""), (.data.namespace // ""), (.data.zone // ""), (.data.cluster // ""), (.data.lb // "")] | join("|")'); then
+    log::error "Cannot parse the remembered EKS hostname state; refusing to replace it"
+    return 2
+  fi
+  IFS='|' read -r remembered remembered_ns remembered_zone remembered_cluster remembered_lb <<< "${fields}"
+  [[ -n "${remembered}" ]] || return 1
+  [[ "${remembered_cluster}" == "${K8S_CLUSTER_URL}" ]] || return 1
+  [[ "${remembered_zone}" == "${AWS_EKS_PARENT_DOMAIN}" ]] || return 1
+  eks_domain::hostname_is_slot "${remembered}" "${AWS_EKS_PARENT_DOMAIN}" "${cluster_region}" || return 1
+
+  # A read error is not the same as a released slot: regenerating then would leak
+  # the record and overwrite the only state that identifies it.
+  record_targets=$(eks_domain::record_targets "${AWS_EKS_PARENT_DOMAIN}" "${remembered}" 2> /dev/null) || record_rc=$?
+  case "${record_rc}" in
+    0) ;;
+    2)
+      log::debug "Route53 record for the remembered EKS hostname is absent"
+      return 1
+      ;;
+    *)
+      log::error "Cannot read the Route53 record for the remembered EKS hostname; refusing to replace it"
+      return 2
+      ;;
+  esac
+
+  while IFS= read -r target; do
+    [[ -n "${target}" ]] && targets+=("${target}")
+  done <<< "${record_targets}"
+  for namespace in "$@"; do
+    [[ "${remembered_ns}" == "${namespace}" ]] || continue
+    remembered_requested=true
+    while IFS= read -r host; do
+      [[ -n "${host}" ]] && hosts+=("${host}")
+    done < <(_aws::ingress_lb_hosts "${namespace}")
+  done
+
+  for target in "${targets[@]}"; do
+    if [[ "${target}" == "localhost" ]]; then
+      matched="${target}"
+      owned=true
+      break
+    fi
+    if [[ "${remembered_requested}" == "true" && "${target}" == "${remembered_lb}" ]]; then
+      matched="${target}"
+      owned=true
+      break
+    fi
+    for host in "${hosts[@]}"; do
+      if [[ "${host}" == "${target}" ]]; then
+        matched="${target}"
+        owned=true
+        break 2
+      fi
+    done
+  done
+  [[ "${owned}" == "true" ]] || return 1
+
+  log::debug "Reusing the remembered EKS hostname"
+  printf '%s\t%s\n' "${remembered}" "${matched}"
 }
 
 # ==============================================================================
@@ -768,6 +938,10 @@ aws::configure_ingress_and_dns() {
   fi
 
   export EKS_INGRESS_HOSTNAME="${ingress_address}"
+  # Only a Route53 change that was accepted is safe to persist as ownership
+  # evidence: the record set is authoritative even while DNS propagates.
+  # Callers in keep mode check this flag.
+  export EKS_DNS_UPDATE_CONFIRMED=false
 
   log::success "EKS ingress hosts configuration completed successfully"
 
@@ -780,6 +954,7 @@ aws::configure_ingress_and_dns() {
     log::info "Updating DNS record for domain ${masked_domain} -> target ${masked_target}"
 
     if _aws::update_route53_dns_record "${domain_name}" "${ingress_address}"; then
+      EKS_DNS_UPDATE_CONFIRMED=true
       log::success "DNS record updated successfully"
 
       if _aws::verify_dns_resolution "${domain_name}" "${ingress_address}" 30 15; then

@@ -7,6 +7,8 @@ readonly AKS_HELM_JOBS_SOURCED=1
 
 # shellcheck source=.ci/pipelines/lib/log.sh
 source "$DIR"/lib/log.sh
+# shellcheck source=.ci/pipelines/lib/deployment-type.sh
+source "$DIR"/lib/deployment-type.sh
 # shellcheck source=.ci/pipelines/utils.sh
 source "$DIR"/utils.sh
 # shellcheck source=.ci/pipelines/cluster/aks/aks-spot-scheduling.sh
@@ -24,6 +26,8 @@ handle_aks_helm() {
   export NAME_SPACE="${NAME_SPACE:-showcase-k8s-ci-nightly}"
   export NAME_SPACE_RBAC="${NAME_SPACE_RBAC:-showcase-rbac-k8s-ci-nightly}"
 
+  deployment::validate || return 1
+
   common::kubectl_login
 
   # Before OLM and Tekton, so their pods get the spot toleration on creation.
@@ -36,11 +40,31 @@ handle_aks_helm() {
 
   cluster_setup_k8s_helm
 
-  initiate_aks_helm_deployment
-  testing::check_and_test "${RELEASE_NAME}" "${NAME_SPACE}" "${PW_PROJECT_SHOWCASE_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30
-  namespace::delete "${NAME_SPACE}"
+  if deployment::includes "${DEPLOYMENT_TYPE_SHOWCASE}"; then
+    # Only one suite can hold the shared ingress; a kept deployment has to give way.
+    if deployment::keep; then
+      namespace::delete "${NAME_SPACE_RBAC}"
+    fi
+    initiate_aks_helm_deployment
+    testing::check_and_test "${RELEASE_NAME}" "${NAME_SPACE}" "${PW_PROJECT_SHOWCASE_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30
+    if deployment::keep; then
+      deployment::notice_kept "${NAME_SPACE}" "https://${K8S_CLUSTER_ROUTER_BASE}"
+    else
+      namespace::delete "${NAME_SPACE}"
+    fi
+  fi
 
-  initiate_rbac_aks_helm_deployment
-  testing::check_and_test "${RELEASE_NAME_RBAC}" "${NAME_SPACE_RBAC}" "${PW_PROJECT_SHOWCASE_RBAC_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30
-  namespace::delete "${NAME_SPACE_RBAC}"
+  if deployment::includes "${DEPLOYMENT_TYPE_SHOWCASE_RBAC}"; then
+    # Only one suite can hold the shared ingress; a kept deployment has to give way.
+    if deployment::keep; then
+      namespace::delete "${NAME_SPACE}"
+    fi
+    initiate_rbac_aks_helm_deployment
+    testing::check_and_test "${RELEASE_NAME_RBAC}" "${NAME_SPACE_RBAC}" "${PW_PROJECT_SHOWCASE_RBAC_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30
+    if deployment::keep; then
+      deployment::notice_kept "${NAME_SPACE_RBAC}" "https://${K8S_CLUSTER_ROUTER_BASE}"
+    else
+      namespace::delete "${NAME_SPACE_RBAC}"
+    fi
+  fi
 }

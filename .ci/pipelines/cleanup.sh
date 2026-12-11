@@ -30,22 +30,29 @@ cleanup() {
   fi
 
   if [[ "${OPENSHIFT_CI}" == "true" ]]; then
-    log::info "Cleaning up before exiting"
-    case "$JOB_NAME" in
-      *gke*)
-        log::info "Calling cleanup_gke"
-        cleanup_gke
-        ;;
-      *eks*)
-        if [[ -n "${EKS_INSTANCE_DOMAIN_NAME:-}" ]]; then
-          log::info "Calling aws::cleanup_dns_record"
-          aws::cleanup_dns_record "${EKS_INSTANCE_DOMAIN_NAME}"
-        fi
-        # The EKS cluster is pre-created; deleting the namespace releases the Keycloak
-        # load balancer and its security group.
-        keycloak::delete
-        ;;
-    esac
+    if [[ -n "${DEPLOYMENT_TYPE:-}" && "${DEPLOYMENT_TYPE}" != "all" ]]; then
+      log::info "DEPLOYMENT_TYPE=${DEPLOYMENT_TYPE} retains the deployment; skipping CI teardown"
+    else
+      log::info "Cleaning up before exiting"
+      case "$JOB_NAME" in
+        *gke*)
+          log::info "Calling cleanup_gke"
+          cleanup_gke
+          ;;
+        *eks*)
+          if [[ -n "${EKS_INSTANCE_DOMAIN_NAME:-}" ]]; then
+            log::info "Calling aws::cleanup_dns_record"
+            # cleanup() is the errexit trap of openshift-ci-tests.sh: a DNS failure
+            # must not skip the rest of the teardown.
+            aws::cleanup_dns_record "${EKS_INSTANCE_DOMAIN_NAME}" \
+              || log::warn "Could not clean up the EKS DNS record; continuing teardown"
+          fi
+          # The EKS cluster is pre-created; deleting the namespace releases the Keycloak
+          # load balancer and its security group.
+          keycloak::delete
+          ;;
+      esac
+    fi
   fi
   if [[ -n "${DISCONNECTED_TMPDIR:-}" && -d "${DISCONNECTED_TMPDIR}" ]]; then
     rm -rf "${DISCONNECTED_TMPDIR}"

@@ -75,11 +75,12 @@ cd e2e-tests
 ./local-run.sh -j "$PROW_JOB_NAME" -r "$IMAGE_REPO" -t "$IMAGE_TAG" -s
 ```
 
-**K8s jobs (AKS, EKS, GKE)** — do **not** use `-s`. These jobs require the full execution pipeline and do not support deploy-only mode:
+**K8s jobs (AKS, EKS, GKE)** — use `-s -d <type>` to deploy one suite and keep it for manual test runs:
 ```bash
 cd e2e-tests
-./local-run.sh -j "$PROW_JOB_NAME" -r "$IMAGE_REPO" -t "$IMAGE_TAG"
+./local-run.sh -j "$PROW_JOB_NAME" -r "$IMAGE_REPO" -t "$IMAGE_TAG" -s -d showcase
 ```
+Pick `-d` from the failing Playwright project: `showcase-k8s` → `-d showcase`, `showcase-rbac-k8s` → `-d showcase-rbac`. K8s jobs share a single ingress, so only one suite can be kept at a time.
 
 Use the **full Prow CI job name** for `-j` (not shortened names).
 

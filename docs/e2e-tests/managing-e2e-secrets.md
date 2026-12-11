@@ -29,6 +29,7 @@ All three request the secret stream on file descriptor 3 (`--stream-secrets`), s
 
 - **Container runs** decode the stream into a private tmpfs mounted at `/tmp/secrets`, the same path CI uses, and then run the unchanged CI entry point.
 - **Host runs** load the values into the Playwright child environment only. Namespaces, `BASE_URL`, `K8S_CLUSTER_URL`, and `K8S_CLUSTER_TOKEN` always come from the caller; profile values for them, and cluster-admin credentials, are discarded.
+- `local-run.sh` keeps the caller's AWS credential variables (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_PROFILE`, `AWS_REGION`, `AWS_DEFAULT_REGION`) for its own host-side setup: the profile also carries `rhdh/AWS_*`, so the stream strips those names from the child, and a kubeconfig that gets its token from AWS needs them. The container still uses the Bitwarden values from the stream.
 - `local-run.sh` retrieves and validates the profile **before** it creates any cluster resource.
 
 Host runs need the namespace variable of the selected project: `NAME_SPACE` (`showcase*`), `NAME_SPACE_RBAC` (`showcase-rbac*`), or `NAME_SPACE_RUNTIME` (`showcase-runtime`). `showcase-runtime` redeploys RHDH from the test process, so on the host it additionally needs `K8S_CLUSTER_URL`, `K8S_CLUSTER_TOKEN`, `POSTGRESQL_IMAGE_REGISTRY`, `POSTGRESQL_IMAGE_REPO`, `POSTGRESQL_IMAGE_TAG`, and — for Helm, the default when `JOB_NAME` is empty — `CHART_VERSION`. None of these come from Bitwarden. Prefer `local-run.sh` for that project.

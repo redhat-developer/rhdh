@@ -22,6 +22,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const prow = "https://prow.ci.openshift.org/view/gs/test-platform-results/logs/test-job/123";
 const runArgs = ["-R", "example.com", "-r", "rhdh", "-t", "test", "-s"];
+const eksJob = "periodic-ci-redhat-developer-rhdh-main-e2e-eks-helm-nightly";
 let root: string;
 let env: NodeJS.ProcessEnv;
 
@@ -55,6 +56,48 @@ function run(path: string, args: string[] = [], overrides: NodeJS.ProcessEnv = {
   });
 }
 
+const lastRunFile = () => join(root, "e2e-tests/.local-test/last-run.env");
+
+function writeLastRun(url: string) {
+  mkdirSync(dirname(lastRunFile()), { recursive: true });
+  writeFileSync(lastRunFile(), `JOB_NAME=previous-job\nK8S_CLUSTER_URL=${url}\n`);
+}
+
+function mockEksKubectl(server: string) {
+  mock(
+    "kubectl",
+    `
+printf 'kubectl %s\\n' "$*" >> "$EVENTS"
+case "$*" in
+  'cluster-info') exit 0 ;;
+  'config view'*) printf '${server}\\n' ;;
+  'create token '*) printf 'synthetic-token\\n' ;;
+esac`,
+  );
+}
+
+async function stopFixture(
+  child: ReturnType<typeof spawn>,
+  completed: Promise<unknown>,
+  timeoutMs = 5_000,
+) {
+  writeFileSync(join(root, "release"), "");
+  await Promise.race([
+    completed,
+    new Promise((resolve) => {
+      setTimeout(resolve, timeoutMs).unref();
+    }),
+  ]);
+  if (child.exitCode === null && child.pid !== undefined) {
+    try {
+      process.kill(-child.pid, "SIGKILL");
+    } catch {
+      // The fixture may have exited between the check and the kill.
+    }
+    await completed;
+  }
+}
+
 beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), "rhdh-local-runners-"));
   mkdirSync(join(root, "bin"));
@@ -70,6 +113,8 @@ beforeEach(async () => {
     "e2e-tests/ephemeral-cluster-secrets.profile.json",
     "e2e-tests/playwright/projects.json",
     ".ci/pipelines/lib/log.sh",
+    ".ci/pipelines/lib/deployment-type.sh",
+    ".ci/pipelines/lib/eks-domain.sh",
     ".ci/pipelines/ocp-cluster-claim-login.sh",
   ]) {
     const target = join(root, path);
@@ -92,6 +137,7 @@ beforeEach(async () => {
     HOME: root,
     TMPDIR: `${root}/`,
     EVENTS: join(root, "events"),
+    STATE: root,
     TEST_STREAM: join(root, "stream"),
     BW_SESSION: "synthetic-session",
     RHDH_E2E_SECRETS_BIN: join(root, "bin/secrets"),
@@ -108,7 +154,10 @@ printf 'secrets\\n' >> "$EVENTS"
 while [[ "$1" != -- ]]; do shift; done
 shift
 export RHDH_E2E_SECRET_FD=3
-unset BW_SESSION NAME_SPACE BASE_URL K8S_CLUSTER_TOKEN
+# The real stream deletes every variable named after a profile secret, including
+# the AWS credentials that the local EKS profile also carries.
+unset BW_SESSION NAME_SPACE BASE_URL K8S_CLUSTER_TOKEN \\
+  AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
 exec "$@" 3< "$TEST_STREAM"`,
   );
   mock("uname", "printf 'Linux\\n'");
@@ -440,6 +489,30 @@ while true; do sleep 0.05; done`,
     expect(existsSync(join(root, "e2e-tests/.local-test/run.lock"))).toBe(false);
   });
 
+  it("keeps the caller's AWS credentials for host-side cluster setup", () => {
+    mock(
+      "kubectl",
+      `
+printf 'kubectl %s\\n' "$*" >> "$EVENTS"
+case "$*" in
+  'cluster-info')
+    [[ "\${AWS_ACCESS_KEY_ID:-}" == "caller-aws-key" ]] || exit 1
+    printf 'aws-secret=%s\\n' "\${AWS_SECRET_ACCESS_KEY-unset}" >> "$EVENTS"
+    ;;
+  'config view'*) printf 'https://eks.test\\n' ;;
+  'create token '*) printf 'eks-token\\n' ;;
+esac`,
+    );
+    const result = run(
+      "e2e-tests/local-run.sh",
+      [...runArgs, "-j", "periodic-ci-redhat-developer-rhdh-main-e2e-eks-helm-nightly"],
+      { AWS_ACCESS_KEY_ID: "caller-aws-key" },
+    );
+    expect(result.status).toBe(0);
+    expect(events()).toContain("aws-secret=unset");
+    expect(events().indexOf("secrets\n")).toBeLessThan(events().indexOf("kubectl cluster-info"));
+  });
+
   it("passes the cluster token on stdin ahead of the secret stream", () => {
     mock(
       "podman",
@@ -461,6 +534,405 @@ fi`,
     expect(readFileSync(join(root, "events.args"), "utf8")).not.toContain("TOKEN");
     expect(readFileSync(join(root, "events.env"), "utf8")).not.toContain("synthetic-token");
   });
+});
+
+const recordsFile = () => join(root, "records.json");
+const deletedFile = () => join(root, "deleted.json");
+const domain = "eks-ci-1.eu-west-3.rhdh.click";
+const realJq = spawnSync("/bin/sh", ["-c", "command -v jq"], { encoding: "utf8" }).stdout.trim();
+
+function writeRecord(target: string) {
+  writeFileSync(
+    recordsFile(),
+    JSON.stringify([
+      { Name: `${domain}.`, Type: "CNAME", TTL: 60, ResourceRecords: [{ Value: `${target}.` }] },
+    ]),
+  );
+}
+
+// Route53 stand-in: one hosted zone, a mutable record set and a change call that
+// only accepts the values the zone currently holds. The cleanup helpers parse the
+// responses, so the mocked jq delegates to the real one.
+function mockAws() {
+  mock("jq", `exec '${realJq}' "$@"`);
+  writeRecord("localhost");
+  mock(
+    "aws",
+    `
+printf 'aws %s\\n' "$*" >> "$EVENTS"
+case "$1 $2" in
+  "route53 list-hosted-zones")
+    [[ ! -f "$STATE/fail-zones" ]] || exit 1
+    printf '%s\\n' '{"HostedZones":[{"Name":"rhdh.click.","Id":"/hostedzone/Z1"}]}'
+    ;;
+  "route53 list-resource-record-sets")
+    [[ ! -f "$STATE/fail-records" ]] || exit 1
+    cat "$STATE/records.json"
+    ;;
+  "route53 change-resource-record-sets")
+    batch=""
+    while [[ $# -gt 0 ]]; do
+      if [[ "$1" == --change-batch ]]; then batch="\${2#file://}"; fi
+      shift
+    done
+    cp "$batch" "$STATE/deleted.json"
+    printf '[]\\n' > "$STATE/records.json"
+    ;;
+esac`,
+  );
+}
+
+function mockEksCleanup(options: { state?: string; error?: string } = {}) {
+  const state =
+    options.state ?? `${domain}\trhdh.click\thttps://cluster.test\ttarget-1.example.net`;
+  const configmap =
+    options.error === undefined
+      ? `printf '%s\\n' '${state}'`
+      : `printf '%s\\n' '${options.error}' >&2; exit 1`;
+  mock(
+    "kubectl",
+    `
+printf 'kubectl %s\\n' "$*" >> "$EVENTS"
+case "$*" in
+  'cluster-info') exit 0 ;;
+  'config view'*) printf 'https://cluster.test\\n' ;;
+  'auth whoami'*) printf 'arn:aws:iam::000000000000:user/local\\n' ;;
+  'get configmap '*) ${configmap} ;;
+  'get namespace '*) exit 0 ;;
+  'get ingress '*) exit 0 ;;
+esac`,
+  );
+}
+
+// Sources the helpers instead of running a deployment: release_route53_record
+// returns 0 deleted, 2 absent, 3 not ours, 1 on failure.
+function releaseRoute53(allowed: string[] = []) {
+  const args = [domain, "rhdh.click", ...allowed].map((arg) => `'${arg}'`).join(" ");
+  return spawnSync(
+    "/bin/bash",
+    [
+      "--noprofile",
+      "--norc",
+      "-ec",
+      `source '${join(root, "e2e-tests/local-run.sh")}'
+rc=0
+local_run::release_route53_record ${args} || rc=$?
+printf 'rc=%s\\n' "$rc"`,
+    ],
+    { env, encoding: "utf8", timeout: 10_000 },
+  );
+}
+
+describe("Route53 release", () => {
+  it.each([
+    { label: "the reservation placeholder", target: "localhost", allowed: [] as string[] },
+    {
+      label: "an allowed load balancer",
+      target: "target-1.example.net",
+      allowed: ["target-1.example.net"],
+    },
+  ])("deletes a record that targets $label", ({ target, allowed }) => {
+    mockAws();
+    writeRecord(target);
+    const result = releaseRoute53(allowed);
+    expect(result.stderr).toBe("");
+    expect(result.stdout.trim()).toBe("rc=0");
+    expect(events()).toContain("route53 change-resource-record-sets");
+    expect(JSON.parse(readFileSync(deletedFile(), "utf8"))).toEqual({
+      Changes: [
+        {
+          Action: "DELETE",
+          ResourceRecordSet: {
+            Name: `${domain}.`,
+            Type: "CNAME",
+            TTL: 60,
+            ResourceRecords: [{ Value: `${target}.` }],
+          },
+        },
+      ],
+    });
+    expect(readFileSync(recordsFile(), "utf8").trim()).toBe("[]");
+  });
+
+  it("returns 3 for a record that targets a foreign load balancer", () => {
+    mockAws();
+    writeRecord("foreign-1.example.net");
+    const result = releaseRoute53(["target-1.example.net"]);
+    expect(result.stdout.trim()).toBe("rc=3");
+    expect(events()).not.toContain("change-resource-record-sets");
+    expect(readFileSync(recordsFile(), "utf8")).toContain("foreign-1.example.net.");
+  });
+
+  it("returns 2 when the record is already absent", () => {
+    mockAws();
+    writeFileSync(recordsFile(), "[]");
+    const result = releaseRoute53();
+    expect(result.stdout.trim()).toBe("rc=2");
+    expect(events()).not.toContain("change-resource-record-sets");
+  });
+
+  it.each(["fail-zones", "fail-records"])("returns 1 when AWS fails on %s", (marker) => {
+    mockAws();
+    writeFileSync(join(root, marker), "");
+    const result = releaseRoute53();
+    expect(result.stdout.trim()).toBe("rc=1");
+    expect(events()).not.toContain("change-resource-record-sets");
+  });
+});
+
+describe("kept deployment cleanup", () => {
+  it("refuses a kubeconfig that authenticates as the tester service account", () => {
+    mock(
+      "kubectl",
+      `
+printf 'kubectl %s\\n' "$*" >> "$EVENTS"
+case "$*" in
+  'cluster-info') exit 0 ;;
+  'config view'*) printf 'https://cluster.test\\n' ;;
+  'auth whoami'*) printf 'system:serviceaccount:rhdh-local-test:rhdh-local-tester\\n' ;;
+esac`,
+    );
+    const result = run("e2e-tests/local-run.sh", ["--cleanup", "-j", eksJob]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("rhdh-local-tester service account");
+    expect(events()).not.toContain("delete");
+  });
+
+  it("deletes the tester binding before the namespaces", () => {
+    mock(
+      "kubectl",
+      `
+printf 'kubectl %s\\n' "$*" >> "$EVENTS"
+case "$*" in
+  'cluster-info') exit 0 ;;
+  'config view'*) printf 'https://cluster.test\\n' ;;
+  'auth whoami'*) printf 'arn:aws:iam::000000000000:user/local\\n' ;;
+  'get namespace '*) exit 0 ;;
+  'get configmap '*) printf '%s\\n' 'Error from server (NotFound): configmaps "rhdh-eks-domain" not found' >&2; exit 1 ;;
+esac`,
+    );
+    const result = run("e2e-tests/local-run.sh", ["--cleanup", "-j", eksJob]);
+    expect(result.status).toBe(0);
+    const log = events();
+    expect(log).toContain("delete clusterrolebinding rhdh-local-tester-binding");
+    expect(log.indexOf("delete clusterrolebinding")).toBeLessThan(log.indexOf("delete namespace"));
+    expect(log).toContain("delete namespace rhdh-e2e-state");
+  });
+
+  it("warns when the current identity cannot be determined", () => {
+    mock(
+      "kubectl",
+      `
+printf 'kubectl %s\\n' "$*" >> "$EVENTS"
+case "$*" in
+  'cluster-info') exit 0 ;;
+  'config view'*) printf 'https://cluster.test\\n' ;;
+  'auth whoami'*) exit 1 ;;
+  'get namespace '*) exit 0 ;;
+  'get configmap '*) printf '%s\\n' 'Error from server (NotFound): configmaps "rhdh-eks-domain" not found' >&2; exit 1 ;;
+  'get ingress '*) exit 0 ;;
+esac`,
+    );
+    const result = run("e2e-tests/local-run.sh", ["--cleanup", "-j", eksJob]);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain("Could not determine the current Kubernetes identity");
+    expect(events()).toContain("delete clusterrolebinding rhdh-local-tester-binding");
+  });
+
+  it("reports a DNS cleanup failure in the exit status", () => {
+    mock(
+      "kubectl",
+      `
+printf 'kubectl %s\\n' "$*" >> "$EVENTS"
+case "$*" in
+  'cluster-info') exit 0 ;;
+  'config view'*) printf 'https://cluster.test\\n' ;;
+  'auth whoami'*) printf 'arn:aws:iam::000000000000:user/local\\n' ;;
+  'get configmap '*) printf 'eks-ci-1.eu-west-3.rhdh.click\\trhdh.click\\thttps://cluster.test\\ttarget-1.example.net\\n' ;;
+  'get namespace '*) exit 0 ;;
+  'get ingress '*) exit 0 ;;
+esac`,
+    );
+    mock("aws", "exit 1");
+    const result = run("e2e-tests/local-run.sh", ["--cleanup", "-j", eksJob]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("could not be released");
+    expect(events()).not.toContain("delete namespace rhdh-e2e-state");
+  });
+
+  it("keeps the state when the ConfigMap cannot be read", () => {
+    mockEksCleanup({
+      error: 'Error from server (Forbidden): configmaps "rhdh-eks-domain" is forbidden',
+    });
+    mockAws();
+    const result = run("e2e-tests/local-run.sh", ["--cleanup", "-j", eksJob]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("Cannot read the trusted EKS hostname state");
+    expect(result.stderr).toContain("Keeping namespace rhdh-e2e-state");
+    expect(events()).not.toContain("delete namespace rhdh-e2e-state");
+    expect(events()).not.toContain("route53 ");
+  });
+
+  it.each([
+    ["a different cluster", `${domain}\trhdh.click\thttps://other.test\ttarget-1.example.net`],
+    [
+      "a hostname that is not a slot",
+      `rhdh.example.test\trhdh.click\thttps://cluster.test\ttarget-1.example.net`,
+    ],
+  ])("keeps the state when the recorded domain is not released: %s", (_label, state) => {
+    mockEksCleanup({ state });
+    mockAws();
+    const result = run("e2e-tests/local-run.sh", ["--cleanup", "-j", eksJob]);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain("was not released for this cluster");
+    expect(result.stderr).toContain("Keeping namespace rhdh-e2e-state");
+    expect(events()).not.toContain("delete namespace rhdh-e2e-state");
+    expect(events()).not.toContain("route53 ");
+  });
+
+  it("keeps the state when the record points at a foreign load balancer", () => {
+    mockEksCleanup();
+    mockAws();
+    writeRecord("foreign-1.example.net");
+    const result = run("e2e-tests/local-run.sh", ["--cleanup", "-j", eksJob]);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain("does not point at this deployment");
+    expect(events()).toContain("route53 list-resource-record-sets");
+    expect(events()).not.toContain("change-resource-record-sets");
+    expect(events()).not.toContain("delete namespace rhdh-e2e-state");
+  });
+
+  it("deletes the released record and then the state namespace", () => {
+    mockEksCleanup();
+    mockAws();
+    const result = run("e2e-tests/local-run.sh", ["--cleanup", "-j", eksJob]);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain("Deleted Route53 record");
+    expect(events()).toContain("delete namespace rhdh-e2e-state");
+    expect(JSON.parse(readFileSync(deletedFile(), "utf8"))).toEqual({
+      Changes: [
+        {
+          Action: "DELETE",
+          ResourceRecordSet: {
+            Name: `${domain}.`,
+            Type: "CNAME",
+            TTL: 60,
+            ResourceRecords: [{ Value: "localhost." }],
+          },
+        },
+      ],
+    });
+  });
+});
+
+describe("last run target", () => {
+  it("keeps the previous target when the launch fails before the container", () => {
+    mockEksKubectl("https://cluster-b.test");
+    writeLastRun("https://cluster-a.test");
+    mock(
+      "podman",
+      `
+printf 'podman %s\\n' "$1" >> "$EVENTS"
+[[ "$1" == pull ]] && exit 0
+exit 9`,
+    );
+    const result = run("e2e-tests/local-run.sh", [...runArgs, "-j", eksJob]);
+    expect(result.status).toBe(9);
+    expect(readFileSync(lastRunFile(), "utf8")).toContain("https://cluster-a.test");
+  });
+
+  it("records the target after the container initialized", () => {
+    mockEksKubectl("https://cluster-b.test");
+    writeLastRun("https://cluster-a.test");
+    mock(
+      "podman",
+      `
+printf 'podman %s\\n' "$1" >> "$EVENTS"
+if [[ "$1" == run ]]; then
+  work=""
+  for argument in "$@"; do
+    case "$argument" in
+      */rhdh:/tmp/rhdh) work="\${argument%%:*}" ;;
+    esac
+  done
+  mkdir -p "$work/.local-test"
+  printf 'K8S_CLUSTER_URL="https://cluster-b.test"\\n' > "$work/.local-test/config.env"
+  cat > /dev/null
+fi`,
+    );
+    const result = run("e2e-tests/local-run.sh", [...runArgs, "-j", eksJob]);
+    expect(result.status).toBe(0);
+    expect(readFileSync(lastRunFile(), "utf8")).toContain("https://cluster-b.test");
+  });
+
+  it("records the new target when the runner is interrupted after initialization", async () => {
+    mockEksKubectl("https://cluster-b.test");
+    writeLastRun("https://cluster-a.test");
+    mock(
+      "podman",
+      `
+printf 'podman %s\\n' "$1" >> "$EVENTS"
+if [[ "$1" == run ]]; then
+  work=""
+  for argument in "$@"; do
+    case "$argument" in
+      */rhdh:/tmp/rhdh) work="\${argument%%:*}" ;;
+    esac
+  done
+  mkdir -p "$work/.local-test"
+  printf 'K8S_CLUSTER_URL="https://cluster-b.test"\\n' > "$work/.local-test/config.env"
+  trap 'printf "stopping\\n" >> "$EVENTS"; while [[ ! -f "$RELEASE" ]]; do sleep 0.05; done; exit 143' TERM
+  printf 'ready\\n' >> "$EVENTS"
+  while true; do sleep 0.05; done
+fi`,
+    );
+    const first = spawn(
+      "/bin/bash",
+      [join(root, "e2e-tests/local-run.sh"), ...runArgs, "-j", eksJob],
+      { env, stdio: "ignore", detached: true },
+    );
+    const completed = once(first, "exit");
+    try {
+      await expect.poll(events, { timeout: 10_000 }).toContain("ready");
+      first.kill("SIGTERM");
+      await expect.poll(events).toContain("stopping");
+      expect(readFileSync(lastRunFile(), "utf8")).toContain("https://cluster-a.test");
+    } finally {
+      await stopFixture(first, completed);
+    }
+    expect(first.exitCode).toBe(143);
+    expect(readFileSync(lastRunFile(), "utf8")).toContain("https://cluster-b.test");
+  }, 15_000);
+
+  it("keeps the previous target when interrupted before initialization", async () => {
+    mockEksKubectl("https://cluster-b.test");
+    writeLastRun("https://cluster-a.test");
+    mock(
+      "podman",
+      `
+printf 'podman %s\\n' "$1" >> "$EVENTS"
+if [[ "$1" == run ]]; then
+  trap 'printf "stopping\\n" >> "$EVENTS"; while [[ ! -f "$RELEASE" ]]; do sleep 0.05; done; exit 143' TERM
+  printf 'ready\\n' >> "$EVENTS"
+  while true; do sleep 0.05; done
+fi`,
+    );
+    const first = spawn(
+      "/bin/bash",
+      [join(root, "e2e-tests/local-run.sh"), ...runArgs, "-j", eksJob],
+      { env, stdio: "ignore", detached: true },
+    );
+    const completed = once(first, "exit");
+    try {
+      await expect.poll(events, { timeout: 10_000 }).toContain("ready");
+      first.kill("SIGTERM");
+      await expect.poll(events).toContain("stopping");
+    } finally {
+      await stopFixture(first, completed);
+    }
+    expect(first.exitCode).toBe(143);
+    expect(readFileSync(lastRunFile(), "utf8")).toContain("https://cluster-a.test");
+  }, 15_000);
 });
 
 describe("cluster claim login", () => {

@@ -7,6 +7,8 @@ readonly GKE_OPERATOR_JOBS_SOURCED=1
 
 # shellcheck source=.ci/pipelines/lib/log.sh
 source "$DIR"/lib/log.sh
+# shellcheck source=.ci/pipelines/lib/deployment-type.sh
+source "$DIR"/lib/deployment-type.sh
 # shellcheck source=.ci/pipelines/utils.sh
 source "$DIR"/utils.sh
 # shellcheck source=.ci/pipelines/cluster/gke/gcloud.sh
@@ -24,6 +26,8 @@ handle_gke_operator() {
   export NAME_SPACE="${NAME_SPACE:-showcase-k8s-ci-nightly}"
   export NAME_SPACE_RBAC="${NAME_SPACE_RBAC:-showcase-rbac-k8s-ci-nightly}"
 
+  deployment::validate || return 1
+
   common::kubectl_login
 
   log::info "Creating GKE SSL certificate..."
@@ -40,15 +44,32 @@ handle_gke_operator() {
 
   prepare_operator
 
-  # An Ingress left in the RBAC namespace by an interrupted job keeps the shared
-  # static IP and would serve the first test suite, so remove it first.
-  namespace::delete "${NAME_SPACE_RBAC}"
+  if deployment::includes "${DEPLOYMENT_TYPE_SHOWCASE}"; then
+    # An Ingress left in the RBAC namespace by an interrupted job keeps the shared
+    # static IP and would serve the first test suite, so remove it first.
+    namespace::delete "${NAME_SPACE_RBAC}"
 
-  initiate_gke_operator_deployment "${NAME_SPACE}" "https://${K8S_CLUSTER_ROUTER_BASE}"
-  testing::check_and_test "${RELEASE_NAME}" "${NAME_SPACE}" "${PW_PROJECT_SHOWCASE_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30
-  namespace::delete "${NAME_SPACE}"
+    initiate_gke_operator_deployment "${NAME_SPACE}" "https://${K8S_CLUSTER_ROUTER_BASE}"
+    testing::check_and_test "${RELEASE_NAME}" "${NAME_SPACE}" "${PW_PROJECT_SHOWCASE_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30
+    if deployment::keep; then
+      deployment::notice_kept "${NAME_SPACE}" "https://${K8S_CLUSTER_ROUTER_BASE}"
+    else
+      namespace::delete "${NAME_SPACE}"
+    fi
+  fi
 
-  initiate_rbac_gke_operator_deployment "${NAME_SPACE_RBAC}" "https://${K8S_CLUSTER_ROUTER_BASE}"
-  testing::check_and_test "${RELEASE_NAME_RBAC}" "${NAME_SPACE_RBAC}" "${PW_PROJECT_SHOWCASE_RBAC_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30
-  namespace::delete "${NAME_SPACE_RBAC}"
+  if deployment::includes "${DEPLOYMENT_TYPE_SHOWCASE_RBAC}"; then
+    # Only one suite can hold the shared static IP; a kept deployment has to give way.
+    if deployment::keep; then
+      namespace::delete "${NAME_SPACE}"
+    fi
+
+    initiate_rbac_gke_operator_deployment "${NAME_SPACE_RBAC}" "https://${K8S_CLUSTER_ROUTER_BASE}"
+    testing::check_and_test "${RELEASE_NAME_RBAC}" "${NAME_SPACE_RBAC}" "${PW_PROJECT_SHOWCASE_RBAC_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30
+    if deployment::keep; then
+      deployment::notice_kept "${NAME_SPACE_RBAC}" "https://${K8S_CLUSTER_ROUTER_BASE}"
+    else
+      namespace::delete "${NAME_SPACE_RBAC}"
+    fi
+  fi
 }

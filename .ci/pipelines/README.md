@@ -180,13 +180,29 @@ ephemeral cluster claimed by a CI job for investigation.
   `KEYCLOAK_USER` and `KEYCLOAK_USER2` (`rhdh-qe` and `rhdh-qe-2`, the latter a member of
   `rhdh-qe-2-team`), whose passwords come from the dedicated `KEYCLOAK_USER_PASS` and
   `KEYCLOAK_USER2_PASS` secrets (not the GitHub account passwords). The client secret and admin
-  password are generated per run.
+  password are generated when Keycloak is deployed; CI regenerates them per run, local runs reuse
+  the existing client secret.
 - Keycloak is exposed through a Route on OpenShift and a plain-HTTP LoadBalancer Service on AKS,
   EKS, and GKE. `keycloak::deploy` exports the `KEYCLOAK_AUTH_*` variables used by
   `auth/secrets-rhdh-secrets.yaml`.
 - The EKS load balancer is annotated `internet-facing`, because the AWS Load Balancer Controller
   creates an internal NLB by default. On the long-lived GKE and EKS clusters the `rhdh-keycloak`
   namespace is deleted in cleanup, which releases the load balancer.
+- Kept EKS deployments remember their Route53 hostname in the `rhdh-e2e-state` namespace (ConfigMap
+  `rhdh-eks-domain`), together with the owning suite namespace, parent zone, cluster and the load
+  balancer the record points at. A slot counts as taken only while its record exists, so the
+  hostname is reused only when the record still belongs to this cluster: it holds the reservation
+  placeholder, the remembered load balancer or one that a suite namespace currently serves. An
+  unreadable record aborts the run instead of replacing (and leaking) the slot. `all` mode (CI)
+  never reads or writes the state. `local-run.sh --cleanup` applies the same check before deleting
+  the CNAME and then removes the state; a deletion that fails or cannot prove ownership keeps the
+  state for a retry.
+- Local runs (`OPENSHIFT_CI != true`) reuse a healthy Keycloak instead of recreating it, so the
+  namespace, its load balancer and the client secret survive between runs and reruns skip the load
+  balancer provisioning. The realm is re-imported automatically when the users, passwords or
+  `realm.json` change (a checksum annotation on `keycloak-env`). Set `FORCE_KEYCLOAK_REDEPLOY=1` to
+  force a clean redeploy. `local-run.sh --cleanup` removes the kept K8s namespaces, `rhdh-keycloak`
+  and the tester service account when the work is done; CI always recreates Keycloak.
 
 ---
 

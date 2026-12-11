@@ -7,6 +7,8 @@ readonly AKS_OPERATOR_JOBS_SOURCED=1
 
 # shellcheck source=.ci/pipelines/lib/log.sh
 source "$DIR"/lib/log.sh
+# shellcheck source=.ci/pipelines/lib/deployment-type.sh
+source "$DIR"/lib/deployment-type.sh
 # shellcheck source=.ci/pipelines/install-methods/operator.sh
 source "$DIR"/install-methods/operator.sh
 # shellcheck source=.ci/pipelines/cluster/aks/aks-operator-deployment.sh
@@ -24,6 +26,8 @@ handle_aks_operator() {
   export NAME_SPACE="${NAME_SPACE:-showcase-k8s-ci-nightly}"
   export NAME_SPACE_RBAC="${NAME_SPACE_RBAC:-showcase-rbac-k8s-ci-nightly}"
 
+  deployment::validate || return 1
+
   common::kubectl_login
 
   # Before OLM and Tekton, so their pods get the spot toleration on creation.
@@ -38,11 +42,31 @@ handle_aks_operator() {
 
   prepare_operator "3"
 
-  initiate_aks_operator_deployment "${NAME_SPACE}" "https://${K8S_CLUSTER_ROUTER_BASE}"
-  testing::check_and_test "${RELEASE_NAME}" "${NAME_SPACE}" "${PW_PROJECT_SHOWCASE_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30
-  cleanup_aks_deployment "${NAME_SPACE}"
+  if deployment::includes "${DEPLOYMENT_TYPE_SHOWCASE}"; then
+    # The AKS ingress is host-less and shared: a leftover RBAC namespace from an
+    # interrupted run would shadow this suite. Idempotent, and a no-op on a fresh
+    # cluster.
+    namespace::delete "${NAME_SPACE_RBAC}"
 
-  initiate_rbac_aks_operator_deployment "${NAME_SPACE_RBAC}" "https://${K8S_CLUSTER_ROUTER_BASE}"
-  testing::check_and_test "${RELEASE_NAME}" "${NAME_SPACE_RBAC}" "${PW_PROJECT_SHOWCASE_RBAC_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30
-  cleanup_aks_deployment "${NAME_SPACE_RBAC}"
+    initiate_aks_operator_deployment "${NAME_SPACE}" "https://${K8S_CLUSTER_ROUTER_BASE}"
+    testing::check_and_test "${RELEASE_NAME}" "${NAME_SPACE}" "${PW_PROJECT_SHOWCASE_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30
+    if deployment::keep; then
+      deployment::notice_kept "${NAME_SPACE}" "https://${K8S_CLUSTER_ROUTER_BASE}"
+    else
+      cleanup_aks_deployment "${NAME_SPACE}"
+    fi
+  fi
+
+  if deployment::includes "${DEPLOYMENT_TYPE_SHOWCASE_RBAC}"; then
+    # Same pre-delete: the other suite's leftover namespace would shadow this one.
+    namespace::delete "${NAME_SPACE}"
+
+    initiate_rbac_aks_operator_deployment "${NAME_SPACE_RBAC}" "https://${K8S_CLUSTER_ROUTER_BASE}"
+    testing::check_and_test "${RELEASE_NAME}" "${NAME_SPACE_RBAC}" "${PW_PROJECT_SHOWCASE_RBAC_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30
+    if deployment::keep; then
+      deployment::notice_kept "${NAME_SPACE_RBAC}" "https://${K8S_CLUSTER_ROUTER_BASE}"
+    else
+      cleanup_aks_deployment "${NAME_SPACE_RBAC}"
+    fi
+  fi
 }
