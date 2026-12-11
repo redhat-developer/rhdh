@@ -9,6 +9,10 @@ SECRET_PROFILE="$SCRIPT_DIR/e2e-secrets.profile.json"
 # Source logging library
 # shellcheck source=../.ci/pipelines/lib/log.sh
 source "$SCRIPT_DIR/../.ci/pipelines/lib/log.sh"
+# shellcheck source=../.ci/pipelines/lib/deployment-type.sh
+source "$SCRIPT_DIR/../.ci/pipelines/lib/deployment-type.sh"
+# shellcheck source=../.ci/pipelines/lib/eks-domain.sh
+source "$SCRIPT_DIR/../.ci/pipelines/lib/eks-domain.sh"
 # shellcheck source=e2e-tests/local-secrets.sh
 source "$SCRIPT_DIR/local-secrets.sh"
 
@@ -194,13 +198,7 @@ local_run::save_config() {
       return 1
       ;;
   esac
-  case "${DEPLOYMENT_TYPE}" in
-    all | showcase | showcase-rbac) ;;
-    *)
-      log::error "Invalid DEPLOYMENT_TYPE '${DEPLOYMENT_TYPE}'."
-      return 1
-      ;;
-  esac
+  deployment::validate || return 1
   if [[ ! "${JOB_NAME}" =~ ^[A-Za-z0-9._-]+$ ]]; then
     log::error "Invalid JOB_NAME '${JOB_NAME}'."
     return 1
@@ -265,51 +263,43 @@ local_run::saved_eks_state() {
     -o jsonpath='{.data.domain}{"\t"}{.data.zone}{"\t"}{.data.cluster}' 2> /dev/null || true
 }
 
-# Returns 0 when the hostname is an eks-ci-N slot in the given parent zone.
-# Args:
-#   $1 - hostname
-#   $2 - parent zone
-local_run::is_eks_hostname() {
-  local hostname=$1 zone=$2
-  local escaped_zone
-  escaped_zone=${zone//./\\.}
-  [[ "${hostname}" =~ ^eks-ci-[0-9]+\.[a-z0-9-]+\.${escaped_zone}$ ]]
-}
+# Release the Route53 record of a kept EKS deployment. A slot counts as taken only
+# while its record exists, so only a record that still belongs here is deleted: the
+# reservation placeholder or a load balancer served by one of the namespaces. A
+# released slot can already belong to another cluster and must be left alone.
+# Returns 0 when deleted, 2 when absent, 3 when the record is not ours, 1 on failure.
+# Args: hostname, parent zone, allowed load balancer hostname...
+local_run::release_route53_record() {
+  local hostname=${1%.} zone=${2%.}
+  shift 2
+  local -a targets=()
+  local target allowed target_rc=0 matched=false record_targets
 
-# Delete one Route53 record of a kept EKS deployment (best effort).
-# Only an explicit CNAME in the given zone is deleted; the caller supplies the zone
-# from the container-written state, never from an arbitrary ingress hostname.
-# Returns 0 when deleted, 2 when the record is absent, 1 on any other failure.
-# Args:
-#   $1 - hostname
-#   $2 - parent zone
-local_run::delete_route53_record() {
-  local host=${1%.} zone=${2%.} zone_id record batch tmp
-  command -v aws > /dev/null 2>&1 || return 1
-  command -v jq > /dev/null 2>&1 || return 1
-  aws sts get-caller-identity > /dev/null 2>&1 || return 1
-  [[ -n "$host" && -n "$zone" ]] || return 1
+  record_targets=$(eks_domain::record_targets "$zone" "$hostname") || target_rc=$?
+  case "$target_rc" in
+    0) ;;
+    2) return 2 ;;
+    *) return 1 ;;
+  esac
+  while IFS= read -r target; do
+    [[ -n "$target" ]] && targets+=("$target")
+  done <<< "$record_targets"
 
-  zone_id=$(aws route53 list-hosted-zones --output json 2> /dev/null \
-    | jq -r --arg zone "${zone}." '[.HostedZones[] | select(.Name == $zone)] | first | .Id // empty' \
-    | sed 's|/hostedzone/||')
-  [[ -n "$zone_id" ]] || return 1
+  for target in "${targets[@]}"; do
+    if [[ "$target" == "localhost" ]]; then
+      matched=true
+      break
+    fi
+    for allowed in "$@"; do
+      if [[ "$allowed" == "$target" ]]; then
+        matched=true
+        break 2
+      fi
+    done
+  done
+  [[ "$matched" == "true" ]] || return 3
 
-  record=$(aws route53 list-resource-record-sets --hosted-zone-id "${zone_id}" \
-    --query "ResourceRecordSets[?Name == '${host}.' && Type == 'CNAME'].{Name:Name,Type:Type,TTL:TTL,ResourceRecords:ResourceRecords}" \
-    --output json 2> /dev/null) || return 1
-  [[ -n "$record" && "$record" != "[]" ]] || return 2
-
-  batch=$(printf '%s' "${record}" | jq '{Changes: [{Action: "DELETE", ResourceRecordSet: .[0]}]}') || return 1
-  tmp=$(mktemp "${TMPDIR:-/tmp}/route53-XXXXXX.json")
-  printf '%s\n' "${batch}" > "${tmp}"
-  if aws route53 change-resource-record-sets --hosted-zone-id "${zone_id}" \
-    --change-batch "file://${tmp}" > /dev/null; then
-    rm -f "${tmp}"
-    return 0
-  fi
-  rm -f "${tmp}"
-  return 1
+  eks_domain::delete_record "$zone" "$hostname"
 }
 
 # Delete the namespaces a kept K8s deployment leaves behind, including Keycloak.
@@ -320,7 +310,7 @@ local_run::cleanup_kept() {
   local namespaces=(showcase showcase-rbac rhdh-local-test rhdh-keycloak)
   local ns host current_url saved_url kept_namespace output
   local deleted=0 failures=0 dns_failed=false
-  local saved_namespaces=()
+  local saved_namespaces=() alb_hosts=()
   local eks_domain="" eks_zone="" eks_cluster="" eks_rc=0
 
   if ! command -v kubectl > /dev/null 2>&1; then
@@ -364,6 +354,14 @@ local_run::cleanup_kept() {
     if [[ -z "$eks_domain" ]]; then
       log::warn "No trusted EKS hostname state was recorded; Route53 cleanup needs the original run."
     fi
+    # Capture the load balancers before the namespaces that own them are deleted:
+    # the Route53 record is only released when it still points at one of them.
+    for ns in "${namespaces[@]}"; do
+      while IFS= read -r host; do
+        [[ -n "$host" ]] && alb_hosts+=("$host")
+      done < <(kubectl get ingress --namespace="$ns" \
+        -o jsonpath='{range .items[*]}{.status.loadBalancer.ingress[*].hostname}{"\n"}{end}' 2> /dev/null || true)
+    done
   fi
 
   for ns in "${namespaces[@]}"; do
@@ -396,11 +394,12 @@ local_run::cleanup_kept() {
 
   if [[ "$CONTAINER_PLATFORM" == "eks" ]]; then
     if [[ -n "$eks_domain" && -n "$eks_zone" && "$eks_cluster" == "$current_url" ]] \
-      && local_run::is_eks_hostname "$eks_domain" "$eks_zone"; then
-      local_run::delete_route53_record "$eks_domain" "$eks_zone" || eks_rc=$?
+      && eks_domain::hostname_is_slot "$eks_domain" "$eks_zone"; then
+      local_run::release_route53_record "$eks_domain" "$eks_zone" "${alb_hosts[@]}" || eks_rc=$?
       case "$eks_rc" in
         0) log::info "Deleted Route53 record '${eks_domain}'" ;;
         2) log::info "Route53 record '${eks_domain}' is already absent" ;;
+        3) log::warn "Route53 record '${eks_domain}' points at another deployment; leaving it alone." ;;
         *)
           dns_failed=true
           log::warn "Route53 record '${eks_domain}' stays reserved; delete it with 'aws route53' (set AWS_PROFILE if needed)."
@@ -714,7 +713,7 @@ if [[ "$CLI_MODE" == "false" && "$USE_PREVIOUS" == "false" ]]; then
   echo "Image: ${IMAGE_REGISTRY}/${IMAGE_REPO}:${TAG_NAME}"
   echo ""
 
-  # Deployment type selection (K8s jobs only; they share a single ingress).
+  # Deployment type selection (K8s jobs only; AKS and GKE share one ingress).
   # An explicit -d skips the prompt and wins over the interactive default.
   if [[ -n "${CLI_DEPLOYMENT_TYPE:-}" ]]; then
     DEPLOYMENT_TYPE="$CLI_DEPLOYMENT_TYPE"
@@ -759,13 +758,7 @@ if [[ "$CLI_MODE" == "false" && "$USE_PREVIOUS" == "false" ]]; then
 fi
 
 DEPLOYMENT_TYPE="${DEPLOYMENT_TYPE:-all}"
-case "$DEPLOYMENT_TYPE" in
-  all | showcase | showcase-rbac) ;;
-  *)
-    log::error "Invalid deployment type '${DEPLOYMENT_TYPE}'. Expected: all, showcase, showcase-rbac."
-    exit 1
-    ;;
-esac
+deployment::validate || exit 1
 if [[ "$DEPLOYMENT_TYPE" != "all" && "$JOB_NAME" != *aks* && "$JOB_NAME" != *eks* && "$JOB_NAME" != *gke* ]]; then
   log::error "-d/--deployment is only supported for K8s jobs (AKS, EKS, GKE): $JOB_NAME"
   exit 1

@@ -38,11 +38,13 @@ handle_eks_helm() {
   keycloak::deploy || return 1
 
   if deployment::includes "${DEPLOYMENT_TYPE_SHOWCASE}"; then
-    # Reuse the host of a kept deployment so its Route53 slot is not leaked.
-    EKS_INSTANCE_DOMAIN_NAME=$(aws::find_existing_domain "${NAME_SPACE}" "${NAME_SPACE_RBAC}" || aws::generate_domain_name)
+    # Keep mode reuses the host of a kept deployment so its Route53 slot is not leaked.
+    EKS_INSTANCE_DOMAIN_NAME=$(deployment::eks_domain_name "${NAME_SPACE}" "${NAME_SPACE_RBAC}")
     K8S_CLUSTER_ROUTER_BASE=$EKS_INSTANCE_DOMAIN_NAME
     export K8S_CLUSTER_ROUTER_BASE EKS_INSTANCE_DOMAIN_NAME
-    deployment::remember_domain "${EKS_INSTANCE_DOMAIN_NAME}" "${NAME_SPACE}" || return 1
+    if deployment::keep; then
+      deployment::remember_domain "${EKS_INSTANCE_DOMAIN_NAME}" "${NAME_SPACE}" || return 1
+    fi
 
     aws::get_certificate "${EKS_INSTANCE_DOMAIN_NAME}"
 
@@ -54,17 +56,18 @@ handle_eks_helm() {
       deployment::notice_kept_dns_record "${EKS_INSTANCE_DOMAIN_NAME}"
     else
       aws::cleanup_dns_record "${EKS_INSTANCE_DOMAIN_NAME}"
-      aws::forget_domain
       namespace::delete "${NAME_SPACE}"
     fi
   fi
 
   if deployment::includes "${DEPLOYMENT_TYPE_SHOWCASE_RBAC}"; then
-    # Reuse the host of a kept deployment so its Route53 slot is not leaked.
-    EKS_INSTANCE_DOMAIN_NAME=$(aws::find_existing_domain "${NAME_SPACE}" "${NAME_SPACE_RBAC}" || aws::generate_domain_name)
+    # Keep mode reuses the host of a kept deployment so its Route53 slot is not leaked.
+    EKS_INSTANCE_DOMAIN_NAME=$(deployment::eks_domain_name "${NAME_SPACE}" "${NAME_SPACE_RBAC}")
     K8S_CLUSTER_ROUTER_BASE=$EKS_INSTANCE_DOMAIN_NAME
     export K8S_CLUSTER_ROUTER_BASE EKS_INSTANCE_DOMAIN_NAME
-    deployment::remember_domain "${EKS_INSTANCE_DOMAIN_NAME}" "${NAME_SPACE_RBAC}" || return 1
+    if deployment::keep; then
+      deployment::remember_domain "${EKS_INSTANCE_DOMAIN_NAME}" "${NAME_SPACE_RBAC}" || return 1
+    fi
     aws::get_certificate "${EKS_INSTANCE_DOMAIN_NAME}"
 
     initiate_rbac_eks_helm_deployment
@@ -75,7 +78,6 @@ handle_eks_helm() {
       deployment::notice_kept_dns_record "${EKS_INSTANCE_DOMAIN_NAME}"
     else
       aws::cleanup_dns_record "${EKS_INSTANCE_DOMAIN_NAME}"
-      aws::forget_domain
       namespace::delete "${NAME_SPACE_RBAC}"
     fi
   fi

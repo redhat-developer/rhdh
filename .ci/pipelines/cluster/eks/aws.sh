@@ -11,6 +11,8 @@ readonly AWS_EKS_SOURCED=1
 
 # shellcheck source=.ci/pipelines/lib/log.sh
 source "${DIR}/lib/log.sh"
+# shellcheck source=.ci/pipelines/lib/eks-domain.sh
+source "${DIR}/lib/eks-domain.sh"
 
 # ==============================================================================
 # Internal Helpers
@@ -488,14 +490,16 @@ _aws::ensure_domain_namespace() {
   printf '%s\n' "${manifest}" | kubectl apply -f - > /dev/null
 }
 
-# Returns 0 when the hostname is an eks-ci-N slot in the configured parent domain and region.
-# Args: hostname, cluster_region
-_aws::is_eks_hostname() {
-  local hostname=$1 cluster_region=$2
-  local escaped_region escaped_parent
-  escaped_region=${cluster_region//./\\.}
-  escaped_parent=${AWS_EKS_PARENT_DOMAIN//./\\.}
-  [[ "${hostname}" =~ ^eks-ci-[0-9]+\.${escaped_region}\.${escaped_parent}$ ]]
+# Print the load balancer hostnames of the ingresses in the given namespaces.
+# Args: namespace...
+_aws::ingress_lb_hosts() {
+  local namespace host
+  for namespace in "$@"; do
+    while IFS= read -r host; do
+      [[ -n "${host}" ]] && echo "${host}"
+    done < <(kubectl get ingress --namespace="${namespace}" \
+      -o jsonpath='{range .items[*]}{.status.loadBalancer.ingress[*].hostname}{"\n"}{end}' 2> /dev/null || true)
+  done
 }
 
 # Remember the hostname of the deployment being prepared and the namespace that owns it.
@@ -518,19 +522,16 @@ aws::remember_domain() {
   printf '%s\n' "${manifest}" | kubectl apply -f - > /dev/null
 }
 
-# Forget the remembered hostname once its Route53 record is released.
-aws::forget_domain() {
-  kubectl delete configmap "${_AWS_EKS_DOMAIN_CONFIGMAP}" \
-    --namespace="${_AWS_EKS_DOMAIN_NAMESPACE}" --ignore-not-found > /dev/null 2>&1 || true
-}
-
 # Print the host of a kept deployment that belongs to this cluster and one of the
-# requested namespaces. The remembered hostname is authoritative; an ingress is only
-# used for deployments created before the state existed.
+# requested namespaces. A slot counts as taken only while its Route53 record exists,
+# so the remembered hostname is reused only when the record still belongs here: it
+# holds the reservation placeholder or a load balancer that one of the requested
+# namespaces serves. A released slot can already belong to another cluster.
 # Args: namespace...
 aws::find_existing_domain() {
-  local namespace host remembered remembered_ns remembered_zone remembered_cluster
-  local cluster_region
+  local remembered remembered_ns remembered_zone remembered_cluster
+  local cluster_region record_targets target namespace host owned=false
+  local -a hosts=() targets=()
 
   [[ -n "${AWS_EKS_PARENT_DOMAIN:-}" ]] || return 1
   cluster_region=$(aws::get_cluster_region "${K8S_CLUSTER_URL}" 2> /dev/null || true)
@@ -540,28 +541,39 @@ aws::find_existing_domain() {
   remembered_ns=$(_aws::domain_state namespace)
   remembered_zone=$(_aws::domain_state zone)
   remembered_cluster=$(_aws::domain_state cluster)
-  if [[ -n "${remembered}" && "${remembered_cluster}" == "${K8S_CLUSTER_URL}" &&
-    "${remembered_zone}" == "${AWS_EKS_PARENT_DOMAIN}" ]] \
-    && _aws::is_eks_hostname "${remembered}" "${cluster_region}"; then
-    for namespace in "$@"; do
-      if [[ "${remembered_ns}" == "${namespace}" ]]; then
-        log::debug "Reusing the remembered EKS hostname"
-        echo "${remembered}"
-        return 0
+  [[ -n "${remembered}" ]] || return 1
+  [[ "${remembered_cluster}" == "${K8S_CLUSTER_URL}" ]] || return 1
+  [[ "${remembered_zone}" == "${AWS_EKS_PARENT_DOMAIN}" ]] || return 1
+  eks_domain::hostname_is_slot "${remembered}" "${AWS_EKS_PARENT_DOMAIN}" "${cluster_region}" || return 1
+
+  record_targets=$(eks_domain::record_targets "${AWS_EKS_PARENT_DOMAIN}" "${remembered}" 2> /dev/null || true)
+  [[ -n "${record_targets}" ]] || return 1
+  while IFS= read -r target; do
+    [[ -n "${target}" ]] && targets+=("${target}")
+  done <<< "${record_targets}"
+  for namespace in "$@"; do
+    [[ "${remembered_ns}" == "${namespace}" ]] || continue
+    while IFS= read -r host; do
+      [[ -n "${host}" ]] && hosts+=("${host}")
+    done < <(_aws::ingress_lb_hosts "${namespace}")
+  done
+
+  for target in "${targets[@]}"; do
+    if [[ "${target}" == "localhost" ]]; then
+      owned=true
+      break
+    fi
+    for host in "${hosts[@]}"; do
+      if [[ "${host}" == "${target}" ]]; then
+        owned=true
+        break 2
       fi
     done
-  fi
-
-  for namespace in "$@"; do
-    while IFS= read -r host; do
-      if _aws::is_eks_hostname "${host}" "${cluster_region}"; then
-        echo "${host}"
-        return 0
-      fi
-    done < <(kubectl get ingress -n "${namespace}" \
-      -o jsonpath='{range .items[*]}{range .spec.rules[*]}{.host}{"\n"}{end}{end}' 2> /dev/null || true)
   done
-  return 1
+  [[ "${owned}" == "true" ]] || return 1
+
+  log::debug "Reusing the remembered EKS hostname"
+  echo "${remembered}"
 }
 
 # ==============================================================================

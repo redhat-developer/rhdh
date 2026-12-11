@@ -47,8 +47,6 @@ cleanup() {
           # The EKS cluster is pre-created; deleting the namespace releases the Keycloak
           # load balancer and its security group.
           keycloak::delete
-          # The kept EKS hostname state is only needed by kept deployments.
-          namespace::delete "rhdh-e2e-state"
           ;;
       esac
     fi

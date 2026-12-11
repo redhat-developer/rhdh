@@ -16,7 +16,17 @@ Deployment type selection for the K8s (AKS, EKS, GKE) job handlers. `DEPLOYMENT_
 default), `showcase` or `showcase-rbac`; a single type is kept after the run for local debugging.
 
 Functions: `deployment::type`, `deployment::validate`, `deployment::includes`, `deployment::keep`,
-`deployment::notice_kept`, `deployment::notice_kept_dns_record`, `deployment::remember_domain`
+`deployment::notice_kept`, `deployment::notice_kept_dns_record`, `deployment::eks_domain_name`,
+`deployment::remember_domain`
+
+### `eks-domain.sh`
+
+EKS Route53 slots (`eks-ci-N`) shared by the pipeline scripts and
+`e2e-tests/local-run.sh --cleanup`. Only `aws` and `jq` are required; the caller passes the parent
+zone.
+
+Functions: `eks_domain::hostname_is_slot`, `eks_domain::zone_id`, `eks_domain::record_targets`,
+`eks_domain::delete_record`
 
 ### `common.sh`
 

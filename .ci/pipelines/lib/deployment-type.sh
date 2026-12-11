@@ -70,8 +70,7 @@ deployment::notice_kept() {
 
   log::info "DEPLOYMENT_TYPE=$(deployment::type) keeps the deployment after the run."
   log::info "Namespace '${namespace}' kept at ${url}"
-  log::info "Remove it with: kubectl delete namespace ${namespace} rhdh-keycloak"
-  log::info "On EKS delete the kept Route53 record as well."
+  log::info "Remove it and Keycloak with: ./local-run.sh --cleanup -j ${JOB_NAME:-<job>}"
 }
 
 # Log the Route53 record kept for an EKS deployment. The wildcard ACM
@@ -80,12 +79,26 @@ deployment::notice_kept() {
 deployment::notice_kept_dns_record() {
   local domain_name=$1
 
-  log::info "Route53 record '${domain_name}' is kept; delete it when the deployment is gone."
-  log::warn "The record stays reserved until deleted; reruns reuse it only while a kept ingress still holds the host."
+  log::info "Route53 record '${domain_name}' is kept; --cleanup deletes it together with the deployment."
+  log::warn "The record reserves the slot until then; the next kept run reuses it."
 }
 
-# Persist the EKS hostname before a suite switch. In keep mode a failure is fatal:
-# the switch deletes the old ingress that would otherwise be the only recovery record.
+# Print the hostname of an EKS deployment. In keep mode the host of a kept
+# deployment is reused when its Route53 record still belongs to one of the
+# namespaces; `all` mode always generates a fresh slot, so CI never reads or
+# writes the remembered state.
+# Requires aws.sh. Args: namespace...
+deployment::eks_domain_name() {
+  if deployment::keep; then
+    aws::find_existing_domain "$@" || aws::generate_domain_name
+    return
+  fi
+  aws::generate_domain_name
+}
+
+# Persist the EKS hostname before a suite switch. A failure is fatal: the switch
+# deletes the old ingress that would otherwise be the only recovery record. Only
+# called in keep mode; `all` mode never touches the remembered state.
 # Args: domain_name, namespace
 deployment::remember_domain() {
   local domain_name=$1 namespace=$2
@@ -93,9 +106,6 @@ deployment::remember_domain() {
   if aws::remember_domain "${domain_name}" "${namespace}"; then
     return 0
   fi
-  if deployment::keep; then
-    log::error "Cannot remember the EKS hostname; refusing to switch the kept deployment."
-    return 1
-  fi
-  log::warn "Could not remember the EKS hostname; an interrupted switch may leak the Route53 slot."
+  log::error "Cannot remember the EKS hostname; refusing to switch the kept deployment."
+  return 1
 }

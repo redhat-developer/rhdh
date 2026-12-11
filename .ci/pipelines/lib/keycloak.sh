@@ -181,14 +181,16 @@ _keycloak::realm_inputs_match() {
   [[ -n "${current_checksum}" && -n "${recorded_checksum}" && "${recorded_checksum}" == "${current_checksum}" ]]
 }
 
-# Prints the sha256 of the realm import file used for the current checkout.
-# Fails when the file cannot be read or the digest is not a sha256.
+# Prints the sha256 of the manifests used for the current checkout: the realm
+# import and the Keycloak deployment, so an image or config change redeploys too.
+# Fails when a file cannot be read or the digest is not a sha256.
 _keycloak::realm_checksum() {
-  local realm_file="${DIR}/resources/keycloak/realm.json"
+  local resources="${DIR}/resources/keycloak"
   local checksum
 
-  [[ -r "${realm_file}" ]] || return 1
-  checksum=$(openssl dgst -sha256 "${realm_file}" 2> /dev/null | awk '{print $NF}') || return 1
+  [[ -r "${resources}/realm.json" && -r "${resources}/keycloak.yaml" ]] || return 1
+  checksum=$(cat "${resources}/keycloak.yaml" "${resources}/realm.json" \
+    | openssl dgst -sha256 2> /dev/null | awk '{print $NF}') || return 1
   [[ "${checksum}" =~ ^[0-9a-f]{64}$ ]] || return 1
   echo "${checksum}"
 }

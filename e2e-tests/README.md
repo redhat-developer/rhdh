@@ -153,8 +153,9 @@ Disconnected Operator and Helm nightlies can be started only via `local-run.sh` 
 
 #### Kept K8s deployments and Keycloak
 
-K8s jobs (AKS, EKS, GKE) share one ingress, so `-d showcase` or `-d showcase-rbac` keeps
-a single deployment after the run for local test re-runs; `-d all` deletes both. The
+AKS and GKE share one ingress, and EKS gives each suite its own hostname, so
+`-d showcase` or `-d showcase-rbac` keeps a single deployment after the run for local test
+re-runs (a later run for the other suite replaces it); `-d all` deletes both. The
 effective namespaces come from `.ci/pipelines/env_variables.sh`: `showcase` and
 `showcase-rbac`. Keycloak (`rhdh-keycloak`) stays in every mode, because the RHDH instance
 needs it for sign-in and catalog ingestion.
@@ -169,10 +170,13 @@ When you are done, run `--cleanup` with the same job name (or omit `-j` to reuse
 configuration). It deletes the kept namespaces, `rhdh-keycloak`, the `rhdh-local-test`
 service account namespace and its cluster role binding. On EKS it deletes the kept CNAME
 from the trusted zone recorded in the `rhdh-e2e-state` namespace when AWS credentials are
-available; if the deletion fails, it keeps that state for a retry and prints the hostname.
-Without a trusted state (for example a deployment created before this state existed) it
-does not delete any DNS record and prints the ingress hostnames for manual cleanup. CI
-always recreates Keycloak and ignores these flags.
+available. The record is only deleted while it still belongs to this deployment: it holds
+the reservation placeholder or the load balancer of one of the namespaces being removed.
+If the deletion fails, it keeps that state for a retry and prints the hostname; if the
+record points at another deployment it is left alone. Without a trusted state (for example
+a deployment created before this state existed) it does not delete any DNS record and
+prints the ingress hostnames for manual cleanup. CI always recreates Keycloak and ignores
+these flags.
 
 ---
 

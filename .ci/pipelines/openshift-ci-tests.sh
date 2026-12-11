@@ -28,9 +28,12 @@ source "${DIR}/env_variables.sh"
 
 # Persist the effective namespaces for local-run.sh --cleanup. The handler
 # defaults are not used because env_variables.sh already sets these values.
-mkdir -p "${ARTIFACT_DIR:-/tmp}"
-printf 'NAME_SPACE=%s\nNAME_SPACE_RBAC=%s\n' "${NAME_SPACE}" "${NAME_SPACE_RBAC}" \
-  > "${ARTIFACT_DIR:-/tmp}/namespaces.env"
+# CI artefacts stay untouched; the file is only needed by local runs.
+if [[ "${OPENSHIFT_CI}" != "true" ]]; then
+  mkdir -p "${ARTIFACT_DIR:-/tmp}"
+  printf 'NAME_SPACE=%s\nNAME_SPACE_RBAC=%s\n' "${NAME_SPACE}" "${NAME_SPACE_RBAC}" \
+    > "${ARTIFACT_DIR:-/tmp}/namespaces.env"
+fi
 
 log::debug "Sourcing reporting.sh"
 # shellcheck source=.ci/pipelines/reporting.sh

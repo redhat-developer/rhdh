@@ -110,7 +110,7 @@ cd e2e-tests
 - `-r / --repo`: Image repository (**required** for CLI mode — without it the script enters interactive mode)
 - `-t / --tag`: Image tag (e.g., `1.9`, `next`)
 - `-s / --skip-tests`: Deploy only, skip test execution. Works for OCP and K8s jobs; K8s jobs need `-d` to keep one deployment
-- `-d / --deployment TYPE`: Deployment type for K8s jobs: `showcase`, `showcase-rbac`, or `all` (default: `all`). K8s jobs share a single ingress, so only one deployment can be kept. A single type stays alive after the run (namespace, and the EKS DNS record, left in place) for local test re-runs; `all` keeps CI behaviour and deletes both deployments
+- `-d / --deployment TYPE`: Deployment type for K8s jobs: `showcase`, `showcase-rbac`, or `all` (default: `all`). AKS and GKE share one ingress and EKS gives each suite its own hostname, so a single type is kept after the run (namespace, and the EKS DNS record, left in place) for local test re-runs; a later run for the other suite replaces it. `all` keeps CI behaviour and deletes both deployments
 - `-c / --cleanup`: Delete the kept K8s namespaces (`showcase`, `showcase-rbac`), `rhdh-keycloak` and the `rhdh-local-test` tester service account, then exit without deploying. Use the same `-j` as the deployment, or omit it to reuse the saved configuration
 - `FORCE_KEYCLOAK_REDEPLOY=1`: Force a clean `rhdh-keycloak` redeploy. Realm changes (users, passwords, `realm.json`) are detected and re-imported automatically
 
@@ -129,7 +129,7 @@ Deploy without running tests so you can run specific tests manually:
 ./local-run.sh -j "$PROW_JOB_NAME" -r "$IMAGE_REPO" -t "$IMAGE_TAG" -s
 ```
 
-**K8s jobs (AKS, EKS, GKE)** — deploy a single deployment type (they share a single ingress):
+**K8s jobs (AKS, EKS, GKE)** — deploy a single deployment type (AKS and GKE share one ingress; EKS gives each suite its own hostname):
 ```bash
 ./local-run.sh -j "$PROW_JOB_NAME" -r "$IMAGE_REPO" -t "$IMAGE_TAG" -s -d showcase
 ./local-run.sh -j "$PROW_JOB_NAME" -r "$IMAGE_REPO" -t "$IMAGE_TAG" -s -d showcase-rbac
