@@ -240,8 +240,9 @@ Playwright configuration (`e2e-tests/playwright.config.ts`):
 - **Trace**: Retain on failure
 
 Visual regression (`e2e-tests/playwright.local-visual.config.ts`) runs on the cluster-free
-harness with retries 0 and never writes missing baselines. See `e2e-tests/README.md` for the
-refresh workflow.
+harness with retries 0 and never writes missing baselines. A failure on a pull request is
+commented there with links to each screen's images. See `e2e-tests/README.md` for the refresh
+workflow.
 
 ## CI/CD Infrastructure
 

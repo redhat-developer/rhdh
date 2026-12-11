@@ -34,6 +34,13 @@ config is `playwright.local-visual.config.ts`.
 - **No retries.** The visual run uses `retries: 0`, so a flaky screenshot fails
   instead of passing on a retry.
 
+### Failures on a pull request
+
+When the visual check fails on a pull request, a comment on the pull request lists
+each failed screen with links to its expected, actual and diff images, and to the
+`visual-baselines` artifact below. The same comment is updated on each run and says
+so once the check passes again (`.github/workflows/e2e-visual-comment.yaml`).
+
 ### Refreshing baselines after an intended UI change
 
 When a visual check fails on a screenshot mismatch or a missing baseline (a new
