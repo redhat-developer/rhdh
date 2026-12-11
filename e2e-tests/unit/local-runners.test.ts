@@ -137,6 +137,7 @@ beforeEach(async () => {
     HOME: root,
     TMPDIR: `${root}/`,
     EVENTS: join(root, "events"),
+    STATE: root,
     TEST_STREAM: join(root, "stream"),
     BW_SESSION: "synthetic-session",
     RHDH_E2E_SECRETS_BIN: join(root, "bin/secrets"),
@@ -535,6 +536,150 @@ fi`,
   });
 });
 
+const recordsFile = () => join(root, "records.json");
+const deletedFile = () => join(root, "deleted.json");
+const domain = "eks-ci-1.eu-west-3.rhdh.click";
+const realJq = spawnSync("/bin/sh", ["-c", "command -v jq"], { encoding: "utf8" }).stdout.trim();
+
+function writeRecord(target: string) {
+  writeFileSync(
+    recordsFile(),
+    JSON.stringify([
+      { Name: `${domain}.`, Type: "CNAME", TTL: 60, ResourceRecords: [{ Value: `${target}.` }] },
+    ]),
+  );
+}
+
+// Route53 stand-in: one hosted zone, a mutable record set and a change call that
+// only accepts the values the zone currently holds. The cleanup helpers parse the
+// responses, so the mocked jq delegates to the real one.
+function mockAws() {
+  mock("jq", `exec '${realJq}' "$@"`);
+  writeRecord("localhost");
+  mock(
+    "aws",
+    `
+printf 'aws %s\\n' "$*" >> "$EVENTS"
+case "$1 $2" in
+  "route53 list-hosted-zones")
+    [[ ! -f "$STATE/fail-zones" ]] || exit 1
+    printf '%s\\n' '{"HostedZones":[{"Name":"rhdh.click.","Id":"/hostedzone/Z1"}]}'
+    ;;
+  "route53 list-resource-record-sets")
+    [[ ! -f "$STATE/fail-records" ]] || exit 1
+    cat "$STATE/records.json"
+    ;;
+  "route53 change-resource-record-sets")
+    batch=""
+    while [[ $# -gt 0 ]]; do
+      if [[ "$1" == --change-batch ]]; then batch="\${2#file://}"; fi
+      shift
+    done
+    cp "$batch" "$STATE/deleted.json"
+    printf '[]\\n' > "$STATE/records.json"
+    ;;
+esac`,
+  );
+}
+
+function mockEksCleanup(options: { state?: string; error?: string } = {}) {
+  const state =
+    options.state ?? `${domain}\trhdh.click\thttps://cluster.test\ttarget-1.example.net`;
+  const configmap =
+    options.error === undefined
+      ? `printf '%s\\n' '${state}'`
+      : `printf '%s\\n' '${options.error}' >&2; exit 1`;
+  mock(
+    "kubectl",
+    `
+printf 'kubectl %s\\n' "$*" >> "$EVENTS"
+case "$*" in
+  'cluster-info') exit 0 ;;
+  'config view'*) printf 'https://cluster.test\\n' ;;
+  'auth whoami'*) printf 'arn:aws:iam::000000000000:user/local\\n' ;;
+  'get configmap '*) ${configmap} ;;
+  'get namespace '*) exit 0 ;;
+  'get ingress '*) exit 0 ;;
+esac`,
+  );
+}
+
+// Sources the helpers instead of running a deployment: release_route53_record
+// returns 0 deleted, 2 absent, 3 not ours, 1 on failure.
+function releaseRoute53(allowed: string[] = []) {
+  const args = [domain, "rhdh.click", ...allowed].map((arg) => `'${arg}'`).join(" ");
+  return spawnSync(
+    "/bin/bash",
+    [
+      "--noprofile",
+      "--norc",
+      "-ec",
+      `source '${join(root, "e2e-tests/local-run.sh")}'
+rc=0
+local_run::release_route53_record ${args} || rc=$?
+printf 'rc=%s\\n' "$rc"`,
+    ],
+    { env, encoding: "utf8", timeout: 10_000 },
+  );
+}
+
+describe("Route53 release", () => {
+  it.each([
+    { label: "the reservation placeholder", target: "localhost", allowed: [] as string[] },
+    {
+      label: "an allowed load balancer",
+      target: "target-1.example.net",
+      allowed: ["target-1.example.net"],
+    },
+  ])("deletes a record that targets $label", ({ target, allowed }) => {
+    mockAws();
+    writeRecord(target);
+    const result = releaseRoute53(allowed);
+    expect(result.stderr).toBe("");
+    expect(result.stdout.trim()).toBe("rc=0");
+    expect(events()).toContain("route53 change-resource-record-sets");
+    expect(JSON.parse(readFileSync(deletedFile(), "utf8"))).toEqual({
+      Changes: [
+        {
+          Action: "DELETE",
+          ResourceRecordSet: {
+            Name: `${domain}.`,
+            Type: "CNAME",
+            TTL: 60,
+            ResourceRecords: [{ Value: `${target}.` }],
+          },
+        },
+      ],
+    });
+    expect(readFileSync(recordsFile(), "utf8").trim()).toBe("[]");
+  });
+
+  it("returns 3 for a record that targets a foreign load balancer", () => {
+    mockAws();
+    writeRecord("foreign-1.example.net");
+    const result = releaseRoute53(["target-1.example.net"]);
+    expect(result.stdout.trim()).toBe("rc=3");
+    expect(events()).not.toContain("change-resource-record-sets");
+    expect(readFileSync(recordsFile(), "utf8")).toContain("foreign-1.example.net.");
+  });
+
+  it("returns 2 when the record is already absent", () => {
+    mockAws();
+    writeFileSync(recordsFile(), "[]");
+    const result = releaseRoute53();
+    expect(result.stdout.trim()).toBe("rc=2");
+    expect(events()).not.toContain("change-resource-record-sets");
+  });
+
+  it.each(["fail-zones", "fail-records"])("returns 1 when AWS fails on %s", (marker) => {
+    mockAws();
+    writeFileSync(join(root, marker), "");
+    const result = releaseRoute53();
+    expect(result.stdout.trim()).toBe("rc=1");
+    expect(events()).not.toContain("change-resource-record-sets");
+  });
+});
+
 describe("kept deployment cleanup", () => {
   it("refuses a kubeconfig that authenticates as the tester service account", () => {
     mock(
@@ -563,7 +708,7 @@ case "$*" in
   'config view'*) printf 'https://cluster.test\\n' ;;
   'auth whoami'*) printf 'arn:aws:iam::000000000000:user/local\\n' ;;
   'get namespace '*) exit 0 ;;
-  'get configmap '*) exit 1 ;;
+  'get configmap '*) printf '%s\\n' 'Error from server (NotFound): configmaps "rhdh-eks-domain" not found' >&2; exit 1 ;;
 esac`,
     );
     const result = run("e2e-tests/local-run.sh", ["--cleanup", "-j", eksJob]);
@@ -571,6 +716,7 @@ esac`,
     const log = events();
     expect(log).toContain("delete clusterrolebinding rhdh-local-tester-binding");
     expect(log.indexOf("delete clusterrolebinding")).toBeLessThan(log.indexOf("delete namespace"));
+    expect(log).toContain("delete namespace rhdh-e2e-state");
   });
 
   it("warns when the current identity cannot be determined", () => {
@@ -583,7 +729,7 @@ case "$*" in
   'config view'*) printf 'https://cluster.test\\n' ;;
   'auth whoami'*) exit 1 ;;
   'get namespace '*) exit 0 ;;
-  'get configmap '*) exit 1 ;;
+  'get configmap '*) printf '%s\\n' 'Error from server (NotFound): configmaps "rhdh-eks-domain" not found' >&2; exit 1 ;;
   'get ingress '*) exit 0 ;;
 esac`,
     );
@@ -611,6 +757,71 @@ esac`,
     const result = run("e2e-tests/local-run.sh", ["--cleanup", "-j", eksJob]);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("could not be released");
+    expect(events()).not.toContain("delete namespace rhdh-e2e-state");
+  });
+
+  it("keeps the state when the ConfigMap cannot be read", () => {
+    mockEksCleanup({
+      error: 'Error from server (Forbidden): configmaps "rhdh-eks-domain" is forbidden',
+    });
+    mockAws();
+    const result = run("e2e-tests/local-run.sh", ["--cleanup", "-j", eksJob]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("Cannot read the trusted EKS hostname state");
+    expect(result.stderr).toContain("Keeping namespace rhdh-e2e-state");
+    expect(events()).not.toContain("delete namespace rhdh-e2e-state");
+    expect(events()).not.toContain("route53 ");
+  });
+
+  it.each([
+    ["a different cluster", `${domain}\trhdh.click\thttps://other.test\ttarget-1.example.net`],
+    [
+      "a hostname that is not a slot",
+      `rhdh.example.test\trhdh.click\thttps://cluster.test\ttarget-1.example.net`,
+    ],
+  ])("keeps the state when the recorded domain is not released: %s", (_label, state) => {
+    mockEksCleanup({ state });
+    mockAws();
+    const result = run("e2e-tests/local-run.sh", ["--cleanup", "-j", eksJob]);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain("was not released for this cluster");
+    expect(result.stderr).toContain("Keeping namespace rhdh-e2e-state");
+    expect(events()).not.toContain("delete namespace rhdh-e2e-state");
+    expect(events()).not.toContain("route53 ");
+  });
+
+  it("keeps the state when the record points at a foreign load balancer", () => {
+    mockEksCleanup();
+    mockAws();
+    writeRecord("foreign-1.example.net");
+    const result = run("e2e-tests/local-run.sh", ["--cleanup", "-j", eksJob]);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain("does not point at this deployment");
+    expect(events()).toContain("route53 list-resource-record-sets");
+    expect(events()).not.toContain("change-resource-record-sets");
+    expect(events()).not.toContain("delete namespace rhdh-e2e-state");
+  });
+
+  it("deletes the released record and then the state namespace", () => {
+    mockEksCleanup();
+    mockAws();
+    const result = run("e2e-tests/local-run.sh", ["--cleanup", "-j", eksJob]);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain("Deleted Route53 record");
+    expect(events()).toContain("delete namespace rhdh-e2e-state");
+    expect(JSON.parse(readFileSync(deletedFile(), "utf8"))).toEqual({
+      Changes: [
+        {
+          Action: "DELETE",
+          ResourceRecordSet: {
+            Name: `${domain}.`,
+            Type: "CNAME",
+            TTL: 60,
+            ResourceRecords: [{ Value: "localhost." }],
+          },
+        },
+      ],
+    });
   });
 });
 

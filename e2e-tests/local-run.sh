@@ -258,10 +258,20 @@ local_run::saved_namespaces() {
 }
 
 # Print the trusted EKS hostname state as domain, zone, cluster and the remembered
-# load balancer on one tab-separated line.
+# load balancer on one tab-separated line. A missing ConfigMap or namespace means no
+# state was recorded (empty output, success); any other read error returns 1 so the
+# caller keeps the state instead of making a later retry impossible.
 local_run::saved_eks_state() {
-  kubectl get configmap rhdh-eks-domain --namespace=rhdh-e2e-state \
-    -o jsonpath='{.data.domain}{"\t"}{.data.zone}{"\t"}{.data.cluster}{"\t"}{.data.lb}' 2> /dev/null || true
+  local output
+  if output=$(kubectl get configmap rhdh-eks-domain --namespace=rhdh-e2e-state \
+    -o jsonpath='{.data.domain}{"\t"}{.data.zone}{"\t"}{.data.cluster}{"\t"}{.data.lb}' 2>&1); then
+    printf '%s' "$output"
+    return 0
+  fi
+  case "$output" in
+    *NotFound* | *"not found"*) return 0 ;;
+  esac
+  return 1
 }
 
 # Release the Route53 record of a kept EKS deployment. A slot counts as taken only
@@ -316,7 +326,7 @@ local_run::cleanup_kept() {
   local ns host current_url saved_url kept_namespace output identity
   local deleted=0 failures=0 keep_state=false
   local saved_namespaces=() alb_hosts=() ingress_hosts=() allowed_targets=()
-  local eks_domain="" eks_zone="" eks_cluster="" eks_lb="" eks_rc=0
+  local eks_domain="" eks_zone="" eks_cluster="" eks_lb="" eks_state="" eks_rc=0 state_rc=0
 
   if ! command -v kubectl > /dev/null 2>&1; then
     log::error "kubectl is required for --cleanup."
@@ -367,10 +377,18 @@ local_run::cleanup_kept() {
   log::info "Namespace deletion waits for the load balancers to be released."
 
   if [[ "$CONTAINER_PLATFORM" == "eks" ]]; then
-    # kubectl prints no trailing newline; the partial line at EOF still fills all fields.
-    IFS=$'\t' read -r eks_domain eks_zone eks_cluster eks_lb < <(local_run::saved_eks_state) || true
-    if [[ -z "$eks_domain" ]]; then
-      log::warn "No trusted EKS hostname state was recorded; Route53 cleanup needs the original run."
+    eks_state=$(local_run::saved_eks_state) || state_rc=$?
+    if [[ "$state_rc" -ne 0 ]]; then
+      keep_state=true
+      failures=$((failures + 1))
+      log::error "Cannot read the trusted EKS hostname state from namespace rhdh-e2e-state."
+      log::info "Keeping the state so a later --cleanup can retry; check the cluster access and re-run."
+    else
+      # The here-string adds the newline kubectl does not print, so read fills all fields.
+      IFS=$'\t' read -r eks_domain eks_zone eks_cluster eks_lb <<< "$eks_state" || true
+      if [[ -z "$eks_domain" ]]; then
+        log::warn "No trusted EKS hostname state was recorded; Route53 cleanup needs the original run."
+      fi
     fi
     # Capture the hostnames before the namespaces that own them are deleted: the
     # Route53 record is only released when it still points at one of the load
@@ -439,7 +457,14 @@ local_run::cleanup_kept() {
           ;;
       esac
     else
-      log::warn "No trusted EKS hostname state for this cluster; not deleting any Route53 record."
+      if [[ -n "$eks_domain" ]]; then
+        # A remembered domain that was not released has to survive: deleting the state
+        # namespace would make a later retry, or the manual DNS check, impossible.
+        keep_state=true
+        log::warn "The recorded Route53 hostname '${eks_domain}' was not released for this cluster; leaving any record untouched."
+      elif [[ "$state_rc" -eq 0 ]]; then
+        log::warn "No trusted EKS hostname state for this cluster; not deleting any Route53 record."
+      fi
       for host in "${ingress_hosts[@]}"; do
         log::warn "Ingress '${host}' may have used a Route53 record; verify ownership before deleting anything."
       done
@@ -463,6 +488,12 @@ local_run::cleanup_kept() {
     log::success "Kept K8s deployments removed"
   fi
 }
+
+# Only an executed script runs a deployment or the CLI; the unit tests source this
+# file to call the helpers directly.
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
+  return 0
+fi
 
 if [[ "${CLI_CLEANUP:-false}" == "true" ]]; then
   LAST_RUN_FILE="$SCRIPT_DIR/.local-test/last-run.env"
