@@ -91,12 +91,14 @@ PODMAN_ARGS=(
 # promotion below can still run after a clean container exit.
 PODMAN_PID=''
 forward_runner_signal() {
-  local exit_code=$1
+  local exit_code=$1 pid
   trap '' INT TERM HUP
-  if [[ -n "${PODMAN_PID}" ]]; then
-    kill -TERM "${PODMAN_PID}" 2> /dev/null || true
-    wait "${PODMAN_PID}" 2> /dev/null || true
-  fi
+  # Ask bash for its jobs: a job exists from the moment it is forked, before the
+  # following line can record $!.
+  for pid in $(jobs -p); do
+    kill -TERM "${pid}" 2> /dev/null || true
+    wait "${pid}" 2> /dev/null || true
+  done
   exit "${exit_code}"
 }
 trap 'forward_runner_signal 130' INT

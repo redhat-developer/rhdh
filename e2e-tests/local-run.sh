@@ -343,7 +343,9 @@ local_run::cleanup_kept() {
   # kubeconfig authenticates as that account would revoke the permission needed
   # to remove the namespaces, so refuse before changing anything.
   identity=$(kubectl auth whoami -o jsonpath='{.status.userInfo.username}' 2> /dev/null || true)
-  if [[ "$identity" == "system:serviceaccount:rhdh-local-test:rhdh-local-tester" ]]; then
+  if [[ -z "$identity" ]]; then
+    log::warn "Could not determine the current Kubernetes identity; cleanup may fail if it uses the tester account."
+  elif [[ "$identity" == "system:serviceaccount:rhdh-local-test:rhdh-local-tester" ]]; then
     log::error "The current kubeconfig authenticates as the rhdh-local-tester service account."
     log::info "Cleanup revokes that account's cluster-admin binding, so it could not finish."
     log::info "Switch to a kubeconfig with its own cluster-admin access to this cluster, then re-run --cleanup."
@@ -365,13 +367,14 @@ local_run::cleanup_kept() {
   log::info "Namespace deletion waits for the load balancers to be released."
 
   if [[ "$CONTAINER_PLATFORM" == "eks" ]]; then
+    # kubectl prints no trailing newline; the partial line at EOF still fills all fields.
     IFS=$'\t' read -r eks_domain eks_zone eks_cluster eks_lb < <(local_run::saved_eks_state) || true
     if [[ -z "$eks_domain" ]]; then
       log::warn "No trusted EKS hostname state was recorded; Route53 cleanup needs the original run."
     fi
     # Capture the hostnames before the namespaces that own them are deleted: the
     # Route53 record is only released when it still points at one of the load
-    # balancers, and the legacy fallback prints the ingress hosts for manual cleanup.
+    # balancers, and the legacy fallback prints the ingress hosts as diagnostic hints.
     for ns in "${namespaces[@]}"; do
       while IFS= read -r host; do
         [[ -n "$host" ]] && alb_hosts+=("$host")

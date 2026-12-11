@@ -140,15 +140,18 @@ deployment::release_reserved_domain() {
       return 0
       ;;
     *)
-      log::warn "Cannot verify reserved EKS hostname '${domain_name}'; delete its Route53 record by hand."
+      log::warn "Cannot verify reserved EKS hostname '${domain_name}'; verify that its Route53 record is yours before deleting it by hand."
       return 1
       ;;
   esac
   zone_id=$(printf '%s' "${snapshot}" | cut -f1)
   record=$(printf '%s' "${snapshot}" | cut -f2-)
-  targets=$(printf '%s' "${record}" | jq -r '.ResourceRecords[].Value' 2> /dev/null) || targets=""
+  if ! targets=$(printf '%s' "${record}" | jq -r '.ResourceRecords[].Value' 2> /dev/null); then
+    log::warn "Cannot read the Route53 targets of '${domain_name}'; leaving the record alone."
+    return 0
+  fi
   targets=$(printf '%s\n' "${targets}" | sed 's/\.$//')
-  if [[ "${targets}" != "localhost" ]]; then
+  if [[ -z "${targets}" || "${targets}" != "localhost" ]]; then
     log::warn "EKS hostname '${domain_name}' already points at '${targets}'; leaving the record alone."
     return 0
   fi
@@ -156,7 +159,7 @@ deployment::release_reserved_domain() {
     log::info "Released reserved EKS hostname '${domain_name}'."
     return 0
   fi
-  log::warn "Could not delete the reserved Route53 record '${domain_name}'; remove it by hand."
+  log::warn "Could not delete the reserved Route53 record '${domain_name}'; verify that it still belongs to this run before removing it by hand."
   return 1
 }
 

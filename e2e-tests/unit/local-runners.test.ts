@@ -550,6 +550,7 @@ esac`,
     expect(log).toContain("delete clusterrolebinding rhdh-local-tester-binding");
     expect(log.indexOf("delete clusterrolebinding")).toBeLessThan(log.indexOf("delete namespace"));
   });
+
   it("reports a DNS cleanup failure in the exit status", () => {
     mock(
       "kubectl",

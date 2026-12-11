@@ -388,51 +388,39 @@ _aws::verify_dns_resolution() {
   return 1
 }
 
-# Delete a DNS record from Route53.
+# Delete a DNS record from Route53 using the verified record snapshot.
 # Args: domain_name
 aws::cleanup_dns_record() {
-  local domain_name=$1
+  local domain_name=$1 snapshot zone_id record rc=0
 
   _aws::require_param "domain_name" "${domain_name}" "aws::cleanup_dns_record <domain_name>" || return 1
+  _aws::require_param "AWS_EKS_PARENT_DOMAIN" "${AWS_EKS_PARENT_DOMAIN:-}" || return 1
 
   log::info "Cleaning up EKS DNS record"
-
-  local hosted_zone_id
-  hosted_zone_id=$(_aws::get_hosted_zone_id) || return 1
-
-  # Check if the DNS record exists before attempting to delete it
   log::debug "Checking if DNS record exists"
-  local existing_record
-  existing_record=$(aws route53 list-resource-record-sets \
-    --hosted-zone-id "${hosted_zone_id}" \
-    --query "ResourceRecordSets[?Name == '${domain_name}.'].{Name:Name,Type:Type,TTL:TTL,ResourceRecords:ResourceRecords}" \
-    --output json 2> /dev/null)
-
-  if [[ -z "${existing_record}" ]] || [[ "${existing_record}" == "[]" ]] || [[ "${existing_record}" == "null" ]]; then
-    log::success "DNS record does not exist, nothing to clean up"
-    return 0
-  fi
+  snapshot=$(eks_domain::record_snapshot "${AWS_EKS_PARENT_DOMAIN}" "${domain_name}") || rc=$?
+  case "${rc}" in
+    0) ;;
+    2)
+      log::success "DNS record does not exist, nothing to clean up"
+      return 0
+      ;;
+    *)
+      log::error "Cannot read the DNS record for ${domain_name}"
+      return 1
+      ;;
+  esac
 
   log::debug "Found existing DNS record"
-
-  # Build the DELETE change batch using jq from the existing record data
-  local change_batch
-  change_batch=$(echo "${existing_record}" | jq '{
-    Changes: [
-      {
-        Action: "DELETE",
-        ResourceRecordSet: .[0]
-      }
-    ]
-  }' 2> /dev/null)
-
-  if [[ -z "${change_batch}" || "${change_batch}" == "null" ]]; then
-    log::error "Could not construct deletion request from existing record"
-    return 1
-  fi
-
+  zone_id=$(printf '%s' "${snapshot}" | cut -f1)
+  record=$(printf '%s' "${snapshot}" | cut -f2-)
   log::info "Deleting DNS record..."
-  _aws::apply_route53_change "${hosted_zone_id}" "${change_batch}"
+  if eks_domain::delete_snapshot "${zone_id}" "${record}"; then
+    log::success "DNS record deleted"
+    return 0
+  fi
+  log::error "Failed to delete DNS record"
+  return 1
 }
 
 # ==============================================================================
@@ -919,8 +907,9 @@ aws::configure_ingress_and_dns() {
   fi
 
   export EKS_INGRESS_HOSTNAME="${ingress_address}"
-  # Only a Route53 change that completed (including the INSYNC wait) is safe to
-  # persist as ownership evidence. Callers in keep mode check this flag.
+  # Only a Route53 change that was accepted is safe to persist as ownership
+  # evidence: the record set is authoritative even while DNS propagates.
+  # Callers in keep mode check this flag.
   export EKS_DNS_UPDATE_CONFIRMED=false
 
   log::success "EKS ingress hosts configuration completed successfully"
