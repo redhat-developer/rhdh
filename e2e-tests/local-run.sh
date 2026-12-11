@@ -257,10 +257,11 @@ local_run::saved_namespaces() {
   sed -n 's/^NAME_SPACE_RBAC=//p' "$file" | head -1
 }
 
-# Print the trusted EKS hostname state as domain, zone and cluster on one tab-separated line.
+# Print the trusted EKS hostname state as domain, zone, cluster and the remembered
+# load balancer on one tab-separated line.
 local_run::saved_eks_state() {
   kubectl get configmap rhdh-eks-domain --namespace=rhdh-e2e-state \
-    -o jsonpath='{.data.domain}{"\t"}{.data.zone}{"\t"}{.data.cluster}' 2> /dev/null || true
+    -o jsonpath='{.data.domain}{"\t"}{.data.zone}{"\t"}{.data.cluster}{"\t"}{.data.lb}' 2> /dev/null || true
 }
 
 # Release the Route53 record of a kept EKS deployment. A slot counts as taken only
@@ -309,9 +310,9 @@ local_run::cleanup_kept() {
   # showcase-k8s-ci-nightly) never apply because NAME_SPACE is already set.
   local namespaces=(showcase showcase-rbac rhdh-local-test rhdh-keycloak)
   local ns host current_url saved_url kept_namespace output
-  local deleted=0 failures=0 dns_failed=false
-  local saved_namespaces=() alb_hosts=()
-  local eks_domain="" eks_zone="" eks_cluster="" eks_rc=0
+  local deleted=0 failures=0 keep_state=false
+  local saved_namespaces=() alb_hosts=() ingress_hosts=() allowed_targets=()
+  local eks_domain="" eks_zone="" eks_cluster="" eks_lb="" eks_rc=0
 
   if ! command -v kubectl > /dev/null 2>&1; then
     log::error "kubectl is required for --cleanup."
@@ -350,18 +351,27 @@ local_run::cleanup_kept() {
   log::info "Namespace deletion waits for the load balancers to be released."
 
   if [[ "$CONTAINER_PLATFORM" == "eks" ]]; then
-    IFS=$'\t' read -r eks_domain eks_zone eks_cluster < <(local_run::saved_eks_state) || true
+    IFS=$'\t' read -r eks_domain eks_zone eks_cluster eks_lb < <(local_run::saved_eks_state) || true
     if [[ -z "$eks_domain" ]]; then
       log::warn "No trusted EKS hostname state was recorded; Route53 cleanup needs the original run."
     fi
-    # Capture the load balancers before the namespaces that own them are deleted:
-    # the Route53 record is only released when it still points at one of them.
+    # Capture the hostnames before the namespaces that own them are deleted: the
+    # Route53 record is only released when it still points at one of the load
+    # balancers, and the legacy fallback prints the ingress hosts for manual cleanup.
     for ns in "${namespaces[@]}"; do
       while IFS= read -r host; do
         [[ -n "$host" ]] && alb_hosts+=("$host")
       done < <(kubectl get ingress --namespace="$ns" \
         -o jsonpath='{range .items[*]}{.status.loadBalancer.ingress[*].hostname}{"\n"}{end}' 2> /dev/null || true)
+      while IFS= read -r host; do
+        [[ -n "$host" ]] && ingress_hosts+=("$host")
+      done < <(kubectl get ingress --namespace="$ns" \
+        -o jsonpath='{range .items[*]}{.spec.rules[*].host}{"\n"}{end}' 2> /dev/null || true)
     done
+    allowed_targets=("${alb_hosts[@]}")
+    if [[ -n "$eks_lb" ]]; then
+      allowed_targets+=("$eks_lb")
+    fi
   fi
 
   for ns in "${namespaces[@]}"; do
@@ -395,26 +405,27 @@ local_run::cleanup_kept() {
   if [[ "$CONTAINER_PLATFORM" == "eks" ]]; then
     if [[ -n "$eks_domain" && -n "$eks_zone" && "$eks_cluster" == "$current_url" ]] \
       && eks_domain::hostname_is_slot "$eks_domain" "$eks_zone"; then
-      local_run::release_route53_record "$eks_domain" "$eks_zone" "${alb_hosts[@]}" || eks_rc=$?
+      local_run::release_route53_record "$eks_domain" "$eks_zone" "${allowed_targets[@]}" || eks_rc=$?
       case "$eks_rc" in
         0) log::info "Deleted Route53 record '${eks_domain}'" ;;
         2) log::info "Route53 record '${eks_domain}' is already absent" ;;
-        3) log::warn "Route53 record '${eks_domain}' points at another deployment; leaving it alone." ;;
+        3)
+          keep_state=true
+          log::warn "Route53 record '${eks_domain}' does not point at this deployment; leaving it alone."
+          log::warn "Delete it with 'aws route53', then re-run --cleanup to remove the state."
+          ;;
         *)
-          dns_failed=true
-          log::warn "Route53 record '${eks_domain}' stays reserved; delete it with 'aws route53' (set AWS_PROFILE if needed)."
+          keep_state=true
+          log::warn "Route53 record '${eks_domain}' could not be released; check the AWS credentials and re-run, or delete it with 'aws route53'."
           ;;
       esac
     else
       log::warn "No trusted EKS hostname state for this cluster; not deleting any Route53 record."
-      for ns in "${namespaces[@]}"; do
-        host=$(kubectl get ingress --namespace="$ns" \
-          -o jsonpath='{range .items[*]}{range .spec.rules[*]}{.host}{"\n"}{end}{end}' 2> /dev/null \
-          | sed '/^$/d' | head -1)
-        [[ -n "$host" ]] && log::warn "Ingress '${host}' may still have a Route53 record; delete it manually."
+      for host in "${ingress_hosts[@]}"; do
+        log::warn "Ingress '${host}' may still have a Route53 record; delete it manually."
       done
     fi
-    if [[ "$dns_failed" == "true" ]]; then
+    if [[ "$keep_state" == "true" ]]; then
       log::warn "Keeping namespace rhdh-e2e-state so a later --cleanup can retry the Route53 deletion."
     elif kubectl get namespace rhdh-e2e-state > /dev/null 2>&1; then
       if ! kubectl delete namespace rhdh-e2e-state --ignore-not-found --timeout=600s; then

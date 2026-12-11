@@ -503,34 +503,52 @@ _aws::ingress_lb_hosts() {
 }
 
 # Remember the hostname of the deployment being prepared and the namespace that owns it.
+# The load balancer recorded by aws::remember_domain_lb survives a suite switch, so an
+# interrupted switch can still prove that its record owns the slot.
 # Args: domain_name, owner_namespace
 aws::remember_domain() {
-  local domain_name=$1 owner_namespace=$2 manifest
+  local domain_name=$1 owner_namespace=$2 manifest remembered_lb
 
   _aws::require_param "domain_name" "${domain_name}" "aws::remember_domain <domain_name> <namespace>" || return 1
   _aws::require_param "owner_namespace" "${owner_namespace}" "aws::remember_domain <domain_name> <namespace>" || return 1
   _aws::require_param "AWS_EKS_PARENT_DOMAIN" "${AWS_EKS_PARENT_DOMAIN:-}" || return 1
   _aws::require_param "K8S_CLUSTER_URL" "${K8S_CLUSTER_URL:-}" || return 1
   _aws::ensure_domain_namespace || return 1
+  remembered_lb=$(_aws::domain_state lb)
   manifest=$(kubectl create configmap "${_AWS_EKS_DOMAIN_CONFIGMAP}" \
     --namespace="${_AWS_EKS_DOMAIN_NAMESPACE}" \
     --from-literal=domain="${domain_name}" \
     --from-literal=namespace="${owner_namespace}" \
     --from-literal=zone="${AWS_EKS_PARENT_DOMAIN}" \
     --from-literal=cluster="${K8S_CLUSTER_URL}" \
+    --from-literal=lb="${remembered_lb}" \
     --dry-run=client -o yaml) || return 1
   printf '%s\n' "${manifest}" | kubectl apply -f - > /dev/null
+}
+
+# Remember the load balancer the kept deployment's record points at, so a rerun can
+# prove the slot is ours even after the namespace and its ingress are gone.
+# Args: lb_hostname
+aws::remember_domain_lb() {
+  local lb_hostname=$1
+
+  _aws::require_param "lb_hostname" "${lb_hostname}" "aws::remember_domain_lb <lb_hostname>" || return 1
+  kubectl patch configmap "${_AWS_EKS_DOMAIN_CONFIGMAP}" \
+    --namespace="${_AWS_EKS_DOMAIN_NAMESPACE}" --type merge \
+    --patch "{\"data\":{\"lb\":\"${lb_hostname}\"}}" > /dev/null
 }
 
 # Print the host of a kept deployment that belongs to this cluster and one of the
 # requested namespaces. A slot counts as taken only while its Route53 record exists,
 # so the remembered hostname is reused only when the record still belongs here: it
-# holds the reservation placeholder or a load balancer that one of the requested
-# namespaces serves. A released slot can already belong to another cluster.
+# holds the reservation placeholder, the load balancer remembered from the last run
+# or one that a requested namespace currently serves. A released slot can already
+# belong to another cluster.
+# Returns 1 when there is no reusable domain, 2 when the record cannot be read.
 # Args: namespace...
 aws::find_existing_domain() {
-  local remembered remembered_ns remembered_zone remembered_cluster
-  local cluster_region record_targets target namespace host owned=false
+  local remembered remembered_ns remembered_zone remembered_cluster remembered_lb
+  local cluster_region record_targets target namespace host owned=false record_rc=0
   local -a hosts=() targets=()
 
   [[ -n "${AWS_EKS_PARENT_DOMAIN:-}" ]] || return 1
@@ -541,13 +559,27 @@ aws::find_existing_domain() {
   remembered_ns=$(_aws::domain_state namespace)
   remembered_zone=$(_aws::domain_state zone)
   remembered_cluster=$(_aws::domain_state cluster)
+  remembered_lb=$(_aws::domain_state lb)
   [[ -n "${remembered}" ]] || return 1
   [[ "${remembered_cluster}" == "${K8S_CLUSTER_URL}" ]] || return 1
   [[ "${remembered_zone}" == "${AWS_EKS_PARENT_DOMAIN}" ]] || return 1
   eks_domain::hostname_is_slot "${remembered}" "${AWS_EKS_PARENT_DOMAIN}" "${cluster_region}" || return 1
 
-  record_targets=$(eks_domain::record_targets "${AWS_EKS_PARENT_DOMAIN}" "${remembered}" 2> /dev/null || true)
-  [[ -n "${record_targets}" ]] || return 1
+  # A read error is not the same as a released slot: regenerating then would leak
+  # the record and overwrite the only state that identifies it.
+  record_targets=$(eks_domain::record_targets "${AWS_EKS_PARENT_DOMAIN}" "${remembered}" 2> /dev/null) || record_rc=$?
+  case "${record_rc}" in
+    0) ;;
+    2)
+      log::debug "Route53 record for the remembered EKS hostname is absent"
+      return 1
+      ;;
+    *)
+      log::error "Cannot read the Route53 record for the remembered EKS hostname; refusing to replace it"
+      return 2
+      ;;
+  esac
+
   while IFS= read -r target; do
     [[ -n "${target}" ]] && targets+=("${target}")
   done <<< "${record_targets}"
@@ -559,7 +591,7 @@ aws::find_existing_domain() {
   done
 
   for target in "${targets[@]}"; do
-    if [[ "${target}" == "localhost" ]]; then
+    if [[ "${target}" == "localhost" || "${target}" == "${remembered_lb}" ]]; then
       owned=true
       break
     fi

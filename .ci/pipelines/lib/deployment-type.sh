@@ -85,13 +85,21 @@ deployment::notice_kept_dns_record() {
 
 # Print the hostname of an EKS deployment. In keep mode the host of a kept
 # deployment is reused when its Route53 record still belongs to one of the
-# namespaces; `all` mode always generates a fresh slot, so CI never reads or
-# writes the remembered state.
+# namespaces; an unreadable record aborts instead of leaking it. `all` mode
+# always generates a fresh slot, so CI never reads or writes the remembered state.
 # Requires aws.sh. Args: namespace...
 deployment::eks_domain_name() {
+  local domain_name rc=0
+
   if deployment::keep; then
-    aws::find_existing_domain "$@" || aws::generate_domain_name
-    return
+    domain_name=$(aws::find_existing_domain "$@") || rc=$?
+    if [[ "${rc}" -eq 0 ]]; then
+      echo "${domain_name}"
+      return 0
+    fi
+    if [[ "${rc}" -ne 1 ]]; then
+      return "${rc}"
+    fi
   fi
   aws::generate_domain_name
 }
@@ -108,4 +116,14 @@ deployment::remember_domain() {
   fi
   log::error "Cannot remember the EKS hostname; refusing to switch the kept deployment."
   return 1
+}
+
+# Remember the load balancer the kept record points at. Best effort: a failed patch
+# only weakens recovery after an interrupted run, the deployment itself is fine.
+# Args: lb_hostname
+deployment::remember_domain_lb() {
+  local lb_hostname=$1
+
+  aws::remember_domain_lb "${lb_hostname}" \
+    || log::warn "Could not remember the EKS load balancer; an interrupted run may leak its Route53 slot."
 }

@@ -17,7 +17,7 @@ default), `showcase` or `showcase-rbac`; a single type is kept after the run for
 
 Functions: `deployment::type`, `deployment::validate`, `deployment::includes`, `deployment::keep`,
 `deployment::notice_kept`, `deployment::notice_kept_dns_record`, `deployment::eks_domain_name`,
-`deployment::remember_domain`
+`deployment::remember_domain`, `deployment::remember_domain_lb`
 
 ### `eks-domain.sh`
 

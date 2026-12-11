@@ -189,12 +189,14 @@ ephemeral cluster claimed by a CI job for investigation.
   creates an internal NLB by default. On the long-lived GKE and EKS clusters the `rhdh-keycloak`
   namespace is deleted in cleanup, which releases the load balancer.
 - Kept EKS deployments remember their Route53 hostname in the `rhdh-e2e-state` namespace (ConfigMap
-  `rhdh-eks-domain`), together with the owning suite namespace, parent zone and cluster. A slot
-  counts as taken only while its record exists, so the hostname is reused only when the record still
-  belongs to this cluster: it holds the reservation placeholder or a load balancer that one of the
-  cluster's suite namespaces serves. `all` mode (CI) never reads or writes the state.
-  `local-run.sh --cleanup` applies the same check before deleting the CNAME and then removes the
-  state; a failed deletion keeps the state for a retry.
+  `rhdh-eks-domain`), together with the owning suite namespace, parent zone, cluster and the load
+  balancer the record points at. A slot counts as taken only while its record exists, so the
+  hostname is reused only when the record still belongs to this cluster: it holds the reservation
+  placeholder, the remembered load balancer or one that a suite namespace currently serves. An
+  unreadable record aborts the run instead of replacing (and leaking) the slot. `all` mode (CI)
+  never reads or writes the state. `local-run.sh --cleanup` applies the same check before deleting
+  the CNAME and then removes the state; a deletion that fails or cannot prove ownership keeps the
+  state for a retry.
 - Local runs (`OPENSHIFT_CI != true`) reuse a healthy Keycloak instead of recreating it, so the
   namespace, its load balancer and the client secret survive between runs and reruns skip the load
   balancer provisioning. The realm is re-imported automatically when the users, passwords or

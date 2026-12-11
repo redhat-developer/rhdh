@@ -171,12 +171,13 @@ configuration). It deletes the kept namespaces, `rhdh-keycloak`, the `rhdh-local
 service account namespace and its cluster role binding. On EKS it deletes the kept CNAME
 from the trusted zone recorded in the `rhdh-e2e-state` namespace when AWS credentials are
 available. The record is only deleted while it still belongs to this deployment: it holds
-the reservation placeholder or the load balancer of one of the namespaces being removed.
-If the deletion fails, it keeps that state for a retry and prints the hostname; if the
-record points at another deployment it is left alone. Without a trusted state (for example
-a deployment created before this state existed) it does not delete any DNS record and
-prints the ingress hostnames for manual cleanup. CI always recreates Keycloak and ignores
-these flags.
+the reservation placeholder, the load balancer remembered from the last run or one that
+the namespaces being removed serve. If the deletion fails or the record cannot be proven
+to belong here, the hostname is printed and the state is kept so a later `--cleanup` can
+retry once the record is removed by hand. Without a trusted state (for example a deployment
+created before this state existed) it deletes no DNS record and prints the ingress
+hostnames captured before the namespaces were removed, for manual cleanup. CI always
+recreates Keycloak and ignores these flags.
 
 ---
 

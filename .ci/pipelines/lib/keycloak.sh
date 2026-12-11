@@ -143,8 +143,10 @@ _keycloak::reuse() {
     log::warn "Keycloak realm inputs changed (users, passwords or realm.json); recreating it"
     return 1
   fi
+  # Give a cold load balancer or a restarting pod time to answer: falling back to a
+  # recreate costs the namespace, the load balancer and a new URL.
   if ! common::poll_until \
-    "curl -ksSf --connect-timeout 5 --max-time 10 '${base_url}/auth/realms/${KEYCLOAK_REALM}/.well-known/openid-configuration'" 3 10 \
+    "curl -ksSf --connect-timeout 5 --max-time 10 '${base_url}/auth/realms/${KEYCLOAK_REALM}/.well-known/openid-configuration'" 12 10 \
     "Existing Keycloak realm ${KEYCLOAK_REALM} is reachable at ${base_url}"; then
     log::warn "Existing Keycloak in namespace ${ns} is not reachable; recreating it"
     return 1

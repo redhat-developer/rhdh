@@ -54,6 +54,9 @@ handle_eks_operator() {
 
     initiate_eks_operator_deployment "${NAME_SPACE}" "https://${K8S_CLUSTER_ROUTER_BASE}"
     aws::configure_ingress_and_dns "${NAME_SPACE}" "dh-ingress" "${EKS_INSTANCE_DOMAIN_NAME}"
+    if deployment::keep; then
+      deployment::remember_domain_lb "${EKS_INGRESS_HOSTNAME}"
+    fi
     testing::check_and_test "${RELEASE_NAME}" "${NAME_SPACE}" "${PW_PROJECT_SHOWCASE_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30
     if deployment::keep; then
       deployment::notice_kept "${NAME_SPACE}" "https://${K8S_CLUSTER_ROUTER_BASE}"
@@ -77,6 +80,9 @@ handle_eks_operator() {
 
     initiate_rbac_eks_operator_deployment "${NAME_SPACE_RBAC}" "https://${K8S_CLUSTER_ROUTER_BASE}"
     aws::configure_ingress_and_dns "${NAME_SPACE_RBAC}" "dh-ingress" "${EKS_INSTANCE_DOMAIN_NAME}"
+    if deployment::keep; then
+      deployment::remember_domain_lb "${EKS_INGRESS_HOSTNAME}"
+    fi
     testing::check_and_test "${RELEASE_NAME}" "${NAME_SPACE_RBAC}" "${PW_PROJECT_SHOWCASE_RBAC_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30
     if deployment::keep; then
       deployment::notice_kept "${NAME_SPACE_RBAC}" "https://${K8S_CLUSTER_ROUTER_BASE}"
