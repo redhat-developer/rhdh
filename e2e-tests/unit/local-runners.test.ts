@@ -76,6 +76,28 @@ esac`,
   );
 }
 
+async function stopFixture(
+  child: ReturnType<typeof spawn>,
+  completed: Promise<unknown>,
+  timeoutMs = 5_000,
+) {
+  writeFileSync(join(root, "release"), "");
+  await Promise.race([
+    completed,
+    new Promise((resolve) => {
+      setTimeout(resolve, timeoutMs).unref();
+    }),
+  ]);
+  if (child.exitCode === null && child.pid !== undefined) {
+    try {
+      process.kill(-child.pid, "SIGKILL");
+    } catch {
+      // The fixture may have exited between the check and the kill.
+    }
+    await completed;
+  }
+}
+
 beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), "rhdh-local-runners-"));
   mkdirSync(join(root, "bin"));
@@ -648,23 +670,23 @@ if [[ "$1" == run ]]; then
   mkdir -p "$work/.local-test"
   printf 'K8S_CLUSTER_URL="https://cluster-b.test"\\n' > "$work/.local-test/config.env"
   trap 'printf "stopping\\n" >> "$EVENTS"; while [[ ! -f "$RELEASE" ]]; do sleep 0.05; done; exit 143' TERM
+  printf 'ready\\n' >> "$EVENTS"
   while true; do sleep 0.05; done
 fi`,
     );
     const first = spawn(
       "/bin/bash",
       [join(root, "e2e-tests/local-run.sh"), ...runArgs, "-j", eksJob],
-      { env, stdio: "ignore" },
+      { env, stdio: "ignore", detached: true },
     );
     const completed = once(first, "exit");
     try {
-      await expect.poll(events, { timeout: 10_000 }).toContain("podman run");
+      await expect.poll(events, { timeout: 10_000 }).toContain("ready");
       first.kill("SIGTERM");
       await expect.poll(events).toContain("stopping");
       expect(readFileSync(lastRunFile(), "utf8")).toContain("https://cluster-a.test");
     } finally {
-      writeFileSync(join(root, "release"), "");
-      await completed;
+      await stopFixture(first, completed);
     }
     expect(first.exitCode).toBe(143);
     expect(readFileSync(lastRunFile(), "utf8")).toContain("https://cluster-b.test");
@@ -679,22 +701,22 @@ fi`,
 printf 'podman %s\\n' "$1" >> "$EVENTS"
 if [[ "$1" == run ]]; then
   trap 'printf "stopping\\n" >> "$EVENTS"; while [[ ! -f "$RELEASE" ]]; do sleep 0.05; done; exit 143' TERM
+  printf 'ready\\n' >> "$EVENTS"
   while true; do sleep 0.05; done
 fi`,
     );
     const first = spawn(
       "/bin/bash",
       [join(root, "e2e-tests/local-run.sh"), ...runArgs, "-j", eksJob],
-      { env, stdio: "ignore" },
+      { env, stdio: "ignore", detached: true },
     );
     const completed = once(first, "exit");
     try {
-      await expect.poll(events, { timeout: 10_000 }).toContain("podman run");
+      await expect.poll(events, { timeout: 10_000 }).toContain("ready");
       first.kill("SIGTERM");
       await expect.poll(events).toContain("stopping");
     } finally {
-      writeFileSync(join(root, "release"), "");
-      await completed;
+      await stopFixture(first, completed);
     }
     expect(first.exitCode).toBe(143);
     expect(readFileSync(lastRunFile(), "utf8")).toContain("https://cluster-a.test");
