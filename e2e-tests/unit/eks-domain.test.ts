@@ -14,34 +14,62 @@ const record = {
   TTL: 60,
   ResourceRecords: [{ Value: "target-1.example.net." }],
 };
+// Records of the same name and another slot: only the CNAME of the requested name
+// may reach the snapshot.
+const otherRecords = [
+  { Name: `${target}.`, Type: "A", TTL: 60, ResourceRecords: [{ Value: "192.0.2.10" }] },
+  { Name: `${target}.`, Type: "TXT", TTL: 60, ResourceRecords: [{ Value: '"v=spf1 -all"' }] },
+  {
+    Name: "eks-ci-2.example.com.",
+    Type: "CNAME",
+    TTL: 60,
+    ResourceRecords: [{ Value: "target-9.example.net." }],
+  },
+];
 let root: string;
 
-const recordsFile = () => join(root, "records.json");
+const zoneFile = () => join(root, "zone.json");
+
+function writeZone(...records: object[]) {
+  writeFileSync(zoneFile(), JSON.stringify(records));
+}
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "rhdh-eks-domain-"));
   mkdirSync(join(root, "bin"));
-  writeFileSync(recordsFile(), JSON.stringify([record]));
-  // Minimal Route53 stand-in: one hosted zone, a mutable record set, and a
-  // change call that only accepts the values it currently holds.
+  writeZone(...otherRecords, record);
+  // Route53 stand-in: one hosted zone and a full record set. The list call applies
+  // the same Name/Type filter as the real --query, and the change call only accepts
+  // the values the zone currently holds.
   writeFileSync(
     join(root, "bin/aws"),
     `#!/bin/bash
 case "$1 $2" in
   "route53 list-hosted-zones")
+    [[ ! -f "$STATE/fail-zones" ]] || exit 1
     printf '%s\\n' '{"HostedZones":[{"Name":"example.com.","Id":"/hostedzone/Z1"}]}'
     ;;
   "route53 list-resource-record-sets")
-    cat "$STATE/records.json"
+    [[ ! -f "$STATE/fail-records" ]] || exit 1
+    query=""
+    while [[ $# -gt 0 ]]; do
+      [[ "$1" != --query ]] || query="$2"
+      shift
+    done
+    name=$(printf '%s' "$query" | sed -n "s/.*Name == '\\([^']*\\)'.*/\\1/p")
+    jq -c --arg name "$name" '[.[] | select(.Name == $name and .Type == "CNAME")]' "$STATE/zone.json"
     ;;
   "route53 change-resource-record-sets")
     batch=""
     while [[ $# -gt 0 ]]; do
-      if [[ "$1" == --change-batch ]]; then batch="\${2#file://}"; fi
+      [[ "$1" != --change-batch ]] || batch="\${2#file://}"
       shift
     done
-    if diff <(jq -S '.[0]' "$STATE/records.json") <(jq -S '.Changes[0].ResourceRecordSet' "$batch") > /dev/null; then
-      printf '[]\\n' > "$STATE/records.json"
+    name=$(jq -r '.Changes[0].ResourceRecordSet.Name' "$batch")
+    current=$(jq -S --arg name "$name" '[.[] | select(.Name == $name and .Type == "CNAME")][0]' "$STATE/zone.json")
+    if [[ "$current" == "$(jq -S '.Changes[0].ResourceRecordSet' "$batch")" ]]; then
+      jq --arg name "$name" '[.[] | select(.Name != $name or .Type != "CNAME")]' "$STATE/zone.json" > "$STATE/zone.tmp"
+      mv "$STATE/zone.tmp" "$STATE/zone.json"
       exit 0
     fi
     exit 1
@@ -75,18 +103,34 @@ function bash(script: string) {
 }
 
 describe("Route53 slots", () => {
-  it("prints the targets of an existing CNAME", () => {
+  it("prints the targets of the matching CNAME", () => {
     const result = bash(`eks_domain::record_targets example.com ${target}`);
     expect(result.stderr).toBe("");
     expect(result.stdout.trim()).toBe("target-1.example.net");
   });
 
-  it("distinguishes an absent record from a read failure", () => {
-    writeFileSync(recordsFile(), "[]");
+  it("reports an absent record instead of a read failure", () => {
+    writeZone();
     const result = bash(
       `rc=0; eks_domain::record_targets example.com ${target} || rc=$?; printf '%s\\n' "$rc"`,
     );
     expect(result.stdout.trim()).toBe("2");
+  });
+
+  it("reports a slot without a CNAME as absent", () => {
+    writeZone(otherRecords[0]);
+    const result = bash(
+      `rc=0; eks_domain::record_targets example.com ${target} || rc=$?; printf '%s\\n' "$rc"`,
+    );
+    expect(result.stdout.trim()).toBe("2");
+  });
+
+  it.each(["fail-zones", "fail-records"])("reports a read failure on %s", (marker) => {
+    writeFileSync(join(root, marker), "");
+    const result = bash(
+      `rc=0; eks_domain::record_targets example.com ${target} || rc=$?; printf '%s\\n' "$rc"`,
+    );
+    expect(result.stdout.trim()).toBe("1");
   });
 
   it("deletes the verified record set from the snapshot", () => {
@@ -98,24 +142,32 @@ eks_domain::delete_snapshot "$zone" "$record"
 `);
     expect(result.stderr).toBe("");
     expect(result.status).toBe(0);
-    expect(readFileSync(recordsFile(), "utf8").trim()).toBe("[]");
+    const zone: unknown = JSON.parse(readFileSync(zoneFile(), "utf8"));
+    expect(zone).toEqual(otherRecords);
   });
 
   it("refuses to delete a slot that changed hands after the snapshot", () => {
+    writeZone(...otherRecords, {
+      ...record,
+      ResourceRecords: [{ Value: "target-2.example.net." }],
+    });
     writeFileSync(
-      recordsFile(),
-      JSON.stringify([{ ...record, ResourceRecords: [{ Value: "target-2.example.net." }] }]),
+      join(root, "changed.json"),
+      JSON.stringify([
+        ...otherRecords,
+        { ...record, ResourceRecords: [{ Value: "target-3.example.net." }] },
+      ]),
     );
     const result = bash(`
 snapshot=$(eks_domain::record_snapshot example.com ${target})
 zone=$(printf '%s' "$snapshot" | cut -f1)
 record=$(printf '%s' "$snapshot" | cut -f2-)
-printf '%s' "${JSON.stringify([{ ...record, ResourceRecords: [{ Value: "target-3.example.net." }] }])}" > "$STATE/records.json"
+cp "$STATE/changed.json" "$STATE/zone.json"
 rc=0
 eks_domain::delete_snapshot "$zone" "$record" || rc=$?
 printf 'rc=%s\\n' "$rc"
 `);
     expect(result.stdout.trim()).toBe("rc=1");
-    expect(readFileSync(recordsFile(), "utf8")).toContain("target-3.example.net.");
+    expect(readFileSync(zoneFile(), "utf8")).toContain("target-3.example.net.");
   });
 });
