@@ -263,13 +263,13 @@ arches:
     name: go-srpm-macros
     evr: 3.8.1-2.el9_9
     sourcerpm: go-rpm-macros-3.8.1-2.el9_9.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi9/9/aarch64/appstream/os/Packages/k/kernel-headers-5.14.0-741.33.1.el9_9.aarch64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi9/9/aarch64/appstream/os/Packages/k/kernel-headers-5.14.0-741.35.1.el9_9.aarch64.rpm
     repoid: ubi-9-for-aarch64-appstream-rpms
-    size: 2789461
-    checksum: sha256:bf09e5eb9770721a520cb586a4dc03018c1bcded8df8b8ec5ea1db8f41d1e6c6
+    size: 2808493
+    checksum: sha256:6413a328795a0b62a88f9b9740d28b0020fd6fbc93472f803d9506f2c6725491
     name: kernel-headers
-    evr: 5.14.0-741.33.1.el9_9
-    sourcerpm: kernel-5.14.0-741.33.1.el9_9.src.rpm
+    evr: 5.14.0-741.35.1.el9_9
+    sourcerpm: kernel-5.14.0-741.35.1.el9_9.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi9/9/aarch64/appstream/os/Packages/k/kernel-srpm-macros-1.0-16.el9.noarch.rpm
     repoid: ubi-9-for-aarch64-appstream-rpms
     size: 20832
@@ -6635,13 +6635,13 @@ arches:
     name: go-srpm-macros
     evr: 3.8.1-2.el9_9
     sourcerpm: go-rpm-macros-3.8.1-2.el9_9.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi9/9/x86_64/appstream/os/Packages/k/kernel-headers-5.14.0-741.33.1.el9_9.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi9/9/x86_64/appstream/os/Packages/k/kernel-headers-5.14.0-741.35.1.el9_9.x86_64.rpm
     repoid: ubi-9-for-x86_64-appstream-rpms
-    size: 2828717
-    checksum: sha256:e526c0ab0dee3bb2a2ce66efcab9191121a943e43ea10a4fe0407ba0a7f32ce1
+    size: 2847785
+    checksum: sha256:91f842c4e22b497c0cde433fb5057c07d369370df68a3c4d180abc082612a78c
     name: kernel-headers
-    evr: 5.14.0-741.33.1.el9_9
-    sourcerpm: kernel-5.14.0-741.33.1.el9_9.src.rpm
+    evr: 5.14.0-741.35.1.el9_9
+    sourcerpm: kernel-5.14.0-741.35.1.el9_9.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi9/9/x86_64/appstream/os/Packages/k/kernel-srpm-macros-1.0-16.el9.noarch.rpm
     repoid: ubi-9-for-x86_64-appstream-rpms
     size: 20832
