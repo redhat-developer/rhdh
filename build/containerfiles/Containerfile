@@ -15,7 +15,7 @@
 
 # Stage 1 - Build nodejs skeleton
 # https://registry.access.redhat.com/ubi10/nodejs-24
-FROM registry.access.redhat.com/ubi10/nodejs-24:10.3-1796892962@sha256:8fa16bfb31c081cec537c5cedd2f274edad573f5384c11e8c26425413396c6b6 AS skeleton
+FROM registry.access.redhat.com/ubi10/nodejs-24:10.3-1796943699@sha256:e09e568288836e65b089c442df45c59b06394d1dec2ab6512d832199e4738fac AS skeleton
 # hadolint ignore=DL3002
 USER 0
 
@@ -243,7 +243,7 @@ RUN rm -rf \
 
 # Stage 5 - Build the runner image
 # https://registry.access.redhat.com/ubi10/nodejs-24-minimal
-FROM registry.access.redhat.com/ubi10/nodejs-24-minimal:10.3-1796662504@sha256:5b57e7c21c0bc05aa91c17c0029b38a95becde7b8db853e18e78dbfb21847102 AS runner
+FROM registry.access.redhat.com/ubi10/nodejs-24-minimal:10.3-1796942948@sha256:c11bfc8289ec2c405f21be4352de16627a77f680d735fc9f598ebc41297933c3 AS runner
 USER 0
 
 ENV EXTERNAL_SOURCE_NESTED=.
