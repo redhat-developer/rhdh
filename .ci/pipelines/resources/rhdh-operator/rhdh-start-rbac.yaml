@@ -3,6 +3,9 @@ apiVersion: rhdh.redhat.com/v1alpha5
 metadata:
   name: rhdh-rbac
 spec:
+  # External PostgreSQL deployed by configure_external_postgres_db
+  database:
+    enableLocalDb: false
   deployment:
     patch:
       spec:
@@ -41,7 +44,14 @@ spec:
           value: "production"
       secrets:
         - name: rhdh-secrets
+        - name: postgres-cred
     extraFiles:
       configMaps:
         - name: rbac-policy
+      secrets:
+        # The CA file NODE_EXTRA_CA_CERTS points to. With a key, only that file
+        # is mounted (subPath), so /opt/app-root/src itself is not shadowed.
+        - name: postgres-crt
+          key: postgres-crt.pem
+          mountPath: /opt/app-root/src
       mountPath: /opt/app-root/src/rbac
