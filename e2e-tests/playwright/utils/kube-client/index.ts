@@ -39,6 +39,12 @@ export {
 };
 export type { PodFailureResult };
 
+/** A running RHDH pod and the pod IP its outbound connections come from. */
+export interface RhdhPod {
+  name: string;
+  ip: string;
+}
+
 export async function waitForBackstageCrd(
   customObjectsApi: k8s.CustomObjectsApi,
   timeoutMs: number = 60000,
@@ -482,6 +488,33 @@ export class KubeClient {
       );
       throw error;
     }
+  }
+
+  /**
+   * Returns a running pod of the RHDH deployment, with the pod IP its connections come from.
+   * `deploymentName` defaults to the name derived from the install method and release name.
+   */
+  async findRhdhPod(
+    namespace: string,
+    deploymentName: string = getRhdhDeploymentName(),
+  ): Promise<RhdhPod> {
+    const deployment = await this.appsApi.readNamespacedDeployment(deploymentName, namespace);
+    const labelSelector = Object.entries(deployment.body.spec?.selector.matchLabels ?? {})
+      .map(([key, value]) => `${key}=${value}`)
+      .join(",");
+    const pods = await this.coreV1Api.listNamespacedPod(
+      namespace,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      labelSelector,
+    );
+    const pod = pods.body.items.find((p) => p.status?.phase === "Running");
+    if (pod?.metadata?.name === undefined || pod.status?.podIP === undefined) {
+      throw new Error(`No running RHDH pod for selector "${labelSelector}"`);
+    }
+    return { name: pod.metadata.name, ip: pod.status.podIP };
   }
 
   execPodCommand(
