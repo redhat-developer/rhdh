@@ -772,7 +772,7 @@ Use [`.ci/pipelines/ocp-cluster-claim-login.sh`](../../.ci/pipelines/ocp-cluster
 
 ### Re-triggering a Nightly Job
 
-Use [`.ci/pipelines/trigger-nightly-job.sh`](../../.ci/pipelines/trigger-nightly-job.sh) to re-run a failed nightly job. Run with `--help` for all options. You can also use the `/trigger-nightly-job` AI command to trigger jobs interactively.
+Use the [`rhdh-prow-trigger`](https://github.com/redhat-developer/rhdh-skills/tree/main/skills/ci/rhdh-prow-trigger) skill from [rhdh-skills](https://github.com/redhat-developer/rhdh-skills) to re-run a failed nightly job, or the `/trigger-nightly-job` AI command to trigger jobs interactively. The skill is not tied to this repository, so it is maintained there rather than here.
 
 ### Related Documentation
 

@@ -636,62 +636,30 @@ The script verifies the image exists on quay.io before proceeding (verification 
 
 ## Triggering Nightly CI Jobs
 
-The script at `.ci/pipelines/trigger-nightly-job.sh` triggers RHDH nightly ProwJobs via the OpenShift CI Gangway REST API.
+Triggering runs through the `rhdh-prow-trigger` skill in
+[rhdh-skills](https://github.com/redhat-developer/rhdh-skills). The skill owns the OpenShift CI
+Gangway client, the login check and job lookup, and it is not tied to this repository, so it is
+maintained there and not copied here.
 
 ### Prerequisites
 
 - `oc` CLI installed
-- `curl` and `jq` installed
-- Access to the OpenShift CI cluster (SSO login via browser)
+- An OpenShift CI session in `~/.config/openshift-ci/kubeconfig`. The skill consumes that session
+  and never logs in; run `/setup-rhdh-skills openshift-ci` when it is missing or stale.
 
 ### Usage
 
+Invoke the `trigger-nightly-job` skill in your agent. Without an agent, run the script from an
+[rhdh-skills](https://github.com/redhat-developer/rhdh-skills) checkout:
+
 ```bash
-# Basic trigger (default image):
-.ci/pipelines/trigger-nightly-job.sh --job periodic-ci-redhat-developer-rhdh-main-e2e-ocp-helm-nightly
-
-# Trigger with a specific image:
-.ci/pipelines/trigger-nightly-job.sh \
-  --job periodic-ci-redhat-developer-rhdh-main-e2e-ocp-helm-nightly \
-  --image-registry registry.redhat.io \
-  --image-repo rhdh/rhdh-hub-rhel9 \
-  --tag 1.9-123
-
-# Dry-run (print the curl command without executing):
-.ci/pipelines/trigger-nightly-job.sh \
-  --job periodic-ci-redhat-developer-rhdh-main-e2e-ocp-helm-nightly \
-  --dry-run
+python3 skills/ci/rhdh-prow-trigger/scripts/trigger_nightly_job.py --help
 ```
 
-### Flags
-
-| Flag                   | Description                                           |
-| ---------------------- | ----------------------------------------------------- |
-| `-j, --job`            | **(required)** Full ProwJob name to trigger           |
-| `-I, --image-registry` | Override the image registry (default: `quay.io`)      |
-| `-q, --image-repo`     | Override the image repository (requires `--tag`)      |
-| `-t, --tag`            | Override the image tag                                |
-| `-o, --org`            | Override the GitHub org (default: `redhat-developer`) |
-| `-r, --repo`           | Override the GitHub repo name (default: `rhdh`)       |
-| `-b, --branch`         | Override the branch name                              |
-| `-S, --send-alerts`    | Send Slack alerts (default: alerts are skipped)       |
-| `-n, --dry-run`        | Print the curl command without executing              |
-
-### Authentication
-
-The script uses a dedicated kubeconfig (`~/.config/openshift-ci/kubeconfig`) to avoid interfering with the current cluster context. If not logged in or the token is expired, it opens a browser for SSO login.
-
-### AI-Assisted Triggering
-
-An agent skill is available at `.agents/skills/trigger-nightly-job/SKILL.md` that provides an interactive, AI-guided workflow for triggering nightly jobs. It:
-
-- Fetches available jobs from Prow and presents them in a table
-- Maps natural language descriptions to job names (e.g., "ocp helm" or "azure operator")
-- Checks for shared cluster constraints (GKE and OSD-GCP jobs share clusters)
-- Fetches available image tags from Quay when needed
-- Builds the command and asks for confirmation before executing
-
-To use it, invoke the `trigger-nightly-job` skill in your agent.
+It takes `--job` plus optional `--org`, `--repo`, `--branch`, `--image-registry`, `--image-repo`,
+`--tag`, `--chart-version`, `--catalog-index-image`, `--send-alerts` and `--dry-run`, and can also
+list jobs, list tags and report job status. `--help` is the reference; there is no local copy to
+fall out of date.
 
 ### Available Job Names
 
