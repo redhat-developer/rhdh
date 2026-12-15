@@ -9,7 +9,12 @@ import { isRecord } from "./kube-client/helpers";
 
 const digestPattern = /^sha256:[a-f0-9]{64}$/u;
 
-async function pinImage(image: ImageRef): Promise<ImageRef> {
+/** Architecture of the target cluster, from the job's -arm64- cluster variant. */
+export function runtimeImageArch(expectedArch = process.env.EXPECTED_ARCH): "amd64" | "arm64" {
+  return expectedArch === "arm64" ? "arm64" : "amd64";
+}
+
+async function pinImage(image: ImageRef, arch: "amd64" | "arm64"): Promise<ImageRef> {
   if (image.separator === "@") {
     if (!digestPattern.test(image.tag))
       throw new Error("Runtime image has an invalid SHA-256 digest");
@@ -17,7 +22,7 @@ async function pinImage(image: ImageRef): Promise<ImageRef> {
   }
   const output = await run(
     "oc",
-    ["image", "info", imageRefToString(image), "--filter-by-os=linux/amd64", "-o", "json"],
+    ["image", "info", imageRefToString(image), `--filter-by-os=linux/${arch}`, "-o", "json"],
     { timeout: 60_000 },
   );
   const manifest: unknown = JSON.parse(output);
@@ -46,8 +51,10 @@ export async function prepareRuntimeImages(): Promise<void> {
     process.env.CATALOG_INDEX_IMAGE ??
       `quay.io/rhdh/plugin-catalog-index:${process.env.RELEASE_VERSION ?? "next"}`,
   );
-  const pinnedImage = await pinImage(image);
-  const pinnedIndex = await pinImage(index);
+  // The hub image must match the cluster architecture. The catalog index is
+  // amd64-only; the install CLI copies it with --override-arch=amd64.
+  const pinnedImage = await pinImage(image, runtimeImageArch());
+  const pinnedIndex = await pinImage(index, "amd64");
   process.env.IMAGE_DIGEST = pinnedImage.tag;
   process.env.CATALOG_INDEX_IMAGE = imageRefToString(pinnedIndex);
   console.log(

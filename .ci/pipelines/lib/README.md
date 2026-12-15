@@ -19,6 +19,21 @@ Functions: `common::oc_login`, `common::sed_inplace`, `common::get_release_strea
 The previous Y-stream of a release comes from `previous-y-stream` in
 [`scripts/lifecycle.ts`](../../../scripts/lifecycle.ts).
 
+`common::oc_login` and `common::kubectl_login` end with the architecture guard from `arch.sh`.
+
+### `arch.sh`
+
+Architecture-variant support. `arch::expected` reads the architecture a job asks for from
+`EXPECTED_ARCH` (derived in `env_variables.sh` from the `-arm64-` cluster variant in `JOB_NAME`), or
+from `JOB_NAME` when only this module is sourced; every other job is a no-op.
+
+Functions: `arch::expected`, `arch::assert_cluster`, `arch::log_pod_node_arch`
+
+`arch::assert_cluster` runs after cluster login and fails when a node that can run workloads
+(schedulable, no `NoSchedule`/`NoExecute` taint) reports another `kubernetes.io/arch`, logging the
+node architectures it found. `arch::log_pod_node_arch` logs the node running the RHDH pod once the
+deployment is up.
+
 ### `k8s-wait.sh`
 
 Kubernetes wait/polling operations.

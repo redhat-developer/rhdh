@@ -60,11 +60,11 @@ For scenarios where tests are not automatically triggered, or when you need to m
 3. **Triggering Optional Nightly Job Execution on Pull Requests:**
    The following optional nightly jobs can be manually triggered on PRs targeting the `main` branch and `release-*` branches. These jobs help validate changes across various deployment environments by commenting the trigger command on PR.
 
-   **Job Name Format:** Jobs follow the naming scheme `redhat-developer-rhdh-PLATFORM-[VERSION]-INSTALL_METHOD-[SPECIAL_TEST]-nightly` where:
-   - `PLATFORM`: The target platform (e.g., `ocp`, `aks`, `gke`)
-   - `VERSION`: The platform version (e.g., `v4-17`, `v4-18`, `v4-19`)
-   - `INSTALL_METHOD`: The deployment method (e.g., `helm`, `operator`)
-   - `SPECIAL_TEST`: Optional special test type (e.g., `upgrade`)
+   **Job Name Format:** Jobs follow the naming scheme `e2e-<platform>[-<cluster-variant>]-<install-method>[-<test-variant>]-nightly` where:
+   - `<platform>`: The target platform (e.g., `ocp`, `ocp-v4-18`, `aks`, `eks`, `gke`, `osd-gcp`)
+   - `<cluster-variant>`: Optional cluster flavor (e.g., `fips`, `disconnected`, `arm64`), placed before the install method
+   - `<install-method>`: The deployment method (e.g., `helm`, `operator`)
+   - `<test-variant>`: Optional special test type (e.g., `upgrade`, `localization`)
 
    Use `/test ?` to see the complete list of available jobs for your specific branch and PR context.
 
@@ -121,6 +121,8 @@ Nightly tests are run to ensure the stability and reliability of our codebase ov
 - **EKS Nightly Tests:** Nightly tests on AWS Elastic Kubernetes Service (EKS) using ephemeral clusters provisioned by Mapt.
 - **GKE Nightly Tests:** Nightly tests on Google Kubernetes Engine using a long-running shared cluster.
 - **OSD-GCP Nightly Tests:** Nightly tests on OpenShift Dedicated on GCP.
+- **ARM64 Nightly Tests:** OCP and EKS variants run on arm64 clusters; see
+  [ARM64 Nightly Jobs](#arm64-nightly-jobs).
 
 ### Additional Nightly Jobs for Main Branch
 
@@ -139,6 +141,16 @@ Localization tests verify that the RHDH UI displays correctly translated strings
 The localization test implementation is in `.ci/pipelines/jobs/ocp-localization.sh` (`run_localization_tests()` function).
 
 Those projects seed `localStorage.language` and keep deploy `defaultLanguage: en`. Coverage for a non-English `defaultLanguage` (no stored language) lives in the cluster-free harness — see [default-language.md](./default-language.md).
+
+### ARM64 Nightly Jobs
+
+The same test suites also run on arm64 clusters:
+
+- `e2e-ocp-arm64-helm-nightly`: all-arm64 OCP cluster from the RHDH arm64 Hive pool (m6g Graviton nodes).
+- `e2e-eks-arm64-helm-nightly`: EKS cluster provisioned by [Mapt](https://github.com/redhat-developer/mapt) with arm64 workers.
+- `e2e-ocp-arm64-operator-nightly` and `e2e-eks-arm64-operator-nightly`: the same clusters with the Operator. These are **defined but not runnable** until a multi-arch IIB is published under arch-less tags and an operator installer resolves those tags; they stay on demand only (no cron).
+
+Architecture is a cluster variant in the job name, placed before the install method like `fips` and `disconnected`. After cluster login, [`.ci/pipelines/lib/arch.sh`](../../.ci/pipelines/lib/arch.sh) fails the job when a node that can run workloads does not report the requested `kubernetes.io/arch`. Helm jobs use the multi-arch `registry.redhat.io/rhel10/postgresql-18`, because the default `quay.io/fedora/postgresql-18` is amd64-only. The amd64-only Extensions catalog index (`quay.io/rhdh/plugin-catalog-index`) needs no override: the pinned `install-dynamic-plugins` CLI copies the catalog index and plugin images with `--override-arch=amd64`.
 
 ### CI Job Definitions
 

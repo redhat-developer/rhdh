@@ -33,6 +33,14 @@ else
   RELEASE_VERSION="${RELEASE_BRANCH_NAME#release-}"
 fi
 
+# Architecture cluster variant of the job, e.g. e2e-ocp-arm64-helm-nightly.
+EXPECTED_ARCH="${EXPECTED_ARCH:-}"
+if [[ -z "${EXPECTED_ARCH}" ]]; then
+  case "${JOB_NAME}" in
+    *-arm64-*) EXPECTED_ARCH="arm64" ;;
+  esac
+fi
+
 K8S_CLUSTER_TOKEN="${K8S_CLUSTER_TOKEN:-}"
 K8S_CLUSTER_URL="${K8S_CLUSTER_URL:-}"
 SHARED_DIR="${SHARED_DIR:-$DIR/shared_dir}"
@@ -78,9 +86,23 @@ fi
 # The community chart historically defaulted to registry.redhat.io/rhel9/...
 # which is not pullable without a Red Hat pull secret in every environment.
 # Midstream jobs can override these values with the RHEL 10 PostgreSQL 18 image.
-POSTGRESQL_IMAGE_REGISTRY="${POSTGRESQL_IMAGE_REGISTRY:-quay.io}"
-POSTGRESQL_IMAGE_REPO="${POSTGRESQL_IMAGE_REPO:-fedora/postgresql-18}"
+#
+# quay.io/fedora/postgresql-18 is amd64-only, so architecture-variant jobs use
+# the multi-arch registry.redhat.io/rhel10/postgresql-18 of the same major
+# instead. Non-OCP Helm installs pass the namespace pull secret from
+# namespace::setup_image_pull_secret as global.imagePullSecrets, and OCP
+# clusters carry the Red Hat pull secret globally.
+if [[ "${EXPECTED_ARCH}" == "arm64" ]]; then
+  _POSTGRESQL_IMAGE_DEFAULT_REGISTRY="registry.redhat.io"
+  _POSTGRESQL_IMAGE_DEFAULT_REPO="rhel10/postgresql-18"
+else
+  _POSTGRESQL_IMAGE_DEFAULT_REGISTRY="quay.io"
+  _POSTGRESQL_IMAGE_DEFAULT_REPO="fedora/postgresql-18"
+fi
+POSTGRESQL_IMAGE_REGISTRY="${POSTGRESQL_IMAGE_REGISTRY:-${_POSTGRESQL_IMAGE_DEFAULT_REGISTRY}}"
+POSTGRESQL_IMAGE_REPO="${POSTGRESQL_IMAGE_REPO:-${_POSTGRESQL_IMAGE_DEFAULT_REPO}}"
 POSTGRESQL_IMAGE_TAG="${POSTGRESQL_IMAGE_TAG:-latest}"
+unset _POSTGRESQL_IMAGE_DEFAULT_REGISTRY _POSTGRESQL_IMAGE_DEFAULT_REPO
 
 # =============================================================================
 # Release and Namespace Configuration

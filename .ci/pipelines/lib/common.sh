@@ -11,6 +11,8 @@ readonly COMMON_LIB_SOURCED=1
 # Source logging library
 # shellcheck source=.ci/pipelines/lib/log.sh
 source "${DIR}/lib/log.sh"
+# shellcheck source=.ci/pipelines/lib/arch.sh
+source "${DIR}/lib/arch.sh"
 
 # Authenticate to OpenShift cluster using token
 # Uses K8S_CLUSTER_TOKEN and K8S_CLUSTER_URL env vars
@@ -32,6 +34,8 @@ common::oc_login() {
     log::error "Authentication verification failed for OpenShift cluster"
     return 1
   fi
+
+  arch::assert_cluster || return 1
 
   return 0
 }
@@ -58,6 +62,8 @@ common::kubectl_login() {
     log::error "Authentication verification failed for Kubernetes cluster"
     return 1
   fi
+
+  arch::assert_cluster || return 1
 
   return 0
 }
