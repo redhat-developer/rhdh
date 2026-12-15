@@ -10,6 +10,12 @@ source "$DIR"/lib/log.sh
 # shellcheck source=.ci/pipelines/utils.sh
 source "$DIR"/utils.sh
 
+# rhdh-operator ref the installer script is fetched from. Empty means the
+# release branch head; set it to a commit only to verify an unmerged installer
+# change. Pinned to the rhdh-operator#4329 commit, which resolves the arch-less
+# multi-arch IIB tags that the operator jobs on every platform use.
+: "${OPERATOR_INSTALLER_REF:=341f1c82842ce0d000a879a5575adfcc354d56ff}"
+
 # The install script patches the cluster image registry to expose it and
 # immediately reads the default-route, which OpenShift takes a few seconds to
 # create — a known race (RHDHBUGS-3758). Expose the registry up front and wait
@@ -69,8 +75,10 @@ install_rhdh_operator() {
   fi
 
   rm -f /tmp/install-rhdh-catalog-source.sh
-  if ! curl -fL -o /tmp/install-rhdh-catalog-source.sh "https://raw.githubusercontent.com/redhat-developer/rhdh-operator/refs/heads/${RELEASE_BRANCH_NAME}/.rhdh/scripts/install-rhdh-catalog-source.sh"; then
-    log::error "Failed to download install-rhdh-catalog-source.sh from branch ${RELEASE_BRANCH_NAME}"
+  local installer_ref="${OPERATOR_INSTALLER_REF:-refs/heads/${RELEASE_BRANCH_NAME}}"
+  log::info "Downloading install-rhdh-catalog-source.sh from rhdh-operator ref '${installer_ref}'"
+  if ! curl -fL -o /tmp/install-rhdh-catalog-source.sh "https://raw.githubusercontent.com/redhat-developer/rhdh-operator/${installer_ref}/.rhdh/scripts/install-rhdh-catalog-source.sh"; then
+    log::error "Failed to download install-rhdh-catalog-source.sh from rhdh-operator ref '${installer_ref}'"
     return 1
   fi
   chmod +x /tmp/install-rhdh-catalog-source.sh
@@ -123,6 +131,7 @@ override_operator_backstage_image() {
   if ! common::poll_until \
     "oc get csv -n '$namespace' -o name 2> /dev/null | grep -qE '/rhdh(-operator)?\\.'" \
     30 10 "RHDH CSV present in namespace '$namespace'"; then
+    _operator_install_debug "$namespace"
     log::warn "No RHDH CSV appeared in namespace '$namespace'; skipping backstage image override"
     return 0
   fi
@@ -190,7 +199,10 @@ prepare_operator() {
   install_rhdh_operator "${OPERATOR_MANAGER}" "$retry_operator_installation"
 
   # Wait for Backstage CRD to be available after operator installation
-  k8s_wait::crd "backstages.rhdh.redhat.com" 300 10 || return 1
+  if ! k8s_wait::crd "backstages.rhdh.redhat.com" 300 10; then
+    _operator_install_debug "${OPERATOR_MANAGER}"
+    return 1
+  fi
 }
 
 deploy_rhdh_operator() {
@@ -254,6 +266,54 @@ _operator_debug_info() {
   oc logs -n "${OPERATOR_MANAGER:-rhdh-operator}" -l control-plane=controller-manager --tail=50 || true
   log::info "Checking for StatefulSet..."
   oc get statefulset -n "$namespace" || true
+}
+
+# Dump the OLM state that explains a missing CSV or Backstage CRD. The install
+# log alone does not show whether the catalog pod started: the installer output
+# is only logged at debug level.
+# Args: $1 - namespace the operator was installed into
+_operator_install_debug() {
+  local namespace=$1
+  local catalog_ns="olm"
+  local cli="kubectl"
+  if [[ "${IS_OPENSHIFT}" == "true" ]]; then
+    catalog_ns="openshift-marketplace"
+    cli="oc"
+  fi
+
+  log::warn "Collecting OLM diagnostics for '${namespace}' (catalog sources in '${catalog_ns}')"
+
+  log::warn "Catalog sources (status.connectionState, spec.image, grpcPodConfig):"
+  "$cli" get catalogsource -n "${catalog_ns}" -o yaml || true
+
+  log::warn "Subscriptions, install plans and CSVs in '${namespace}':"
+  "$cli" get subscription -n "${namespace}" -o yaml || true
+  "$cli" get installplan -n "${namespace}" -o yaml || true
+  "$cli" get csv -n "${namespace}" -o wide || true
+
+  log::warn "Catalog pods in '${catalog_ns}':"
+  "$cli" get pods -n "${catalog_ns}" -l olm.catalogSource -o wide || true
+  "$cli" get pods -n "${catalog_ns}" -o wide || true
+  local catalog_pods pod
+  catalog_pods=$("$cli" get pods -n "${catalog_ns}" -l olm.catalogSource -o name 2> /dev/null || true)
+  # shellcheck disable=SC2086 # word splitting is intended: one pod name per line
+  for pod in ${catalog_pods}; do
+    log::warn "Catalog pod ${pod}: describe and logs"
+    "$cli" -n "${catalog_ns}" describe "${pod}" || true
+    "$cli" -n "${catalog_ns}" logs "${pod}" --all-containers --tail=200 || true
+    # A pod stuck in CrashLoopBackOff hides the real error in the previous run.
+    "$cli" -n "${catalog_ns}" logs "${pod}" --all-containers --previous --tail=100 || true
+  done
+
+  log::warn "Pods not Running or Completed (all namespaces):"
+  "$cli" get pods -A -o wide 2>&1 | grep -v -E 'Running|Completed' || true
+
+  log::warn "Nodes and their architecture:"
+  "$cli" get nodes -o wide -L kubernetes.io/arch || true
+
+  log::warn "Events in '${catalog_ns}' and '${namespace}':"
+  "$cli" get events -n "${catalog_ns}" --sort-by=.lastTimestamp || true
+  "$cli" get events -n "${namespace}" --sort-by=.lastTimestamp || true
 }
 
 delete_rhdh_operator() {
