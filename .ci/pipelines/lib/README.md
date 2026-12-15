@@ -16,7 +16,8 @@ Deployment type selection for the K8s (AKS, EKS, GKE) job handlers. `DEPLOYMENT_
 default), `showcase` or `showcase-rbac`; a single type is kept after the run for local debugging.
 
 Functions: `deployment::type`, `deployment::validate`, `deployment::includes`, `deployment::keep`,
-`deployment::notice_kept`, `deployment::notice_kept_dns_record`, `deployment::resolve_eks_domain`,
+`deployment::ensure_namespace_absent`, `deployment::notice_kept`,
+`deployment::notice_kept_dns_record`, `deployment::resolve_eks_domain`,
 `deployment::remember_domain`, `deployment::release_reserved_domain`,
 `deployment::remember_domain_lb`
 

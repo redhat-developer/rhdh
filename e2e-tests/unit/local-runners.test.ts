@@ -48,19 +48,54 @@ async function stream(entries: Array<{ name: string; value: string }>) {
   writeFileSync(join(root, "stream"), Buffer.concat(chunks));
 }
 
-function run(path: string, args: string[] = [], overrides: NodeJS.ProcessEnv = {}) {
+function run(path: string, args: string[] = [], overrides: NodeJS.ProcessEnv = {}, input?: string) {
   return spawnSync("/bin/bash", [join(root, path), ...args], {
     env: { ...env, ...overrides },
     encoding: "utf8",
+    input,
     timeout: 10_000,
   });
 }
 
 const lastRunFile = () => join(root, "e2e-tests/.local-test/last-run.env");
+const configFile = () => join(root, "e2e-tests/.local-test/run-config.env");
+const workCopyFile = (path: string) => join(root, "e2e-tests/.local-test/rhdh/.local-test", path);
 
-function writeLastRun(url: string) {
+function writeLastRun(url: string, job = "previous-job") {
   mkdirSync(dirname(lastRunFile()), { recursive: true });
-  writeFileSync(lastRunFile(), `JOB_NAME=previous-job\nK8S_CLUSTER_URL=${url}\n`);
+  writeFileSync(lastRunFile(), `JOB_NAME=${job}\nK8S_CLUSTER_URL=${url}\n`);
+}
+
+function writeSavedConfig(url: string, job = "previous-job") {
+  mkdirSync(dirname(workCopyFile("config.env")), { recursive: true });
+  writeFileSync(workCopyFile("config.env"), `JOB_NAME="${job}"\nK8S_CLUSTER_URL="${url}"\n`);
+}
+
+function writeSavedNamespaces(showcase: string, rbac: string) {
+  mkdirSync(dirname(workCopyFile("artifact_dir/namespaces.env")), {
+    recursive: true,
+  });
+  writeFileSync(
+    workCopyFile("artifact_dir/namespaces.env"),
+    `NAME_SPACE=${showcase}\nNAME_SPACE_RBAC=${rbac}\n`,
+  );
+}
+
+// Builds a PATH with only the named tools, so a tool installed on the host
+// cannot satisfy a prerequisite check that the test expects to fail.
+function shimPath(tools: string[]) {
+  const shim = join(root, "bin-shim");
+  mkdirSync(shim, { recursive: true });
+  for (const tool of tools) {
+    const local = join(root, "bin", tool);
+    const resolved = existsSync(local)
+      ? local
+      : spawnSync("/bin/sh", ["-c", `command -v '${tool}'`], {
+          encoding: "utf8",
+        }).stdout.trim();
+    if (resolved) symlinkSync(resolved, join(shim, tool));
+  }
+  return shim;
 }
 
 function mockEksKubectl(server: string) {
@@ -534,6 +569,87 @@ fi`,
     expect(readFileSync(join(root, "events.args"), "utf8")).not.toContain("TOKEN");
     expect(readFileSync(join(root, "events.env"), "utf8")).not.toContain("synthetic-token");
   });
+
+  it("saves the configuration only after the run is valid", () => {
+    const result = run("e2e-tests/local-run.sh", ["-d", "showcase"], {}, "1\n1\n1\n1\n");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("-d/--deployment is only supported for K8s jobs");
+    expect(existsSync(configFile())).toBe(false);
+  });
+
+  it("saves the configuration of a valid interactive run", () => {
+    const result = run("e2e-tests/local-run.sh", [], {}, "1\n1\n1\n1\n\n");
+    expect(result.status).toBe(0);
+    const config = readFileSync(configFile(), "utf8");
+    expect(config).toContain('JOB_NAME="pull-ci-redhat-developer-rhdh-main-e2e-ocp-helm"');
+    expect(config).toContain('DEPLOYMENT_TYPE="all"');
+  });
+});
+
+describe("host test guidance", () => {
+  it.each([
+    ["periodic-ci-redhat-developer-rhdh-main-e2e-ocp-helm-nightly", "showcase", "showcase-rbac"],
+    [
+      "periodic-ci-redhat-developer-rhdh-main-e2e-ocp-operator-nightly",
+      "showcase-operator",
+      "showcase-operator-rbac",
+    ],
+    [
+      "periodic-ci-redhat-developer-rhdh-main-e2e-ocp-helm-upgrade-nightly",
+      "showcase-upgrade",
+      "showcase-upgrade",
+    ],
+    [
+      "periodic-ci-redhat-developer-rhdh-main-e2e-ocp-helm-localization-nightly",
+      "showcase-localization-de",
+      "showcase-localization-de",
+    ],
+    [
+      "periodic-ci-redhat-developer-rhdh-main-e2e-ocp-fips-helm-nightly",
+      "showcase-fips",
+      "showcase-fips",
+    ],
+    [
+      "periodic-ci-redhat-developer-rhdh-main-e2e-ocp-disconnected-helm-nightly",
+      "smoke-test",
+      "smoke-test",
+    ],
+  ])("prints the projects of %s", (job, showcase, rbac) => {
+    const result = run("e2e-tests/local-run.sh", [...runArgs, "-j", job]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(`--project=${showcase} --headed`);
+    expect(result.stdout).toContain(`--project=${rbac} --headed`);
+  });
+
+  it.each([
+    ["showcase", ["showcase-k8s"]],
+    ["showcase-rbac", ["showcase-rbac-k8s"]],
+    ["all", ["showcase-k8s", "showcase-rbac-k8s"]],
+  ])("reports the projects of deployment type %s", (type, projects) => {
+    const result = run("e2e-tests/local-run.sh", [
+      "-R",
+      "example.com",
+      "-r",
+      "rhdh",
+      "-t",
+      "test",
+      "-j",
+      eksJob,
+      "-d",
+      type,
+    ]);
+    expect(result.status).toBe(0);
+    for (const project of projects) {
+      expect(result.stdout).toContain(`artifact_dir/${project}\n`);
+      expect(result.stdout).toContain(`--project=${project} --headed`);
+    }
+    for (const project of ["showcase-k8s", "showcase-rbac-k8s"].filter(
+      (candidate) => !projects.includes(candidate),
+    )) {
+      expect(result.stdout).not.toContain(`artifact_dir/${project}\n`);
+      expect(result.stdout).not.toContain(`--project=${project} --headed`);
+    }
+  });
 });
 
 const recordsFile = () => join(root, "records.json");
@@ -682,6 +798,7 @@ describe("Route53 release", () => {
 
 describe("kept deployment cleanup", () => {
   it("refuses a kubeconfig that authenticates as the tester service account", () => {
+    mock("aws", "exit 0");
     mock(
       "kubectl",
       `
@@ -699,6 +816,7 @@ esac`,
   });
 
   it("deletes the tester binding before the namespaces", () => {
+    mock("aws", "exit 0");
     mock(
       "kubectl",
       `
@@ -720,6 +838,7 @@ esac`,
   });
 
   it("warns when the current identity cannot be determined", () => {
+    mock("aws", "exit 0");
     mock(
       "kubectl",
       `
@@ -737,6 +856,102 @@ esac`,
     expect(result.status).toBe(0);
     expect(result.stderr).toContain("Could not determine the current Kubernetes identity");
     expect(events()).toContain("delete clusterrolebinding rhdh-local-tester-binding");
+  });
+
+  it("ignores the saved run of a different job", () => {
+    mockEksCleanup();
+    mockAws();
+    writeLastRun("https://stale.test");
+    writeSavedConfig("https://stale.test");
+    writeSavedNamespaces("saved-showcase", "saved-rbac");
+    const result = run("e2e-tests/local-run.sh", ["--cleanup", "-j", eksJob]);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain("The last recorded run was previous-job, not");
+    expect(result.stderr).toContain("cannot verify the target cluster");
+    expect(result.stderr).not.toContain("kubeconfig points to");
+    expect(events()).toContain("delete namespace showcase --ignore-not-found");
+    expect(events()).toContain("delete namespace showcase-rbac --ignore-not-found");
+    expect(events()).not.toContain("saved-showcase");
+  });
+
+  it("verifies the cluster of the recorded job", () => {
+    mock("aws", "exit 0");
+    mockEksCleanup();
+    writeLastRun("https://stale.test", eksJob);
+    writeSavedConfig("https://stale.test", eksJob);
+    const result = run("e2e-tests/local-run.sh", ["--cleanup", "-j", eksJob]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      `The current kubeconfig points to https://cluster.test, but the recorded run of ${eksJob} used https://stale.test.`,
+    );
+    expect(events()).not.toContain("delete");
+  });
+
+  it("uses the namespaces recorded by the same job", () => {
+    mockEksCleanup();
+    mockAws();
+    writeLastRun("https://cluster.test", eksJob);
+    writeSavedNamespaces("saved-showcase", "saved-rbac");
+    const result = run("e2e-tests/local-run.sh", ["--cleanup", "-j", eksJob]);
+    expect(result.status).toBe(0);
+    expect(events()).toContain("delete namespace saved-showcase --ignore-not-found");
+    expect(events()).toContain("delete namespace saved-rbac --ignore-not-found");
+    expect(events()).not.toContain("delete namespace showcase --ignore-not-found");
+  });
+
+  it("cleans up the recorded job when -j is omitted", () => {
+    mockEksCleanup();
+    mockAws();
+    writeLastRun("https://cluster.test", eksJob);
+    const result = run("e2e-tests/local-run.sh", ["--cleanup"]);
+    expect(result.status).toBe(0);
+    expect(events()).toContain("delete namespace showcase --ignore-not-found");
+  });
+
+  it("reads the quoted job from the saved configuration", () => {
+    mockEksCleanup();
+    mockAws();
+    mkdirSync(dirname(configFile()), { recursive: true });
+    writeFileSync(configFile(), `JOB_NAME="${eksJob}"\nDEPLOYMENT_TYPE="showcase"\n`);
+    const result = run("e2e-tests/local-run.sh", ["--cleanup"]);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain(`No run of ${eksJob} was recorded`);
+    expect(result.stderr).not.toContain(`"${eksJob}"`);
+  });
+
+  it.each(["aws", "jq"])("names the missing %s for EKS cleanup", (missing) => {
+    const present = missing === "aws" ? "jq" : "aws";
+    if (present === "aws") mock("aws", "exit 0");
+    const path = shimPath(["dirname", "mkdir", "rm", "rmdir", "date", "tr", present]);
+    const result = run("e2e-tests/local-run.sh", ["--cleanup", "-j", eksJob], {
+      PATH: path,
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`${missing} is required to release the Route53 record`);
+    expect(events()).toBe("");
+  });
+
+  it("counts the released record and the state namespace as deletions", () => {
+    mockAws();
+    mock(
+      "kubectl",
+      `
+printf 'kubectl %s\\n' "$*" >> "$EVENTS"
+case "$*" in
+  'cluster-info') exit 0 ;;
+  'config view'*) printf 'https://cluster.test\\n' ;;
+  'auth whoami'*) printf 'arn:aws:iam::000000000000:user/local\\n' ;;
+  'get configmap '*) printf '${domain}\\trhdh.click\\thttps://cluster.test\\ttarget-1.example.net\\n' ;;
+  'get namespace rhdh-e2e-state') exit 0 ;;
+  'get namespace '*) printf 'Error from server (NotFound): namespaces "missing" not found\\n' >&2; exit 1 ;;
+  'get ingress '*) exit 0 ;;
+esac`,
+    );
+    const result = run("e2e-tests/local-run.sh", ["--cleanup", "-j", eksJob]);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain("Deleted Route53 record");
+    expect(result.stderr).not.toContain("Nothing to delete on this cluster.");
+    expect(result.stderr).toContain("Kept K8s deployments removed");
   });
 
   it("reports a DNS cleanup failure in the exit status", () => {

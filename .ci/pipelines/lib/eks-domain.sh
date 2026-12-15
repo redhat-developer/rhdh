@@ -76,7 +76,8 @@ eks_domain::delete_snapshot() {
 
   [[ -n "${zone_id}" && -n "${record}" ]] || return 1
   batch=$(printf '%s' "${record}" | jq -c '{Changes: [{Action: "DELETE", ResourceRecordSet: .}]}') || return 1
-  tmp=$(mktemp "${TMPDIR:-/tmp}/route53-XXXXXX.json") || return 1
+  # A suffix after the Xs would make BSD mktemp create the literal template name.
+  tmp=$(mktemp "${TMPDIR:-/tmp}/route53-XXXXXX") || return 1
   if ! printf '%s\n' "${batch}" > "${tmp}"; then
     rm -f "${tmp}"
     return 1

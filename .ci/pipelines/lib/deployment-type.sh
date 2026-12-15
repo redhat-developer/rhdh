@@ -54,6 +54,41 @@ deployment::keep() {
   [[ "$(deployment::type)" != "${DEPLOYMENT_TYPE_ALL}" ]]
 }
 
+# Delete the namespace of the other suite and prove that it is gone before this
+# suite is deployed. A leftover host-less ingress would shadow the new suite on
+# the shared AKS and GKE ingress, and its load balancer would hold the EKS ALB.
+# namespace::delete reports success even when the namespace survives, so the
+# deployment stops here instead of running on top of a stale ingress.
+# Returns 0 when the namespace is gone, 1 when it is still there or unreadable
+# after the timeout.
+# Args: namespace [, timeout_seconds]
+deployment::ensure_namespace_absent() {
+  local namespace=$1 timeout=${2:-300}
+  local interval=2 deadline output rc waiting=false
+
+  namespace::delete "${namespace}"
+  deadline=$((SECONDS + timeout))
+  while :; do
+    rc=0
+    output=$(oc get namespace "${namespace}" --request-timeout=15s 2>&1) || rc=$?
+    if [[ "${rc}" -eq 0 ]]; then
+      if [[ "${waiting}" == "false" ]]; then
+        log::info "Waiting up to ${timeout}s for namespace '${namespace}' to be deleted."
+        waiting=true
+      fi
+    elif [[ "${output}" == *NotFound* ]]; then
+      return 0
+    else
+      log::warn "Cannot verify the deletion of namespace '${namespace}': ${output}"
+    fi
+    if [[ "${SECONDS}" -ge "${deadline}" ]]; then
+      log::error "Namespace '${namespace}' is not gone after ${timeout}s; refusing to deploy the next suite over its ingress."
+      return 1
+    fi
+    sleep "${interval}"
+  done
+}
+
 # Log a kept deployment. Platform-specific resources (DNS records, certificates)
 # are handled by the caller.
 # Args: namespace, url

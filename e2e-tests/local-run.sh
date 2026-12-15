@@ -323,7 +323,7 @@ local_run::cleanup_kept() {
   # env_variables.sh sets the effective names; the handler fallbacks (for example
   # showcase-k8s-ci-nightly) never apply because NAME_SPACE is already set.
   local namespaces=(showcase showcase-rbac rhdh-local-test rhdh-keycloak)
-  local ns host current_url saved_url kept_namespace output identity
+  local ns host current_url saved_url="" saved_job="${CLEANUP_SAVED_JOB:-}" kept_namespace output identity
   local deleted=0 failures=0 keep_state=false
   local saved_namespaces=() alb_hosts=() ingress_hosts=() allowed_targets=()
   local eks_domain="" eks_zone="" eks_cluster="" eks_lb="" eks_state="" eks_rc=0 state_rc=0
@@ -340,14 +340,25 @@ local_run::cleanup_kept() {
   current_url=$(kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}' 2> /dev/null)
   log::info "Cluster: ${current_url:-unknown}"
   log::info "Context: $(kubectl config current-context 2> /dev/null || echo unknown)"
-  saved_url="${CLEANUP_SAVED_URL:-}"
-  if [[ -z "$saved_url" ]]; then
-    saved_url=$(local_run::saved_cluster_url || true)
-  fi
-  if [[ -n "$saved_url" && -n "$current_url" && "$saved_url" != "$current_url" ]]; then
-    log::error "The current kubeconfig points to ${current_url}, but the last run used ${saved_url}."
-    log::info "Switch to the deployment cluster before running --cleanup."
-    exit 1
+  # Only the artefacts of a recorded run of this job describe the deployment:
+  # another job's URL and namespaces must not decide where the cleanup runs.
+  if [[ "$saved_job" == "$JOB_NAME" ]]; then
+    saved_url="${CLEANUP_SAVED_URL:-}"
+    if [[ -z "$saved_url" ]]; then
+      saved_url=$(local_run::saved_cluster_url || true)
+    fi
+    if [[ -n "$saved_url" && -n "$current_url" && "$saved_url" != "$current_url" ]]; then
+      log::error "The current kubeconfig points to ${current_url}, but the recorded run of ${JOB_NAME} used ${saved_url}."
+      log::info "Switch the kubeconfig to ${saved_url} before running --cleanup."
+      exit 1
+    fi
+  else
+    if [[ -n "$saved_job" ]]; then
+      log::warn "The last recorded run was ${saved_job}, not ${JOB_NAME}; cannot verify the target cluster."
+    else
+      log::warn "No run of ${JOB_NAME} was recorded; cannot verify the target cluster."
+    fi
+    log::info "Make sure the kubeconfig points at the cluster that holds the kept deployment."
   fi
   # The tester binding grants cluster-admin. Deleting it while the current
   # kubeconfig authenticates as that account would revoke the permission needed
@@ -361,15 +372,17 @@ local_run::cleanup_kept() {
     log::info "Switch to a kubeconfig with its own cluster-admin access to this cluster, then re-run --cleanup."
     exit 1
   fi
-  while IFS= read -r ns; do
-    [[ -n "$ns" ]] && saved_namespaces+=("$ns")
-  done < <(local_run::saved_namespaces || true)
-  if [[ "${#saved_namespaces[@]}" -eq 2 ]]; then
-    namespaces=("${saved_namespaces[0]}" "${saved_namespaces[1]}" rhdh-local-test rhdh-keycloak)
-  fi
-  kept_namespace=$(local_run::saved_kept_namespace || true)
-  if [[ -n "$kept_namespace" && " ${namespaces[*]} " != *" ${kept_namespace} "* ]]; then
-    namespaces+=("$kept_namespace")
+  if [[ "$saved_job" == "$JOB_NAME" ]]; then
+    while IFS= read -r ns; do
+      [[ -n "$ns" ]] && saved_namespaces+=("$ns")
+    done < <(local_run::saved_namespaces || true)
+    if [[ "${#saved_namespaces[@]}" -eq 2 ]]; then
+      namespaces=("${saved_namespaces[0]}" "${saved_namespaces[1]}" rhdh-local-test rhdh-keycloak)
+    fi
+    kept_namespace=$(local_run::saved_kept_namespace || true)
+    if [[ -n "$kept_namespace" && " ${namespaces[*]} " != *" ${kept_namespace} "* ]]; then
+      namespaces+=("$kept_namespace")
+    fi
   fi
 
   log::section "Removing kept K8s deployments"
@@ -443,7 +456,10 @@ local_run::cleanup_kept() {
       && eks_domain::hostname_is_slot "$eks_domain" "$eks_zone"; then
       local_run::release_route53_record "$eks_domain" "$eks_zone" "${allowed_targets[@]}" || eks_rc=$?
       case "$eks_rc" in
-        0) log::info "Deleted Route53 record '${eks_domain}'" ;;
+        0)
+          log::info "Deleted Route53 record '${eks_domain}'"
+          deleted=$((deleted + 1))
+          ;;
         2) log::info "Route53 record '${eks_domain}' is already absent" ;;
         3)
           keep_state=true
@@ -472,7 +488,9 @@ local_run::cleanup_kept() {
     if [[ "$keep_state" == "true" ]]; then
       log::warn "Keeping namespace rhdh-e2e-state so a later --cleanup can retry the Route53 deletion."
     elif kubectl get namespace rhdh-e2e-state > /dev/null 2>&1; then
-      if ! kubectl delete namespace rhdh-e2e-state --ignore-not-found --timeout=600s; then
+      if kubectl delete namespace rhdh-e2e-state --ignore-not-found --timeout=600s; then
+        deleted=$((deleted + 1))
+      else
         failures=$((failures + 1))
       fi
     fi
@@ -498,15 +516,17 @@ fi
 if [[ "${CLI_CLEANUP:-false}" == "true" ]]; then
   LAST_RUN_FILE="$SCRIPT_DIR/.local-test/last-run.env"
   JOB_NAME="${CLI_JOB_NAME:-}"
+  CLEANUP_SAVED_JOB=""
   CLEANUP_SAVED_URL=""
   if [[ -f "$LAST_RUN_FILE" ]]; then
+    CLEANUP_SAVED_JOB=$(sed -n 's/^JOB_NAME=//p' "$LAST_RUN_FILE" | head -1)
     CLEANUP_SAVED_URL=$(sed -n 's/^K8S_CLUSTER_URL=//p' "$LAST_RUN_FILE" | head -1)
     if [[ -z "$JOB_NAME" ]]; then
-      JOB_NAME=$(sed -n 's/^JOB_NAME=//p' "$LAST_RUN_FILE" | head -1)
+      JOB_NAME="$CLEANUP_SAVED_JOB"
     fi
   fi
   if [[ -z "$JOB_NAME" && -f "$RUN_CONFIG_FILE" ]]; then
-    JOB_NAME=$(sed -n 's/^JOB_NAME=//p' "$RUN_CONFIG_FILE" | head -1)
+    JOB_NAME=$(sed -n 's/^JOB_NAME="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$RUN_CONFIG_FILE" | head -1)
   fi
   if [[ -z "$JOB_NAME" ]]; then
     log::error "--cleanup needs a job name: pass -j or run once without --cleanup first."
@@ -517,6 +537,15 @@ if [[ "${CLI_CLEANUP:-false}" == "true" ]]; then
     log::error "--cleanup removes the kept K8s deployments; for ${CONTAINER_PLATFORM} jobs delete the namespaces with oc."
     log::info "Keycloak lives in namespace rhdh-keycloak."
     exit 1
+  fi
+  if [[ "$CONTAINER_PLATFORM" == "eks" ]]; then
+    for cmd in aws jq; do
+      if ! command -v "$cmd" > /dev/null 2>&1; then
+        log::error "${cmd} is required to release the Route53 record of a kept EKS deployment."
+        log::info "Install ${cmd} and re-run --cleanup."
+        exit 1
+      fi
+    done
   fi
   local_run::cleanup_kept
   exit 0
@@ -811,11 +840,6 @@ if [[ "$CLI_MODE" == "false" && "$USE_PREVIOUS" == "false" ]]; then
   else
     DEPLOYMENT_TYPE="all"
   fi
-
-  # Save configuration for next run
-  local_run::save_config
-  echo "Configuration saved to: $RUN_CONFIG_FILE"
-  echo ""
 fi
 
 DEPLOYMENT_TYPE="${DEPLOYMENT_TYPE:-all}"
@@ -828,9 +852,11 @@ if [[ ! "$JOB_NAME" =~ ^[A-Za-z0-9._-]+$ ]]; then
   log::error "Invalid JOB_NAME '${JOB_NAME}'. Expected letters, digits, dot, underscore or dash."
   exit 1
 fi
-# CLI mode must record the run too, so --cleanup works without -j.
-if [[ "$CLI_MODE" == "true" ]]; then
-  local_run::save_config
+# Record the validated run for the next interactive run and for --cleanup without -j.
+local_run::save_config
+if [[ "$CLI_MODE" == "false" ]]; then
+  echo "Configuration saved to: $RUN_CONFIG_FILE"
+  echo ""
 fi
 
 # Verify image exists (only supported for quay.io)
@@ -859,8 +885,35 @@ CONTAINER_PLATFORM=$(local_run::container_platform "$JOB_NAME")
 # several tests only take the K8s path when IS_OPENSHIFT is explicitly false.
 if [[ "$CONTAINER_PLATFORM" == "ocp" || "$CONTAINER_PLATFORM" == "osd-gcp" ]]; then
   HOST_IS_OPENSHIFT="true"
-  HOST_PW_PROJECT_SHOWCASE="showcase"
-  HOST_PW_PROJECT_RBAC="showcase-rbac"
+  # The projects follow the handler that JOB_NAME selects; single-project jobs
+  # reuse their project for the RBAC commands.
+  case "$JOB_NAME" in
+    *disconnected*)
+      HOST_PW_PROJECT_SHOWCASE="smoke-test"
+      HOST_PW_PROJECT_RBAC="smoke-test"
+      ;;
+    *operator*)
+      HOST_PW_PROJECT_SHOWCASE="showcase-operator"
+      HOST_PW_PROJECT_RBAC="showcase-operator-rbac"
+      ;;
+    *upgrade*)
+      HOST_PW_PROJECT_SHOWCASE="showcase-upgrade"
+      HOST_PW_PROJECT_RBAC="showcase-upgrade"
+      ;;
+    *localization*)
+      HOST_PW_PROJECT_SHOWCASE="showcase-localization-de"
+      HOST_PW_PROJECT_RBAC="showcase-localization-de"
+      log::info "Localization jobs run one project per locale: showcase-localization-de, -es, -fr, -it, -ja."
+      ;;
+    *fips*)
+      HOST_PW_PROJECT_SHOWCASE="showcase-fips"
+      HOST_PW_PROJECT_RBAC="showcase-fips"
+      ;;
+    *)
+      HOST_PW_PROJECT_SHOWCASE="showcase"
+      HOST_PW_PROJECT_RBAC="showcase-rbac"
+      ;;
+  esac
 else
   HOST_IS_OPENSHIFT="false"
   HOST_PW_PROJECT_SHOWCASE="showcase-k8s"
@@ -972,6 +1025,20 @@ if [[ "$CONTAINER_EXIT_CODE" -ne 0 ]]; then
   exit $CONTAINER_EXIT_CODE
 fi
 
+# Print "<project> <url placeholder>" for the deployments this run left behind.
+local_run::deployed_projects() {
+  case "$DEPLOYMENT_TYPE" in
+    showcase) echo "${HOST_PW_PROJECT_SHOWCASE} showcase-url" ;;
+    showcase-rbac) echo "${HOST_PW_PROJECT_RBAC} rbac-url" ;;
+    *)
+      echo "${HOST_PW_PROJECT_SHOWCASE} showcase-url"
+      if [[ "$HOST_PW_PROJECT_RBAC" != "$HOST_PW_PROJECT_SHOWCASE" ]]; then
+        echo "${HOST_PW_PROJECT_RBAC} rbac-url"
+      fi
+      ;;
+  esac
+}
+
 local_run::print_host_setup() {
   # The runner records the effective namespaces; fall back to the env_variables.sh
   # defaults (the handler fallbacks never apply because NAME_SPACE is already set).
@@ -1048,11 +1115,15 @@ else
   log::info "Test artifacts saved to: e2e-tests/.local-test/rhdh/.local-test/artifact_dir/"
   echo ""
   log::info "To view test reports:"
-  echo "   npx playwright show-report .local-test/rhdh/.local-test/artifact_dir/${HOST_PW_PROJECT_SHOWCASE}"
+  while read -r project _; do
+    echo "   npx playwright show-report .local-test/rhdh/.local-test/artifact_dir/${project}"
+  done < <(local_run::deployed_projects)
   echo ""
   log::info "To re-run tests locally (headed mode):"
   local_run::print_host_setup
-  echo "   BASE_URL=<showcase-url> ./local-test.sh -- --project=${HOST_PW_PROJECT_SHOWCASE} --headed"
+  while read -r project url; do
+    echo "   BASE_URL=<${url}> ./local-test.sh -- --project=${project} --headed"
+  done < <(local_run::deployed_projects)
   echo ""
 fi
 

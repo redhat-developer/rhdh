@@ -66,7 +66,8 @@ handle_eks_helm() {
       deployment::notice_kept "${NAME_SPACE}" "https://${K8S_CLUSTER_ROUTER_BASE}"
       deployment::notice_kept_dns_record "${EKS_INSTANCE_DOMAIN_NAME}"
     else
-      aws::cleanup_dns_record "${EKS_INSTANCE_DOMAIN_NAME}"
+      aws::cleanup_dns_record "${EKS_INSTANCE_DOMAIN_NAME}" \
+        || log::warn "Could not clean up the EKS DNS record; continuing with the deployment cleanup"
       namespace::delete "${NAME_SPACE}"
     fi
   fi
@@ -99,7 +100,8 @@ handle_eks_helm() {
       deployment::notice_kept "${NAME_SPACE_RBAC}" "https://${K8S_CLUSTER_ROUTER_BASE}"
       deployment::notice_kept_dns_record "${EKS_INSTANCE_DOMAIN_NAME}"
     else
-      aws::cleanup_dns_record "${EKS_INSTANCE_DOMAIN_NAME}"
+      aws::cleanup_dns_record "${EKS_INSTANCE_DOMAIN_NAME}" \
+        || log::warn "Could not clean up the EKS DNS record; continuing with the deployment cleanup"
       namespace::delete "${NAME_SPACE_RBAC}"
     fi
   fi

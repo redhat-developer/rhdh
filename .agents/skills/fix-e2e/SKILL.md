@@ -80,7 +80,7 @@ cd e2e-tests
 cd e2e-tests
 ./local-run.sh -j "$PROW_JOB_NAME" -r "$IMAGE_REPO" -t "$IMAGE_TAG" -s -d showcase
 ```
-Pick `-d` from the failing Playwright project: `showcase-k8s` → `-d showcase`, `showcase-rbac-k8s` → `-d showcase-rbac`. K8s jobs share a single ingress, so only one suite can be kept at a time.
+Pick `-d` from the failing Playwright project: `showcase-k8s` → `-d showcase`, `showcase-rbac-k8s` → `-d showcase-rbac`. Only one suite is kept at a time: AKS and GKE share a single ingress, and on EKS the run deletes the other suite's namespace and reuses its hostname.
 
 Use the **full Prow CI job name** for `-j` (not shortened names).
 

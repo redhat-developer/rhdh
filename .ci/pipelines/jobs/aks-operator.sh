@@ -44,9 +44,8 @@ handle_aks_operator() {
 
   if deployment::includes "${DEPLOYMENT_TYPE_SHOWCASE}"; then
     # The AKS ingress is host-less and shared: a leftover RBAC namespace from an
-    # interrupted run would shadow this suite. Idempotent, and a no-op on a fresh
-    # cluster.
-    namespace::delete "${NAME_SPACE_RBAC}"
+    # interrupted run would shadow this suite. A no-op on a fresh cluster.
+    deployment::ensure_namespace_absent "${NAME_SPACE_RBAC}" || return 1
 
     initiate_aks_operator_deployment "${NAME_SPACE}" "https://${K8S_CLUSTER_ROUTER_BASE}"
     testing::check_and_test "${RELEASE_NAME}" "${NAME_SPACE}" "${PW_PROJECT_SHOWCASE_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30
@@ -59,7 +58,7 @@ handle_aks_operator() {
 
   if deployment::includes "${DEPLOYMENT_TYPE_SHOWCASE_RBAC}"; then
     # Same pre-delete: the other suite's leftover namespace would shadow this one.
-    namespace::delete "${NAME_SPACE}"
+    deployment::ensure_namespace_absent "${NAME_SPACE}" || return 1
 
     initiate_rbac_aks_operator_deployment "${NAME_SPACE_RBAC}" "https://${K8S_CLUSTER_ROUTER_BASE}"
     testing::check_and_test "${RELEASE_NAME}" "${NAME_SPACE_RBAC}" "${PW_PROJECT_SHOWCASE_RBAC_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30

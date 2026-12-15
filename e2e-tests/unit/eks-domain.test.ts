@@ -29,6 +29,8 @@ const otherRecords = [
 let root: string;
 
 const zoneFile = () => join(root, "zone.json");
+const batchesFile = () => join(root, "batches");
+const scratchDir = () => join(root, "tmp");
 
 function writeZone(...records: object[]) {
   writeFileSync(zoneFile(), JSON.stringify(records));
@@ -37,7 +39,29 @@ function writeZone(...records: object[]) {
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "rhdh-eks-domain-"));
   mkdirSync(join(root, "bin"));
+  mkdirSync(scratchDir());
+  writeFileSync(batchesFile(), "");
   writeZone(...otherRecords, record);
+  // BSD mktemp expands only a trailing run of Xs and otherwise creates the literal
+  // template name, so the pipeline has to work with that. Emulate it instead of the
+  // permissive GNU mktemp on the developer machine.
+  writeFileSync(
+    join(root, "bin/mktemp"),
+    `#!/bin/bash
+template=\${!#}
+if [[ "$template" == *X* && "$template" != *X ]]; then
+  if [[ -e "$template" ]]; then
+    printf 'mktemp: mkstemp failed on %s: File exists\\n' "$template" >&2
+    exit 1
+  fi
+  : > "$template"
+  printf '%s\\n' "$template"
+  exit 0
+fi
+exec /usr/bin/mktemp "$@"
+`,
+    { mode: 0o700 },
+  );
   // Route53 stand-in: one hosted zone and a full record set. The list call applies
   // the same Name/Type filter as the real --query, and the change call only accepts
   // the values the zone currently holds.
@@ -67,6 +91,7 @@ case "$1 $2" in
       [[ "$1" != --change-batch ]] || batch="\${2#file://}"
       shift
     done
+    printf '%s\\n' "\${batch##*/}" >> "$STATE/batches"
     name=$(jq -r '.Changes[0].ResourceRecordSet.Name' "$batch")
     current=$(jq -S --arg name "$name" '[.[] | select(.Name == $name and .Type == "CNAME")][0]' "$STATE/zone.json")
     if [[ "$current" == "$(jq -S '.Changes[0].ResourceRecordSet' "$batch")" ]]; then
@@ -97,11 +122,22 @@ function bash(script: string) {
         HOME: root,
         PIPELINES: pipelines,
         STATE: root,
+        TMPDIR: scratchDir(),
       },
       encoding: "utf8",
       timeout: 10_000,
     },
   );
+}
+
+// Delete the snapshot record through the same two-step flow the pipelines use.
+function deleteRecord() {
+  return bash(`
+snapshot=$(eks_domain::record_snapshot example.com ${target})
+zone=$(printf '%s' "$snapshot" | cut -f1)
+record=$(printf '%s' "$snapshot" | cut -f2-)
+eks_domain::delete_snapshot "$zone" "$record"
+`);
 }
 
 describe("Route53 slots", () => {
@@ -136,12 +172,7 @@ describe("Route53 slots", () => {
   });
 
   it("deletes the verified record set from the snapshot", () => {
-    const result = bash(`
-snapshot=$(eks_domain::record_snapshot example.com ${target})
-zone=$(printf '%s' "$snapshot" | cut -f1)
-record=$(printf '%s' "$snapshot" | cut -f2-)
-eks_domain::delete_snapshot "$zone" "$record"
-`);
+    const result = deleteRecord();
     expect(result.stderr).toBe("");
     expect(result.status).toBe(0);
     const zone: unknown = JSON.parse(readFileSync(zoneFile(), "utf8"));
@@ -171,5 +202,22 @@ printf 'rc=%s\\n' "$rc"
 `);
     expect(result.stdout.trim()).toBe("rc=1");
     expect(readFileSync(zoneFile(), "utf8")).toContain("target-3.example.net.");
+  });
+});
+
+describe("Route53 change batch file", () => {
+  it("writes the batch to a unique file instead of the literal template name", () => {
+    const result = deleteRecord();
+    expect(result.status).toBe(0);
+    expect(readFileSync(batchesFile(), "utf8").trim()).toMatch(/^route53-[A-Za-z0-9]{6}$/u);
+  });
+
+  it("is not blocked by a file left under the literal template name", () => {
+    writeFileSync(join(scratchDir(), "route53-XXXXXX.json"), "");
+    const result = deleteRecord();
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+    const zone: unknown = JSON.parse(readFileSync(zoneFile(), "utf8"));
+    expect(zone).toEqual(otherRecords);
   });
 });

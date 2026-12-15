@@ -168,6 +168,18 @@ export NAME_SPACE_RBAC=showcase-rbac
 e2e-tests/local-test.sh -- --project=showcase-rbac --headed
 ```
 
+K8s jobs (AKS, EKS, GKE) use the same namespaces but the K8s projects, and several tests only take the K8s path when `IS_OPENSHIFT=false`:
+
+```bash
+export IS_OPENSHIFT=false
+export BASE_URL=https://<printed-host>
+export NAME_SPACE=showcase
+e2e-tests/local-test.sh -- --project=showcase-k8s --headed
+# or, after -d showcase-rbac
+export NAME_SPACE_RBAC=showcase-rbac
+e2e-tests/local-test.sh -- --project=showcase-rbac-k8s --headed
+```
+
 Use the actual deployed namespaces if they differ from these defaults. Set
 `NAME_SPACE_RUNTIME` for runtime tests. `local-test.sh` loads the Bitwarden profile for Playwright. Set
 `K8S_CLUSTER_URL` and `K8S_CLUSTER_TOKEN` explicitly for cluster-aware projects; the script does

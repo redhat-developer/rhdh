@@ -47,7 +47,7 @@ handle_gke_operator() {
   if deployment::includes "${DEPLOYMENT_TYPE_SHOWCASE}"; then
     # An Ingress left in the RBAC namespace by an interrupted job keeps the shared
     # static IP and would serve the first test suite, so remove it first.
-    namespace::delete "${NAME_SPACE_RBAC}"
+    deployment::ensure_namespace_absent "${NAME_SPACE_RBAC}" || return 1
 
     initiate_gke_operator_deployment "${NAME_SPACE}" "https://${K8S_CLUSTER_ROUTER_BASE}"
     testing::check_and_test "${RELEASE_NAME}" "${NAME_SPACE}" "${PW_PROJECT_SHOWCASE_K8S}" "https://${K8S_CLUSTER_ROUTER_BASE}" 50 30
@@ -61,7 +61,7 @@ handle_gke_operator() {
   if deployment::includes "${DEPLOYMENT_TYPE_SHOWCASE_RBAC}"; then
     # Only one suite can hold the shared static IP; a kept deployment has to give way.
     if deployment::keep; then
-      namespace::delete "${NAME_SPACE}"
+      deployment::ensure_namespace_absent "${NAME_SPACE}" || return 1
     fi
 
     initiate_rbac_gke_operator_deployment "${NAME_SPACE_RBAC}" "https://${K8S_CLUSTER_ROUTER_BASE}"

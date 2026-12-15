@@ -53,7 +53,7 @@ handle_eks_operator() {
     # Drop the other suite's leftover namespace in every mode so an interrupted run
     # cannot hold an ALB. A kept deployment remembers its state above first: the old
     # ingress may be the only recovery record for the reused slot.
-    namespace::delete "${NAME_SPACE_RBAC}"
+    deployment::ensure_namespace_absent "${NAME_SPACE_RBAC}" || return 1
     K8S_CLUSTER_ROUTER_BASE=$EKS_INSTANCE_DOMAIN_NAME
     export K8S_CLUSTER_ROUTER_BASE EKS_INSTANCE_DOMAIN_NAME
     aws::get_certificate "${EKS_INSTANCE_DOMAIN_NAME}"
@@ -72,7 +72,8 @@ handle_eks_operator() {
       deployment::notice_kept "${NAME_SPACE}" "https://${K8S_CLUSTER_ROUTER_BASE}"
       deployment::notice_kept_dns_record "${EKS_INSTANCE_DOMAIN_NAME}"
     else
-      aws::cleanup_dns_record "${EKS_INSTANCE_DOMAIN_NAME}"
+      aws::cleanup_dns_record "${EKS_INSTANCE_DOMAIN_NAME}" \
+        || log::warn "Could not clean up the EKS DNS record; continuing with the deployment cleanup"
       cleanup_eks_deployment "${NAME_SPACE}"
     fi
   fi
@@ -88,7 +89,7 @@ handle_eks_operator() {
       fi
     fi
     # Same pre-delete as above: the state is written before the old ingress goes.
-    namespace::delete "${NAME_SPACE}"
+    deployment::ensure_namespace_absent "${NAME_SPACE}" || return 1
     K8S_CLUSTER_ROUTER_BASE=$EKS_INSTANCE_DOMAIN_NAME
     export K8S_CLUSTER_ROUTER_BASE EKS_INSTANCE_DOMAIN_NAME
     aws::get_certificate "${EKS_INSTANCE_DOMAIN_NAME}"
@@ -107,7 +108,8 @@ handle_eks_operator() {
       deployment::notice_kept "${NAME_SPACE_RBAC}" "https://${K8S_CLUSTER_ROUTER_BASE}"
       deployment::notice_kept_dns_record "${EKS_INSTANCE_DOMAIN_NAME}"
     else
-      aws::cleanup_dns_record "${EKS_INSTANCE_DOMAIN_NAME}"
+      aws::cleanup_dns_record "${EKS_INSTANCE_DOMAIN_NAME}" \
+        || log::warn "Could not clean up the EKS DNS record; continuing with the deployment cleanup"
       cleanup_eks_deployment "${NAME_SPACE_RBAC}"
     fi
   fi

@@ -168,7 +168,10 @@ to force a clean redeploy.
 
 When you are done, run `--cleanup` with the same job name (or omit `-j` to reuse the saved
 configuration). It deletes the kept namespaces, `rhdh-keycloak`, the `rhdh-local-test`
-service account namespace and its cluster role binding. On EKS it deletes the kept CNAME
+service account namespace and its cluster role binding. Cleanup verifies the cluster URL
+recorded by a run of that same job; when the last recorded run was a different job it
+cannot check the target, so make sure the kubeconfig points at the cluster that holds the
+kept deployment. On EKS it deletes the kept CNAME
 from the trusted zone recorded in the `rhdh-e2e-state` namespace when AWS credentials are
 available. The record is only deleted while it still belongs to this deployment: it holds
 the reservation placeholder, the load balancer remembered from the last run or one that
