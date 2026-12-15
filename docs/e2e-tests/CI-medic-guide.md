@@ -761,6 +761,11 @@ Artifacts are stored in GCS. You can browse them via:
 - **Spyglass** (Prow UI): Click on a job run, then navigate the artifacts tree
 - **GCS Web**: `https://gcs.ci.openshift.org/gcs/test-platform-results-public/logs/{JOB_NAME}/{BUILD_ID}/`
 
+Only direct GCS Web browsing needs the `test-platform-results-public` mirror. The
+Prow and Deck links in this guide keep `gs/test-platform-results`: Deck reads that
+bucket with its own credentials, so those pages show current runs without any
+extra access.
+
 ### Cluster Access (OCP Jobs Only)
 
 Use [`.ci/pipelines/ocp-cluster-claim-login.sh`](../../.ci/pipelines/ocp-cluster-claim-login.sh) to log into the ephemeral cluster of a running or recent OCP job. See [`.ci/pipelines/README.md`](../../.ci/pipelines/README.md) for prerequisites and usage.
