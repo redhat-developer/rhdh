@@ -759,7 +759,7 @@ Do not use this workflow for overlay jobs (`rhdh-plugin-export-overlays`). The A
 Artifacts are stored in GCS. You can browse them via:
 
 - **Spyglass** (Prow UI): Click on a job run, then navigate the artifacts tree
-- **GCS Web**: `https://gcsweb-ci.apps.ci.l2s4.p1.openshiftapps.com/gcs/test-platform-results/logs/{JOB_NAME}/{BUILD_ID}/`
+- **GCS Web**: `https://gcs.ci.openshift.org/gcs/test-platform-results-public/logs/{JOB_NAME}/{BUILD_ID}/`
 
 ### Cluster Access (OCP Jobs Only)
 

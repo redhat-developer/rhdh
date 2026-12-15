@@ -36,7 +36,7 @@ Convert the Prow URL to a GCS artifacts URL by replacing the prefix:
 
 ```
 Prow:  https://prow.ci.openshift.org/view/gs/test-platform-results/logs/<job-name>/<build-id>
-GCS:   https://gcsweb-ci.apps.ci.l2s4.p1.openshiftapps.com/gcs/test-platform-results/logs/<job-name>/<build-id>/artifacts/
+GCS:   https://gcs.ci.openshift.org/gcs/test-platform-results-public/logs/<job-name>/<build-id>/artifacts/
 ```
 
 For presubmit jobs, use `pr-logs/pull/redhat-developer_rhdh/<pr-number>/` instead of `logs/`.
@@ -156,7 +156,7 @@ Derive and present the GCS artifacts URLs constructed from the Prow URL:
 
 ```
 GCS Artifacts Base:
-  https://gcsweb-ci.apps.ci.l2s4.p1.openshiftapps.com/gcs/test-platform-results/logs/<job-name>/<build-id>/artifacts/
+  https://gcs.ci.openshift.org/gcs/test-platform-results-public/logs/<job-name>/<build-id>/artifacts/
 
 Build Log:
   <base>/artifacts/<step-name>/build-log.txt
