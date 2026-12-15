@@ -644,8 +644,18 @@ maintained there and not copied here.
 ### Prerequisites
 
 - `oc` CLI installed
-- An OpenShift CI session in `~/.config/openshift-ci/kubeconfig`. The skill consumes that session
-  and never logs in; run `/setup-rhdh-skills openshift-ci` when it is missing or stale.
+- An OpenShift CI session in `~/.config/openshift-ci/kubeconfig`. The trigger consumes that session
+  and never logs in, so create or refresh it first:
+
+  ```bash
+  oc --kubeconfig ~/.config/openshift-ci/kubeconfig login --web \
+    https://api.master.ci.devcluster.openshift.com:6443
+  ```
+
+  With an agent, `/setup-rhdh-skills openshift-ci` does the same.
+
+- Python 3.9+ for the standalone script, with no third-party packages. The agent route runs that
+  same script through `uv run --script`, so it also needs `uv`.
 
 ### Usage
 
