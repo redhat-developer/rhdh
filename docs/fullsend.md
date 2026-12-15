@@ -1,18 +1,17 @@
 # Fullsend on RHDH core
 
-Repo-local Fullsend agents and schedules for `redhat-developer/rhdh`.
-The event shim is [`.github/workflows/fullsend.yaml`](../.github/workflows/fullsend.yaml)
-(Fullsend v0.57.1); do **not** add cron there.
-
-Migrated from the Parasol fork’s CVE schedule / `cve-bump` work, merged with
-the existing upstream agents (`cve-reviewer`, `dependency-risk-rating`, `code`).
+Repo-local Fullsend agents for `redhat-developer/rhdh`. The event shim is
+[`.github/workflows/fullsend.yaml`](../.github/workflows/fullsend.yaml); do
+**not** add cron there.
 
 ## CVE schedule (Dependabot lockfile bumps)
 
 The [Fullsend CVE schedule](../.github/workflows/fullsend-cve-schedule.yml)
 workflow plans a **per-base** matrix, runs the `cve-bump` agent per cell, and
 opens `chore/cve-bumps-<base>` PRs (`chore/cve-bumps-main`,
-`chore/cve-bumps-release-2.1`, …).
+`chore/cve-bumps-release-2.1`, …). Sibling of the managed shim — same pattern as
+[rhdh-plugins#5579](https://github.com/redhat-developer/rhdh-plugins/pull/5579),
+adapted for a single product root lockfile (no `workspaces/<name>/` fan-out).
 
 ### Scope
 
@@ -20,7 +19,6 @@ opens `chore/cve-bumps-<base>` PRs (`chore/cve-bumps-main`,
 
 - In scope: root `yarn.lock`, root `package.json`, `packages/**`, `plugins/**`
 - Out of scope: `e2e-tests/`, `.ci/` (separate lockfiles; not bumped here)
-- No `workspaces/<name>/` fan-out — this repo is not an `rhdh-plugins`-style monorepo
 
 `bases` in [`.fullsend/rhdh/cve-schedule.yaml`](../.fullsend/rhdh/cve-schedule.yaml)
 must exist on this remote (`release-2.1`, `main`; add future Z-stream lines
@@ -63,7 +61,7 @@ Fan-out uses GHA `max-parallel` plus concurrency `fullsend-cve-<base>`.
 ### Ops / first enablement
 
 1. Set secret `RHDH_SECURITY_BOT_TOKEN` (Dependabot alerts: read on the alerts repo in `cve-schedule.yaml`).
-2. Confirm `dependabot_repo: redhat-developer/rhdh` (or override with repo var `CVE_DEPENDABOT_REPO` for a fork’s local alerts).
+2. Confirm `dependabot_repo: redhat-developer/rhdh` (or override with repo var `CVE_DEPENDABOT_REPO`).
 3. Actions → **Fullsend CVE schedule** with `dry_run=true`.
 4. Then a single-base dispatch: `bases=release-2.1`.
 5. Confirm head `chore/cve-bumps-release-2.1`; main cells use `…-main` + hold.
@@ -93,7 +91,7 @@ Or pass `bases=release-2.1,release-2.2` on `workflow_dispatch`.
 
 | Path | Purpose |
 | ---- | ------- |
-| `.fullsend/config.yaml` | Declares agents (code, cve-reviewer, dependency-risk-rating, cve-bump, …) |
+| `.fullsend/config.yaml` | Declares agents (including `cve-bump`) |
 | `.fullsend/rhdh/cve-schedule.yaml` | Bases / alerts repo for the CVE planner |
-| `.github/workflows/fullsend.yaml` | Event shim (v0.57.1) |
-| `.github/workflows/fullsend-cve-schedule.yml` | Weekly Dependabot CVE bump fan-out |
+| `.github/workflows/fullsend.yaml` | Event shim (unchanged by the CVE schedule) |
+| `.github/workflows/fullsend-cve-schedule.yml` | Weekly Dependabot CVE bump fan-out (Fullsend v0.57.1) |
