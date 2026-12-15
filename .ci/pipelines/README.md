@@ -15,6 +15,20 @@ Container Platform (OCP).
 - Architecture variants (`*-arm64-*` in `JOB_NAME`) run on arm64 clusters; `lib/arch.sh` verifies
   the node architecture after login.
 
+### Runtime and Localization Jobs
+
+Runtime tests deploy RHDH from Playwright (`RUNTIME_AUTO_DEPLOY=true`, namespace
+`showcase-runtime`), so they run in dedicated jobs instead of the regular OCP Helm and Operator
+nightlies. The combined Helm job (`e2e-ocp-helm-localization-nightly`, and
+`e2e-ocp-helm-runtime-localization-nightly` once configured in openshift/release) runs runtime
+first, then the five localization projects against a separate Helm showcase deployment in
+`NAME_SPACE` (`showcase`). Operator runtime jobs run runtime only.
+
+Handlers live in [`jobs/ocp-runtime.sh`](jobs/ocp-runtime.sh) and
+[`jobs/ocp-localization.sh`](jobs/ocp-localization.sh). See the
+[runtime CI guide](../../docs/e2e-tests/CI.md#runtime-tests) for the flow, artifacts, and local
+commands.
+
 ---
 
 ## Access Requirements

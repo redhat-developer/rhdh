@@ -14,50 +14,41 @@ Schema mode is verified indirectly through RHDH accessibility: if RHDH starts su
 
 ## Opt-In Behavior
 
-Schema-mode tests are opt-in. They only run when the required `SCHEMA_MODE_*` environment variables are configured.
+Schema-mode tests are opt-in. The dedicated runtime jobs discover the required `SCHEMA_MODE_*` values; against an existing deployment the spec attempts the same discovery before deciding whether to skip.
 
 ### When Tests Run
 
-The following environment variables must be set:
+Discovery or caller-provided configuration must supply:
 
 - `SCHEMA_MODE_DB_ADMIN_PASSWORD` - PostgreSQL admin password
 - `SCHEMA_MODE_DB_PASSWORD` - Test user password
 - Either:
-  - `SCHEMA_MODE_PORT_FORWARD_NAMESPACE` + `SCHEMA_MODE_PORT_FORWARD_RESOURCE` (CI auto-discovery), or
+  - `SCHEMA_MODE_PORT_FORWARD_NAMESPACE` + `SCHEMA_MODE_PORT_FORWARD_RESOURCE` (automatic port-forward), or
   - `SCHEMA_MODE_DB_HOST` (manual port-forward or direct access)
 
 ### When Tests Skip
 
-Tests skip when:
-
-- Any required `SCHEMA_MODE_*` variable is missing
-- PostgreSQL is not available in the runtime namespace
-- Port-forward fails to establish connection
+Tests skip when the required credentials or connection metadata are still missing after discovery, for example when PostgreSQL is not available in the runtime namespace.
 
 ### CI Behavior
 
-- **OCP Helm nightly jobs**: Tests run (env auto-configured by `schema-mode-env.sh`)
-- **OCP Operator nightly jobs**: Tests run (env auto-configured by `schema-mode-env.sh` with `operator` install method)
-- **PR jobs**: Tests skip (env not configured by default)
-- **Non-OCP jobs (AKS, EKS, GKE)**: Tests skip (no PostgreSQL deployment)
+- **Combined Helm runtime and localization job** (`e2e-ocp-helm-localization-nightly`, renamed to `e2e-ocp-helm-runtime-localization-nightly` later): runs these tests in `showcase-runtime` before the localization projects.
+- **Operator runtime job** (`e2e-ocp-operator-runtime-nightly`): runs `showcase-runtime` with the `operator` install method.
+- **Regular OCP Helm and Operator nightlies, PR jobs, and non-OCP jobs (AKS, EKS, GKE)**: do not run this spec.
 
 ## CI Integration
 
-On OCP Helm nightly jobs, [`.ci/pipelines/lib/schema-mode-env.sh`](../../../../.ci/pipelines/lib/schema-mode-env.sh) runs before the runtime Playwright project to discover PostgreSQL credentials and export `SCHEMA_MODE_*` variables, including `SCHEMA_MODE_PORT_FORWARD_NAMESPACE` and `SCHEMA_MODE_PORT_FORWARD_RESOURCE` (`svc/...` or `pod/...`).
+[`configureSchemaMode`](schema-mode-db.ts) discovers the PostgreSQL Service and admin password in the runtime namespace and sets `SCHEMA_MODE_*` variables, including `SCHEMA_MODE_PORT_FORWARD_NAMESPACE` and `SCHEMA_MODE_PORT_FORWARD_RESOURCE` (`svc/...`). [`runtime-deploy.ts`](../../utils/runtime-deploy.ts) calls it after deploying the internal database, and the spec retries discovery in `beforeAll` when the variables are missing.
 
-The test spec starts `oc port-forward` in `beforeAll` (similar to [`verify-redis-cache.spec.ts`](../../verify-redis-cache.spec.ts)) and stops it in `afterAll`.
+The test spec starts `oc port-forward` in `beforeAll` (similar to [`verify-redis-cache.spec.ts`](../../verify-redis-cache.spec.ts)) and stops it in `afterAll`. A port-forward or database connection failure after setup begins fails the test.
 
-When the runtime namespace has no Bitnami `*-postgresql` Service, auto-discovery uses the external PostgreSQL StatefulSet in `NAME_SPACE_POSTGRES_DB` (see [`postgres.yaml`](../../../../.ci/pipelines/resources/postgres-db/postgres.yaml)):
-
-- Admin password from `postgress-external-db-pguser-rhdh`
-- Forward target is the Running pod labeled `app.kubernetes.io/name=postgress-external-db`
-- The names match the StatefulSet deployed by `postgres.yaml`; there is no override
+Discovery checks `<RELEASE_NAME>-postgresql` for Helm and `backstage-psql-<RELEASE_NAME>` for Operator first, then the other name. The admin password comes from the matching database Secret. Discovery targets the internal PostgreSQL in the runtime namespace; it does not fall back to the external PostgreSQL StatefulSet in `NAME_SPACE_POSTGRES_DB` (see [`postgres.yaml`](../../../../.ci/pipelines/resources/postgres-db/postgres.yaml)).
 
 Set `DEBUG_SCHEMA_MODE_PF=1` to log port-forward output.
 
-Tests run in the `showcase-runtime` Playwright project together with `config-map.spec.ts` (see [`playwright.config.ts`](../../../playwright.config.ts)).
+Tests run in the `showcase-runtime` Playwright project together with `config-map.spec.ts` and the external database specs (see [`playwright.config.ts`](../../../playwright.config.ts)).
 
-**Pipeline entrypoint**: [`.ci/pipelines/openshift-ci-tests.sh`](../../../../.ci/pipelines/openshift-ci-tests.sh) → `jobs/ocp-nightly.sh`
+**Pipeline entrypoint**: [`.ci/pipelines/openshift-ci-tests.sh`](../../../../.ci/pipelines/openshift-ci-tests.sh) → `jobs/ocp-runtime.sh`
 
 **Environment baseline**: [`.ci/pipelines/env_variables.sh`](../../../../.ci/pipelines/env_variables.sh)
 
@@ -71,23 +62,22 @@ The tests include built-in retry logic to handle transient port-forward instabil
 
 ## Local / ClusterBot Runs
 
-For ad-hoc runs against an existing cluster:
+For deployment and the full suite, use the [dedicated runtime local-run commands](../../../../docs/e2e-tests/CI.md#runtime-tests) without `-s`.
 
-1. Either run the same discovery as CI (source or replicate what [`schema-mode-env.sh`](../../../../.ci/pipelines/lib/schema-mode-env.sh) exports) so the spec can start `oc port-forward`, or manually port-forward and set `SCHEMA_MODE_DB_HOST=localhost` plus passwords.
+For ad-hoc runs against an existing cluster, the spec discovers the internal PostgreSQL itself. Set required environment variables:
 
-2. Set required environment variables:
-   - `SCHEMA_MODE_DB_ADMIN_PASSWORD`
-   - `SCHEMA_MODE_DB_PASSWORD`
-   - `NAME_SPACE_RUNTIME`
-   - `RELEASE_NAME`
-   - Forward metadata or `SCHEMA_MODE_DB_HOST` as described above
+- `NAME_SPACE_RUNTIME`
+- `RELEASE_NAME`
+- `INSTALL_METHOD` (`helm` or `operator`; defaults to Helm unless `JOB_NAME` contains `operator`)
 
-3. `K8S_CLUSTER_URL` and `K8S_CLUSTER_TOKEN` are only needed if the tests must talk to the API from your machine; OpenShift CI already sets them in jobs.
+Alternatively, manually port-forward and set `SCHEMA_MODE_DB_HOST=localhost` plus `SCHEMA_MODE_DB_ADMIN_PASSWORD` and `SCHEMA_MODE_DB_PASSWORD`.
+
+`K8S_CLUSTER_URL` and `K8S_CLUSTER_TOKEN` are only needed if the tests must talk to the API from your machine; OpenShift CI already sets them in jobs.
 
 ```bash
 cd e2e-tests
 yarn install
 yarn playwright install chromium
-yarn playwright test playwright/e2e/plugin-division-mode-schema/verify-schema-mode-helm.spec.ts --project=any-test
+yarn playwright test playwright/e2e/plugin-division-mode-schema/verify-schema-mode.spec.ts --project=showcase-runtime
 yarn playwright show-report
 ```

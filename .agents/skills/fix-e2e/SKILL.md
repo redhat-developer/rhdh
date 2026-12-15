@@ -75,6 +75,8 @@ cd e2e-tests
 ./local-run.sh -j "$PROW_JOB_NAME" -r "$IMAGE_REPO" -t "$IMAGE_TAG" -s
 ```
 
+OCP runtime and localization jobs (`*ocp*runtime*nightly*`, `*ocp*helm*localization*nightly*`) reject `-s`; run them without it so Playwright deploys the runtime instance.
+
 **K8s jobs (AKS, EKS, GKE)** — use `-s -d <type>` to deploy one suite and keep it for manual test runs:
 ```bash
 cd e2e-tests

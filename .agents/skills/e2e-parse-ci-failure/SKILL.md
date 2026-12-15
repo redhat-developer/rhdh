@@ -189,6 +189,8 @@ Flag breakdown:
 | -s   | (no value)         | Deploy only, skip running tests                  |
 ```
 
+**Exception**: OCP runtime and localization jobs (`*ocp*runtime*nightly*`, `*ocp*helm*localization*nightly*`) reject `-s`; omit it so Playwright can deploy the runtime instance.
+
 **K8s jobs (AKS, EKS, GKE)** — use `-s -d <type>` for deploy-only mode. Pick the type from the failing Playwright project: `showcase-k8s` → `showcase`, `showcase-rbac-k8s` → `showcase-rbac`:
 ```
 cd e2e-tests
