@@ -51,7 +51,7 @@ runs do not execute it against `defaultLanguage: en`.
 
 ### CI / localization nightly (not in this change)
 
-`e2e-ocp-helm-localization-nightly` uses one Helm deploy with `defaultLanguage: en`
+`e2e-ocp-helm-runtime-localization-nightly` uses one Helm deploy with `defaultLanguage: en`
 for all locale projects. Changing that default would affect every project on the
 shared instance. A non-English default in CI needs a **separate** deployment or job
 (for example a second ConfigMap overlay). Track that as a follow-up if product

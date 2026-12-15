@@ -147,11 +147,11 @@ Those projects seed `localStorage.language` and keep deploy `defaultLanguage: en
 
 Runtime tests deploy RHDH from the Playwright process (`RUNTIME_AUTO_DEPLOY=true`) into `NAME_SPACE_RUNTIME` (`showcase-runtime`) with internal PostgreSQL, so they run in dedicated jobs rather than the regular OCP Helm and Operator nightlies:
 
-| Job                                                                                                                            | Handler                                | Playwright projects (in order)                          |
-| ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- | ------------------------------------------------------- |
-| `e2e-ocp-helm-localization-nightly` (current; the future `e2e-ocp-helm-runtime-localization-nightly` selects the same handler) | `handle_ocp_helm_runtime_localization` | `showcase-runtime`, then the five localization projects |
-| `e2e-ocp-helm-runtime-nightly` (not configured; kept for a future split from localization)                                     | `handle_ocp_helm_runtime`              | `showcase-runtime`                                      |
-| `e2e-ocp-operator-runtime-nightly`                                                                                             | `handle_ocp_operator_runtime`          | `showcase-runtime`                                      |
+| Job                                                                                                                        | Handler                                | Playwright projects (in order)                          |
+| -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------- |
+| `e2e-ocp-helm-runtime-localization-nightly` (formerly `e2e-ocp-helm-localization-nightly`, which selects the same handler) | `handle_ocp_helm_runtime_localization` | `showcase-runtime`, then the five localization projects |
+| `e2e-ocp-helm-runtime-nightly` (not configured; kept for a future split from localization)                                 | `handle_ocp_helm_runtime`              | `showcase-runtime`                                      |
+| `e2e-ocp-operator-runtime-nightly`                                                                                         | `handle_ocp_operator_runtime`          | `showcase-runtime`                                      |
 
 The dispatcher matches localization job names before the runtime-only pattern, so both combined Helm names select the same handler. The handlers are in [`.ci/pipelines/jobs/ocp-runtime.sh`](../../.ci/pipelines/jobs/ocp-runtime.sh).
 
