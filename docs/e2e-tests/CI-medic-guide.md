@@ -157,7 +157,7 @@ Examples -- Core (`rhdh`):
 - `periodic-ci-redhat-developer-rhdh-release-1.9-e2e-aks-helm-nightly` -- AKS nightly for release 1.9
 - `periodic-ci-redhat-developer-rhdh-main-e2e-ocp-operator-nightly` -- OCP nightly with Operator
 - `periodic-ci-redhat-developer-rhdh-main-e2e-ocp-helm-upgrade-nightly` -- Upgrade scenario tests
-- `periodic-ci-redhat-developer-rhdh-main-e2e-ocp-helm-localization-nightly` -- runtime and localization (combined Helm flow)
+- `periodic-ci-redhat-developer-rhdh-main-e2e-ocp-helm-runtime-localization-nightly` -- runtime and localization (combined Helm flow)
 - `periodic-ci-redhat-developer-rhdh-main-e2e-ocp-operator-runtime-nightly` -- Operator runtime tests
 
 Examples -- Overlay (`rhdh-plugin-export-overlays`):
@@ -424,7 +424,7 @@ Same as OCP nightly but deploys RHDH using the Operator instead of Helm. See [`o
 
 Runtime tests self-deploy RHDH from the Playwright process, so they moved out of the regular Helm and Operator nightlies. See [`ocp-runtime.sh`](../../.ci/pipelines/jobs/ocp-runtime.sh) and [`ocp-localization.sh`](../../.ci/pipelines/jobs/ocp-localization.sh).
 
-- `e2e-ocp-helm-localization-nightly` (`handle_ocp_helm_runtime_localization`): runs the `showcase-runtime` project in `showcase-runtime`, then Keycloak plus a separate Helm showcase in `NAME_SPACE` (`showcase`) and the five localization projects. The future `e2e-ocp-helm-runtime-localization-nightly` name selects the same handler.
+- `e2e-ocp-helm-runtime-localization-nightly` (`handle_ocp_helm_runtime_localization`): runs the `showcase-runtime` project in `showcase-runtime`, then Keycloak plus a separate Helm showcase in `NAME_SPACE` (`showcase`) and the five localization projects. The former `e2e-ocp-helm-localization-nightly` name selects the same handler.
 - `e2e-ocp-helm-runtime-nightly` (`handle_ocp_helm_runtime`): the `showcase-runtime` project only.
 - `e2e-ocp-operator-runtime-nightly` (`handle_ocp_operator_runtime`): installs the Operator, then runs the `showcase-runtime` project only.
 

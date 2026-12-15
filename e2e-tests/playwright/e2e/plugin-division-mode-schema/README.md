@@ -32,7 +32,7 @@ Tests skip when the required credentials or connection metadata are still missin
 
 ### CI Behavior
 
-- **Combined Helm runtime and localization job** (`e2e-ocp-helm-localization-nightly`, renamed to `e2e-ocp-helm-runtime-localization-nightly` later): runs these tests in `showcase-runtime` before the localization projects.
+- **Combined Helm runtime and localization job** (`e2e-ocp-helm-runtime-localization-nightly`, formerly `e2e-ocp-helm-localization-nightly`): runs these tests in `showcase-runtime` before the localization projects.
 - **Operator runtime job** (`e2e-ocp-operator-runtime-nightly`): runs `showcase-runtime` with the `operator` install method.
 - **Regular OCP Helm and Operator nightlies, PR jobs, and non-OCP jobs (AKS, EKS, GKE)**: do not run this spec.
 
