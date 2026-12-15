@@ -32,10 +32,12 @@ BRANCH=$(echo "$JOB_NAME" | grep -oE '\-rhdh-(main|release-[0-9]+\.[0-9]+)-' | s
 
 | Job pattern | Projects |
 |-------------|----------|
-| `*ocp*helm*nightly*` (not upgrade, not localization) | `showcase`, `showcase-rbac`, `showcase-runtime` |
-| `*ocp*helm*localization*nightly*` | `showcase-localization-de`, `showcase-localization-es`, `showcase-localization-fr`, `showcase-localization-it`, `showcase-localization-ja` |
+| `*ocp*helm*localization*nightly*` (match first; covers the combined Helm job) | `showcase-runtime`, then `showcase-localization-de`, `showcase-localization-es`, `showcase-localization-fr`, `showcase-localization-it`, `showcase-localization-ja` |
+| `*ocp*helm*runtime*nightly*` | `showcase-runtime` |
+| `*ocp*operator*runtime*nightly*` | `showcase-runtime` |
+| `*ocp*helm*nightly*` (not upgrade, not localization/runtime) | `showcase`, `showcase-rbac` |
 | `*ocp*helm*upgrade*` | `showcase-upgrade` |
-| `*ocp*operator*nightly*` | `showcase-operator`, `showcase-operator-rbac` |
+| `*ocp*operator*nightly*` (not runtime) | `showcase-operator`, `showcase-operator-rbac` |
 | `*ocp*helm*pull*` | `showcase`, `showcase-rbac` |
 | `*aks*`/`*eks*`/`*gke*` helm | `showcase-k8s`, `showcase-rbac-k8s` |
 | `*aks*`/`*eks*`/`*gke*` operator | `showcase-k8s`, `showcase-rbac-k8s` |
@@ -46,6 +48,10 @@ Use the **full Prow CI job name** directly as the `-j` parameter. Do NOT use sho
 
 **OCP** (deploy-only with `-s`): `./local-run.sh -j "$JOB_NAME" -r "$REPO" -t "$TAG" -s`
 **K8s** (full execution, no `-s`): `./local-run.sh -j "$JOB_NAME" -r "$REPO" -t "$TAG"`
+
+**Runtime and localization** (full execution, no `-s`): runtime jobs deploy RHDH from Playwright, and
+`local-run.sh` rejects deploy-only runs for `*ocp*runtime*nightly*` and
+`*ocp*helm*localization*nightly*` jobs.
 
 ### Release Branch → Image Repo and Tag
 

@@ -109,7 +109,7 @@ cd e2e-tests
 - `-j / --job`: The **full Prow CI job name** extracted from the Prow URL. The `openshift-ci-tests.sh` handler uses bash glob patterns (like `*ocp*helm*nightly*`) to match, so the full name works correctly. Example: `periodic-ci-redhat-developer-rhdh-main-e2e-ocp-v4-20-helm-nightly`
 - `-r / --repo`: Image repository (**required** for CLI mode — without it the script enters interactive mode)
 - `-t / --tag`: Image tag (e.g., `1.9`, `next`)
-- `-s / --skip-tests`: Deploy only, skip test execution. **OCP jobs only** — K8s jobs (AKS, EKS, GKE) do not support this flag and require the full execution pipeline
+- `-s / --skip-tests`: Deploy only, skip test execution. **OCP jobs only** — K8s jobs (AKS, EKS, GKE) do not support this flag and require the full execution pipeline. OCP runtime and Helm localization jobs (`*ocp*runtime*nightly*`, `*ocp*helm*localization*nightly*`) reject it too: Playwright deploys the runtime instance
 
 **WARNING**: Do NOT use shortened job names like `nightly-ocp-helm` for `-j` — these do not match the glob patterns in `openshift-ci-tests.sh`.
 
@@ -125,7 +125,7 @@ For OCP jobs, deploy without running tests so you can run specific tests manuall
 ./local-run.sh -j "$PROW_JOB_NAME" -r "$IMAGE_REPO" -t "$IMAGE_TAG" -s
 ```
 
-**Note**: K8s jobs (AKS, EKS, GKE) do not support deploy-only mode. They require the full execution pipeline — run without `-s`.
+**Note**: K8s jobs (AKS, EKS, GKE) and OCP runtime/localization jobs do not support deploy-only mode. They require the full execution pipeline — run without `-s`.
 
 ### What local-run.sh Does
 
