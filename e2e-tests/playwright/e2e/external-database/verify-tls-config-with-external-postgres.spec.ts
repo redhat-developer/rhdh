@@ -27,21 +27,19 @@ const TLS13_CIPHERS = [
   "TLS_CHACHA20_POLY1305_SHA256",
 ];
 
-function annotate() {
-  test.info().annotations.push(
-    {
-      type: "component",
-      description: "data-management",
-    },
-    {
-      type: "namespace",
-      description: NAMESPACE,
-    },
-  );
-}
-
 test.describe("Verify TLS configuration with external PostgreSQL DB", () => {
-  test.beforeAll(annotate);
+  test.beforeAll(({}, testInfo) => {
+    testInfo.annotations.push(
+      {
+        type: "component",
+        description: "data-management",
+      },
+      {
+        type: "namespace",
+        description: NAMESPACE,
+      },
+    );
+  });
 
   test("Verify successful DB connection", async ({ page, authSession }) => {
     const homePage = new HomePage(page);
@@ -68,7 +66,18 @@ test.describe("Verify TLS configuration with external PostgreSQL DB", () => {
 // what RHDH's connections negotiate rather than what a separate TLS client would.
 test.describe("Verify hybrid ML-KEM key exchange with external PostgreSQL DB", () => {
   test.describe.configure({ timeout: 180_000 });
-  test.beforeAll(annotate);
+  test.beforeAll(({}, testInfo) => {
+    testInfo.annotations.push(
+      {
+        type: "component",
+        description: "data-management",
+      },
+      {
+        type: "namespace",
+        description: NAMESPACE,
+      },
+    );
+  });
 
   const kubeClient = new KubeClient();
   // RELEASE_NAME stays "rhdh" in the RBAC runs: the RBAC release is RELEASE_NAME_RBAC (the Helm

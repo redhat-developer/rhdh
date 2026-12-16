@@ -4,8 +4,7 @@
  * For TLS (NIST SP 800-52 Rev. 2):
  *   - Protocols: TLS 1.2 and 1.3 only.
  *   - Ciphers: AES-GCM (this spec allows only these). Not allowed: ChaCha20, RC4, 3DES.
- *   - Key exchange: ECDHE on P-256/P-384/P-521, also when hybridised with ML-KEM on those
- *     curves. Not allowed: X25519 and X25519MLKEM768.
+ *   - Key exchange: ECDHE on P-256/P-384/P-521. See FIPS_GROUPS below for RHEL hybrid groups.
  *   - Certificates: ECDSA P-256+ or RSA 2048+, signed with SHA-256 or stronger.
  * On a FIPS OpenShift cluster, only images whose crypto library honours the kernel FIPS flag
  * (RHEL/UBI with system OpenSSL) run in FIPS mode, so each component is checked here.
@@ -37,8 +36,12 @@ const FIPS_CIPHERS = [
   "ECDHE-RSA-AES128-GCM-SHA256",
   "ECDHE-RSA-AES256-GCM-SHA384",
 ];
-// FIPS-approved key exchange groups (OpenSSL names): the classical curves and their ML-KEM
-// hybrids. X25519 and X25519MLKEM768 are not approved.
+// ECDHE and hybrid groups accepted for this RHEL FIPS-mode test:
+// - NIST SP 800-186, Table 2, lists P-256/P-384/P-521 for EC key establishment:
+//   https://doi.org/10.6028/NIST.SP.800-186
+// - RHEL supports the P-256 and P-384 hybrids in FIPS mode, with ML-KEM from the default
+//   provider. Negotiating one does not establish FIPS 140-3 validation of the ML-KEM operation:
+//   https://access.redhat.com/kb/7119430
 const FIPS_GROUPS = [
   "prime256v1",
   "secp384r1",
@@ -296,7 +299,7 @@ test.describe("FIPS: RHDH, PostgreSQL and Redis", () => {
     }
   });
 
-  // Proves RHDH runs in FIPS mode: all its crypto, TLS included, is restricted to FIPS algorithms.
+  // Checks that Node.js in the RHDH backend reports FIPS mode.
   test("RHDH backend runs in FIPS mode", async () => {
     const pod = await kubeClient.findRhdhPod(namespace);
     const { stdout } = await kubeClient.execPodCommand(
@@ -334,8 +337,7 @@ test.describe("FIPS: RHDH, PostgreSQL and Redis", () => {
     }
   });
 
-  // Proves the key exchange RHDH itself negotiates with PostgreSQL is FIPS-approved.
-  test("RHDH connection to PostgreSQL uses a FIPS-approved key exchange group", async () => {
+  test("RHDH connection to PostgreSQL negotiates an allowed key exchange group in FIPS mode", async () => {
     const pod = await kubeClient.findRhdhPod(namespace);
     // Runs in the RHDH container: RHDH's own Node/OpenSSL and `pg` driver.
     const result = await probeRhdhPostgresTls(kubeClient, namespace, pod.name);
