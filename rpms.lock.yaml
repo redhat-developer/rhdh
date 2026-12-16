@@ -494,48 +494,48 @@ arches:
     name: netavark
     evr: 4:2.1.0-1.el10
     sourcerpm: netavark-2.1.0-1.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/os/Packages/n/nspr-4.39.0-5.el10_0.aarch64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/os/Packages/n/nspr-4.39.0-7.el10_2.aarch64.rpm
     repoid: ubi-10-for-aarch64-appstream-rpms
-    size: 134308
-    checksum: sha256:f79e89669f364f5c200e38e8bbfddc78f6ba2be03627276db09fba9b4c8f4da8
+    size: 139540
+    checksum: sha256:d8dc7bc7e005607a75d13dd185ccf90cce9dba6c7d0c22cc8c394c8d013fd9cd
     name: nspr
-    evr: 4.39.0-5.el10_0
-    sourcerpm: nss-3.124.0-5.el10_0.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/os/Packages/n/nss-3.124.0-5.el10_0.aarch64.rpm
+    evr: 4.39.0-7.el10_2
+    sourcerpm: nss-3.124.0-7.el10_2.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/os/Packages/n/nss-3.124.0-7.el10_2.aarch64.rpm
     repoid: ubi-10-for-aarch64-appstream-rpms
-    size: 744111
-    checksum: sha256:8a5d22035ae99a03de2e911eb0a2da00db9976bb1070dc83746cf4c2bf3b2ace
+    size: 750740
+    checksum: sha256:848279d6d449ec0c27264d590a93bb25f144898c48b3304a2baef9c84fa65b30
     name: nss
-    evr: 3.124.0-5.el10_0
-    sourcerpm: nss-3.124.0-5.el10_0.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/os/Packages/n/nss-softokn-3.124.0-5.el10_0.aarch64.rpm
+    evr: 3.124.0-7.el10_2
+    sourcerpm: nss-3.124.0-7.el10_2.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/os/Packages/n/nss-softokn-3.124.0-7.el10_2.aarch64.rpm
     repoid: ubi-10-for-aarch64-appstream-rpms
-    size: 411891
-    checksum: sha256:1a49a957680a1696e249e0f6b6cd1cb5b40ba41147ac899f38c9ec53797fbce7
+    size: 418805
+    checksum: sha256:0d9e76da31e78b3cd22260398a4797e0a9738d2d6b7e40d3b5b48a19b9a0f4bf
     name: nss-softokn
-    evr: 3.124.0-5.el10_0
-    sourcerpm: nss-3.124.0-5.el10_0.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/os/Packages/n/nss-softokn-freebl-3.124.0-5.el10_0.aarch64.rpm
+    evr: 3.124.0-7.el10_2
+    sourcerpm: nss-3.124.0-7.el10_2.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/os/Packages/n/nss-softokn-freebl-3.124.0-7.el10_2.aarch64.rpm
     repoid: ubi-10-for-aarch64-appstream-rpms
-    size: 374496
-    checksum: sha256:f6fedbfbe6cab303176dc726ca60fe3e816d5f83b2ac37278daea89ca773c735
+    size: 390511
+    checksum: sha256:3505e6549c6c00859d96634e10d77e02b416abce10612208c7ffb5c3881e2768
     name: nss-softokn-freebl
-    evr: 3.124.0-5.el10_0
-    sourcerpm: nss-3.124.0-5.el10_0.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/os/Packages/n/nss-sysinit-3.124.0-5.el10_0.aarch64.rpm
+    evr: 3.124.0-7.el10_2
+    sourcerpm: nss-3.124.0-7.el10_2.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/os/Packages/n/nss-sysinit-3.124.0-7.el10_2.aarch64.rpm
     repoid: ubi-10-for-aarch64-appstream-rpms
-    size: 19685
-    checksum: sha256:794a34aecb80e50edbfea2f084c31df680893f6eb4d530523e1eefcd39587e28
+    size: 25052
+    checksum: sha256:075e35fbeb82889b441525f1e2c306ac48a426d34b90fd709a4d76f6112b6ece
     name: nss-sysinit
-    evr: 3.124.0-5.el10_0
-    sourcerpm: nss-3.124.0-5.el10_0.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/os/Packages/n/nss-util-3.124.0-5.el10_0.aarch64.rpm
+    evr: 3.124.0-7.el10_2
+    sourcerpm: nss-3.124.0-7.el10_2.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/os/Packages/n/nss-util-3.124.0-7.el10_2.aarch64.rpm
     repoid: ubi-10-for-aarch64-appstream-rpms
-    size: 86562
-    checksum: sha256:1f445558ca603ae16dbd9d4f0f8f1c01973b1beaad465170af9ef7bf40ff8c83
+    size: 91907
+    checksum: sha256:f725ebb31be56f3a78af808a34c627378240470959795b274cea888d41296b2c
     name: nss-util
-    evr: 3.124.0-5.el10_0
-    sourcerpm: nss-3.124.0-5.el10_0.src.rpm
+    evr: 3.124.0-7.el10_2
+    sourcerpm: nss-3.124.0-7.el10_2.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/os/Packages/n/nss_wrapper-libs-1.1.15-7.el10.aarch64.rpm
     repoid: ubi-10-for-aarch64-appstream-rpms
     size: 43974
@@ -2673,12 +2673,12 @@ arches:
     checksum: sha256:b40893a26d676800ce56c3711a81dbc80aaef4bd6a5c1dfdce030e7f34313c1b
     name: netavark
     evr: 4:2.1.0-1.el10
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/source/SRPMS/Packages/n/nss-3.124.0-5.el10_0.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/source/SRPMS/Packages/n/nss-3.124.0-7.el10_2.src.rpm
     repoid: ubi-10-for-aarch64-appstream-source-rpms
-    size: 84053668
-    checksum: sha256:21f8826f93e8233d2a9fe66af7d50839ade398c4b4bea76c3edecea71d0f9a2e
+    size: 84195048
+    checksum: sha256:51c7794293a0803561f51160af62f3b6d30a5326b737725c3c5cc11e4d8049f7
     name: nss
-    evr: 3.124.0-5.el10_0
+    evr: 3.124.0-7.el10_2
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/appstream/source/SRPMS/Packages/n/nss_wrapper-1.1.15-7.el10.src.rpm
     repoid: ubi-10-for-aarch64-appstream-source-rpms
     size: 215238
