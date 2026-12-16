@@ -4,7 +4,8 @@
  * For TLS (NIST SP 800-52 Rev. 2):
  *   - Protocols: TLS 1.2 and 1.3 only.
  *   - Ciphers: AES-GCM (this spec allows only these). Not allowed: ChaCha20, RC4, 3DES.
- *   - Key exchange: ECDHE on P-256/P-384/P-521. Not allowed: X25519.
+ *   - Key exchange: ECDHE on P-256/P-384/P-521, also when hybridised with ML-KEM on those
+ *     curves. Not allowed: X25519 and X25519MLKEM768.
  *   - Certificates: ECDSA P-256+ or RSA 2048+, signed with SHA-256 or stronger.
  * On a FIPS OpenShift cluster, only images whose crypto library honours the kernel FIPS flag
  * (RHEL/UBI with system OpenSSL) run in FIPS mode, so each component is checked here.
@@ -23,6 +24,7 @@ import {
   createExternalPostgresClient,
   EXTERNAL_POSTGRES_PORT,
   EXTERNAL_POSTGRES_SERVICE,
+  probeRhdhPostgresTls,
 } from "../utils/postgres-connection";
 
 // FIPS 140-3 allow-list (OpenSSL names): TLS 1.2/1.3 with AES-GCM only.
@@ -34,6 +36,15 @@ const FIPS_CIPHERS = [
   "ECDHE-ECDSA-AES256-GCM-SHA384",
   "ECDHE-RSA-AES128-GCM-SHA256",
   "ECDHE-RSA-AES256-GCM-SHA384",
+];
+// FIPS-approved key exchange groups (OpenSSL names): the classical curves and their ML-KEM
+// hybrids. X25519 and X25519MLKEM768 are not approved.
+const FIPS_GROUPS = [
+  "prime256v1",
+  "secp384r1",
+  "secp521r1",
+  "SecP256r1MLKEM768",
+  "SecP384r1MLKEM1024",
 ];
 
 const POSTGRES_LOCAL_PORT = 15_432;
@@ -321,6 +332,20 @@ test.describe("FIPS: RHDH, PostgreSQL and Redis", () => {
       expect(FIPS_PROTOCOLS).toContain(row.version);
       expect(FIPS_CIPHERS).toContain(row.cipher);
     }
+  });
+
+  // Proves the key exchange RHDH itself negotiates with PostgreSQL is FIPS-approved.
+  test("RHDH connection to PostgreSQL uses a FIPS-approved key exchange group", async () => {
+    const pod = await kubeClient.findRhdhPod(namespace);
+    // Runs in the RHDH container: RHDH's own Node/OpenSSL and `pg` driver.
+    const result = await probeRhdhPostgresTls(kubeClient, namespace, pod.name);
+    const message = JSON.stringify(result);
+    console.log(`[FIPS] RHDH -> PostgreSQL: ${message}`);
+
+    expect(result.error, message).toBeUndefined();
+    expect(FIPS_PROTOCOLS, message).toContain(result.protocol);
+    expect(FIPS_CIPHERS, message).toContain(result.cipher);
+    expect(FIPS_GROUPS, message).toContain(result.keyExchange?.name);
   });
 
   // Checks the environment: the Redis server runs in FIPS mode.
