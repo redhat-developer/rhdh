@@ -38,6 +38,9 @@ initiate_operator_deployments() {
   namespace::configure "${NAME_SPACE_RBAC}"
   # Deploys the external PostgreSQL the RBAC CR connects to (enableLocalDb: false)
   configure_external_postgres_db "${NAME_SPACE_RBAC}" || return 1
+  # Operator-only app-config: verify the external DB server certificate
+  common::create_configmap_from_file "app-config-external-db" "${NAME_SPACE_RBAC}" \
+    "app-config-external-db.yaml" "${DIR}/resources/config_map/app-config-external-db.yaml" || return 1
   config::prepare_operator_app_config "${DIR}/resources/config_map/app-config-rhdh-rbac.yaml"
   local rbac_rhdh_base_url="https://backstage-${RELEASE_NAME_RBAC}-${NAME_SPACE_RBAC}.${K8S_CLUSTER_ROUTER_BASE}"
   apply_yaml_files "${DIR}" "${NAME_SPACE_RBAC}" "${rbac_rhdh_base_url}"
@@ -66,6 +69,9 @@ initiate_operator_deployments_osd_gcp() {
   namespace::configure "${NAME_SPACE_RBAC}"
   # Deploys the external PostgreSQL the RBAC CR connects to (enableLocalDb: false)
   configure_external_postgres_db "${NAME_SPACE_RBAC}" || return 1
+  # Operator-only app-config: verify the external DB server certificate
+  common::create_configmap_from_file "app-config-external-db" "${NAME_SPACE_RBAC}" \
+    "app-config-external-db.yaml" "${DIR}/resources/config_map/app-config-external-db.yaml" || return 1
   config::prepare_operator_app_config "${DIR}/resources/config_map/app-config-rhdh-rbac.yaml"
   local rbac_rhdh_base_url="https://backstage-${RELEASE_NAME_RBAC}-${NAME_SPACE_RBAC}.${K8S_CLUSTER_ROUTER_BASE}"
   apply_yaml_files "${DIR}" "${NAME_SPACE_RBAC}" "${rbac_rhdh_base_url}"

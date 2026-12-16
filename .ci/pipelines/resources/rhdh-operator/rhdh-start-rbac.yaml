@@ -32,6 +32,8 @@ spec:
       configMaps:
         - name: app-config-rhdh
         - name: dynamic-plugins-config
+        # Adds backend.database.connection.ssl on top of app-config-rhdh
+        - name: app-config-external-db
       mountPath: /opt/app-root/src
     dynamicPluginsConfigMapName: dynamic-plugins
     extraEnvs:
