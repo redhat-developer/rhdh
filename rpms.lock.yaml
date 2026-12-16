@@ -3954,20 +3954,20 @@ arches:
     name: git-core
     evr: 2.52.1-1.el10_3
     sourcerpm: git-2.52.1-1.el10_3.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/g/glibc-devel-2.39-147.el10_3.2.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/g/glibc-devel-2.39-147.el10_3.3.x86_64.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
-    size: 602640
-    checksum: sha256:ce639eb80162f3ffe48fabceee96b51c7d4c968b9e110e3d8555a7d3b440f27a
+    size: 602688
+    checksum: sha256:273c0126b1aea6f75cff534620127e0954657fa0dfd0a971e0d8c1e9c4758086
     name: glibc-devel
-    evr: 2.39-147.el10_3.2
-    sourcerpm: glibc-2.39-147.el10_3.2.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/g/glibc-locale-source-2.39-147.el10_3.2.x86_64.rpm
+    evr: 2.39-147.el10_3.3
+    sourcerpm: glibc-2.39-147.el10_3.3.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/g/glibc-locale-source-2.39-147.el10_3.3.x86_64.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
-    size: 4379395
-    checksum: sha256:6ec3b38227db06eb0f856eb3d8a7081019b66c25c458ee6a78f460464d66ff28
+    size: 4380150
+    checksum: sha256:ee50708b404ce334e18b421ad12d8a7661c9c5aa90a2644183c5f954c9aea2a7
     name: glibc-locale-source
-    evr: 2.39-147.el10_3.2
-    sourcerpm: glibc-2.39-147.el10_3.2.src.rpm
+    evr: 2.39-147.el10_3.3
+    sourcerpm: glibc-2.39-147.el10_3.3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/h/hunspell-1.7.2-9.el10.x86_64.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
     size: 503825
@@ -4808,41 +4808,41 @@ arches:
     name: glib2
     evr: 2.80.4-22.el10_3.24
     sourcerpm: glib2-2.80.4-22.el10_3.24.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/glibc-2.39-147.el10_3.2.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/glibc-2.39-147.el10_3.3.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 2204251
-    checksum: sha256:3faf50fee1022c2cf0d27b432b2f6ee504aad15aec1fc1fbca880516ab41734a
+    size: 2204651
+    checksum: sha256:823250d9127b1505fa6b5ae8b543ac009b47e64ff035234d61b6de24f9860696
     name: glibc
-    evr: 2.39-147.el10_3.2
-    sourcerpm: glibc-2.39-147.el10_3.2.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/glibc-common-2.39-147.el10_3.2.x86_64.rpm
+    evr: 2.39-147.el10_3.3
+    sourcerpm: glibc-2.39-147.el10_3.3.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/glibc-common-2.39-147.el10_3.3.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 331745
-    checksum: sha256:8f1dfccfe49b15f03a346a18b99532831e84d796d3f6e7d7d9c90f94b94542b7
+    size: 331774
+    checksum: sha256:56784b610f4922ee0d328564c833bd690f6d70c1695671f4ac3130391d9c6a41
     name: glibc-common
-    evr: 2.39-147.el10_3.2
-    sourcerpm: glibc-2.39-147.el10_3.2.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/glibc-gconv-extra-2.39-147.el10_3.2.x86_64.rpm
+    evr: 2.39-147.el10_3.3
+    sourcerpm: glibc-2.39-147.el10_3.3.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/glibc-gconv-extra-2.39-147.el10_3.3.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 1748205
-    checksum: sha256:678df7916ccf68db90fefb64c7464661ec1064bd701de27feda67e3cfcd44b8e
+    size: 1748214
+    checksum: sha256:2687bec7125b62fef4d92e5d9aaa30c072c612869d156f7241acad9f08a43d0a
     name: glibc-gconv-extra
-    evr: 2.39-147.el10_3.2
-    sourcerpm: glibc-2.39-147.el10_3.2.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/glibc-langpack-en-2.39-147.el10_3.2.x86_64.rpm
+    evr: 2.39-147.el10_3.3
+    sourcerpm: glibc-2.39-147.el10_3.3.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/glibc-langpack-en-2.39-147.el10_3.3.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 684860
-    checksum: sha256:dd148ff44f6b4ddaac641de3c837ffb929068b645d2ff2fe1ce342cc3c1deceb
+    size: 684863
+    checksum: sha256:2bdf4c2d505f1e53de9c8ad85727271ed8442ee22b7c437af29decb1bdcaee48
     name: glibc-langpack-en
-    evr: 2.39-147.el10_3.2
-    sourcerpm: glibc-2.39-147.el10_3.2.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/glibc-minimal-langpack-2.39-147.el10_3.2.x86_64.rpm
+    evr: 2.39-147.el10_3.3
+    sourcerpm: glibc-2.39-147.el10_3.3.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/glibc-minimal-langpack-2.39-147.el10_3.3.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 30073
-    checksum: sha256:c0f5aaf9039dff166ba9c2dad486552ecb989a4856d62ee9018f7bb4e729ecd9
+    size: 30081
+    checksum: sha256:c9aec4728f66c093cde10d28340cfbceee75d43f9ff95faf773bed0e2b7d0c24
     name: glibc-minimal-langpack
-    evr: 2.39-147.el10_3.2
-    sourcerpm: glibc-2.39-147.el10_3.2.src.rpm
+    evr: 2.39-147.el10_3.3
+    sourcerpm: glibc-2.39-147.el10_3.3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/gmp-6.2.1-12.el10.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
     size: 326101
@@ -6738,12 +6738,12 @@ arches:
     checksum: sha256:4b90d8a69a9408c4aa5050c18b88e35ccd555fdf874c634ce2a24dd9a3db35e1
     name: glib2
     evr: 2.80.4-22.el10_3.24
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/g/glibc-2.39-147.el10_3.2.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/g/glibc-2.39-147.el10_3.3.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
-    size: 21760665
-    checksum: sha256:40803750eb88f5d1f49561f58cbe1be40086ae08d87375ee05007ec398451497
+    size: 21761905
+    checksum: sha256:4935a7a0cfdfff2709627ee161734e44c51f412909faeca079e5316f8349a532
     name: glibc
-    evr: 2.39-147.el10_3.2
+    evr: 2.39-147.el10_3.3
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/g/gmp-6.2.1-12.el10.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
     size: 2107182
