@@ -17,9 +17,9 @@ When a new Pull Request (PR) is opened at [rhdh](https://github.com/redhat-devel
 
 #### Bot PRs
 
-[`auto-approve-bot-prs.yaml`](../../.github/workflows/auto-approve-bot-prs.yaml) approves `rhdh-bot` and `rhdh-gh-app[bot]` PRs on `chore/automated-*` branches by adding `lgtm` and `approved`, so e2e runs as above.
+[`auto-approve-bot-prs.yaml`](../../.github/workflows/auto-approve-bot-prs.yaml) approves same-repository, bot-triggered PRs from `rhdh-bot` and `rhdh-gh-app[bot]` on `chore/automated-*` branches by adding `lgtm` and `approved`. Repository rules must restrict pushes to those branches to the bots; PR authorship alone does not prove who pushed every commit.
 
-For `[skip-e2e]` PRs to `main` where `rhdh-bot` wrote every commit, `rhdh-bot` first posts `/override ci/prow/e2e-ocp-helm` (allowed through the `rhdh-ci-overriders` team), so the controller starts nothing. On release branches, or if the override fails, the PR gets `lgtm`, e2e starts and the job exits early on `[skip-e2e]` (a cluster is still claimed). Prow's `/override` records the `main` job, which the controller does not match to release-branch jobs.
+On `main`, if an eligible PR's title contains `[skip-e2e]` and every commit is attributed to `rhdh-bot`, the bot first posts `/override ci/prow/e2e-ocp-helm` (allowed through the `rhdh-ci-overriders` team), so the controller starts nothing. On release branches, or if Prow has not confirmed the override after three minutes, the workflow adds `lgtm`; without an override, e2e starts and exits early on `[skip-e2e]` (a cluster is still claimed). A failed override command blocks auto-approval. Prow's `/override` records the `main` job, which the controller does not match to release-branch jobs.
 
 The workflow runs from the PR's base branch, so changes to it must be backported to `release-*` branches.
 
