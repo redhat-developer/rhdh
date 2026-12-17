@@ -26,7 +26,7 @@ when those branches exist).
 
 Skill pin: `rhdh-package-impact` from
 [`redhat-developer/rhdh-skills`](https://github.com/redhat-developer/rhdh-skills)
-at `3867ee9` (see harness `#sha256=`). The skill CLI token `rhdh` means the
+at `f659fa4` (see harness `#sha256=`). The skill CLI token `rhdh` means the
 product lockfile (aliases `.` / `root`) — not a plugins workspace directory.
 
 ### Trigger
