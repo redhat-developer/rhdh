@@ -75,6 +75,11 @@ install_rhdh_operator() {
   fi
   chmod +x /tmp/install-rhdh-catalog-source.sh
 
+  # The installer output is the only place that names the IIB image the operator
+  # is installed from, so keep it for log_operator_install_images to read back.
+  local installer_log="/tmp/install-rhdh-catalog-source.log"
+  rm -f "$installer_log"
+
   ensure_registry_default_route
 
   if [[ "$RELEASE_VERSION" == "next" ]]; then
@@ -85,19 +90,134 @@ install_rhdh_operator() {
     # override_operator_backstage_image to patch — leaving the stale
     # RELATED_IMAGE_backstage digest in effect. OLM v1 coverage has its own
     # dedicated flows (e.g. the disconnected jobs).
-    if ! common::retry "$max_attempts" 10 bash /tmp/install-rhdh-catalog-source.sh --olm-version v0 --next --install-operator rhdh; then
+    if ! common::retry "$max_attempts" 10 _run_catalog_source_installer "$installer_log" /tmp/install-rhdh-catalog-source.sh --olm-version v0 --next --install-operator rhdh; then
       log::error "Failed install RHDH Operator after ${max_attempts} attempts."
       return 1
     fi
   else
     log::info "Installing RHDH operator with '-v $RELEASE_VERSION' flag"
-    if ! common::retry "$max_attempts" 10 bash /tmp/install-rhdh-catalog-source.sh --olm-version v0 -v "$RELEASE_VERSION" --install-operator rhdh; then
+    if ! common::retry "$max_attempts" 10 _run_catalog_source_installer "$installer_log" /tmp/install-rhdh-catalog-source.sh --olm-version v0 -v "$RELEASE_VERSION" --install-operator rhdh; then
       log::error "Failed install RHDH Operator after ${max_attempts} attempts."
       return 1
     fi
   fi
 
   override_operator_backstage_image "$namespace"
+  log_operator_install_images "$namespace" "$installer_log"
+}
+
+# Run install-rhdh-catalog-source.sh through tee so its output is also kept in a
+# log file. common::retry captures stdout and only prints it on failure or at
+# debug level, which would drop the "Using IIB from image ..." line on success.
+# Only the installer's own status is returned: a broken log file must not turn a
+# successful install into a failed one.
+# Args: log_file, installer path and arguments
+_run_catalog_source_installer() {
+  local log_file=$1
+  shift
+  (
+    bash "$@" 2>&1 | tee "$log_file"
+    exit "${PIPESTATUS[0]}"
+  )
+}
+
+# Print one `RHDH operator install: <key>=<value>` line. Release tooling parses
+# these with `RHDH operator install: (csv|operator|bundle|iib)=(\S+)`, so the
+# value is squeezed onto one space-free token and never left empty.
+# log::emit_line drops INFO lines when LOG_LEVEL is above INFO, and these lines
+# are a parse contract, so the INFO line is built from the same helpers directly
+# instead of going through log::info.
+# Args: key, value
+_log_operator_install_image() {
+  local key=$1
+  local value=${2:-}
+  value="${value//[[:cntrl:][:space:]]/}"
+  printf '%s[%s] %s RHDH operator install: %s=%s%s\n' \
+    "$(log::color_for_level INFO)" "$(log::timestamp)" "$(log::icon_for_level INFO)" \
+    "${key}" "${value:-unknown}" "$(log::reset_code)" >&2
+}
+
+# Report the operator build that was actually installed: the CSV, the operator
+# image from the CSV, the bundle OLM resolved and the upstream IIB the installer
+# started from. The in-cluster rebuilt single-architecture IIB the CatalogSource
+# ends up serving is intentionally not reported: it is derived from that
+# upstream IIB on every run, so it says nothing about the build under test. RC
+# verification compares these with the digests in the RC announcement.
+# Every lookup is best-effort: an undeterminable value logs `unknown` and never
+# fails the job.
+# Args: namespace, installer_log (optional path to the installer output)
+log_operator_install_images() {
+  local namespace=$1
+  local installer_log=${2:-}
+  local csv csv_json bundle_path digest
+
+  # OLM v1 (ClusterExtension) installs have neither a CSV nor an install plan.
+  if oc get clusterextension rhdh &> /dev/null; then
+    log::info "RHDH installed via OLM v1 ClusterExtension; operator, bundle and IIB images are not reported"
+    return 0
+  fi
+
+  # `|| true` guards: the script runs with `set -o errexit`, and an empty grep
+  # or a missing resource must fall through to the `unknown` defaults.
+  csv=$(oc get csv -n "$namespace" -o name 2> /dev/null | grep -E '/rhdh(-operator)?\.' | head -1 || true)
+  csv="${csv##*/}"
+
+  local operator_image="unknown"
+  if [[ -n "$csv" ]]; then
+    csv_json=$(oc get "clusterserviceversion.operators.coreos.com/${csv}" -n "$namespace" -o json 2> /dev/null || true)
+    # Prefer the manager/operator container; skip the kube-rbac-proxy sidecar
+    # before falling back to the first container image.
+    operator_image=$(jq -r '
+      [ .spec.install.spec.deployments[].spec.template.spec.containers[]?
+        | select((.image // "") != "") ] as $containers
+      | ([ $containers[] | select(.name == "manager" or .name == "operator") ] | .[0].image)
+        // ([ $containers[] | select((.name // "") | test("kube-rbac-proxy") | not) ] | .[0].image)
+        // $containers[0].image
+        // "unknown"' <<< "$csv_json" 2> /dev/null || true)
+  fi
+
+  # The installer re-pushes every bundle into the in-cluster registry tagged
+  # with the original bundle digest, so a 64-hex tag is the published bundle's
+  # digest and can be reported against its upstream reference. Only Complete
+  # install plans count, newest first: a failed plan left behind by an earlier
+  # attempt must not win over the one that installed the operator.
+  local bundle_image="unknown"
+  bundle_path=$(oc get installplan -n "$namespace" -o json 2> /dev/null | jq -r '
+    (if any(.items[]?; (.status.phase // "") == "Complete")
+     then [ .items[]? | select((.status.phase // "") == "Complete") ]
+     else [ .items[]? ] end)
+    | sort_by(.metadata.creationTimestamp // "")
+    | [ .[] | .status.bundleLookups[]? | (.path // "") | select(test("rhdh-operator-bundle")) ]
+    | last // ""' 2> /dev/null || true)
+  if [[ "$bundle_path" =~ ^(.+)-bundle:([0-9a-f]{64})$ ]]; then
+    bundle_image="quay.io/rhdh/rhdh-operator-bundle@sha256:${BASH_REMATCH[2]}"
+  elif [[ -n "$bundle_path" ]]; then
+    bundle_image="$bundle_path"
+  fi
+
+  # The installer prints `Using IIB from image <ref>`. Resolve its digest so the
+  # line can be compared with the announced IIB; the reference as installed is
+  # reported when skopeo is missing or the lookup fails.
+  local iib_image=""
+  if [[ -n "$installer_log" && -f "$installer_log" ]]; then
+    iib_image=$(grep -oE 'Using IIB from image [A-Za-z0-9][A-Za-z0-9._/:@-]*' "$installer_log" | tail -1 | sed 's/.*from image //' || true)
+  fi
+  if [[ -z "$iib_image" ]]; then
+    log::warn "No IIB image found in the installer output; reporting iib=unknown"
+    iib_image="unknown"
+  elif command -v skopeo &> /dev/null; then
+    digest=$(skopeo inspect --format '{{.Digest}}' "docker://${iib_image}" 2> /dev/null || true)
+    if [[ "$digest" != sha256:* ]]; then
+      log::warn "Could not resolve the digest of IIB image '${iib_image}'; reporting the ref as installed"
+    elif [[ "$iib_image" != *"@"* ]]; then
+      iib_image="${iib_image}@${digest}"
+    fi
+  fi
+
+  _log_operator_install_image csv "$csv"
+  _log_operator_install_image operator "$operator_image"
+  _log_operator_install_image bundle "$bundle_image"
+  _log_operator_install_image iib "$iib_image"
 }
 
 # The operator bundle CSV pins RELATED_IMAGE_backstage to the hub image digest
