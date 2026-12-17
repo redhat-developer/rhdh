@@ -394,7 +394,7 @@ Open `index.html` in a browser from the GCS artifacts. The report contains per-t
 
 The most comprehensive nightly job. Runs on OpenShift using ephemeral cluster claims. See [`ocp-nightly.sh`](../../.ci/pipelines/jobs/ocp-nightly.sh).
 
-**Namespaces**: `showcase-ci-nightly`, `showcase-rbac-nightly`, `postgress-external-db-nightly`, plus a runtime namespace for `showcase-runtime` tests
+**Namespaces**: `showcase`, `showcase-rbac`, `postgress-external-db`, plus `showcase-runtime` for the runtime tests
 
 **Test suites run (in order)**:
 1. **Standard deployment tests** (`showcase`, `showcase-rbac`) -- core functionality with and without RBAC
@@ -447,7 +447,7 @@ Tests upgrading RHDH from a previous version to the current one. See [`upgrade.s
 
 Tests on Azure Kubernetes Service. See [`aks-helm.sh`](../../.ci/pipelines/jobs/aks-helm.sh) / [`aks-operator.sh`](../../.ci/pipelines/jobs/aks-operator.sh).
 
-**Namespaces**: `showcase-k8s-ci-nightly`, `showcase-rbac-k8s-ci-nightly`
+**Namespaces**: `showcase`, `showcase-rbac`
 
 **Test suites**: `showcase-k8s`, `showcase-rbac-k8s`
 
@@ -459,7 +459,7 @@ Tests on Azure Kubernetes Service. See [`aks-helm.sh`](../../.ci/pipelines/jobs/
 
 Tests on AWS Elastic Kubernetes Service. See [`eks-helm.sh`](../../.ci/pipelines/jobs/eks-helm.sh) / [`eks-operator.sh`](../../.ci/pipelines/jobs/eks-operator.sh). AWS utilities in [`aws.sh`](../../.ci/pipelines/cluster/eks/aws.sh).
 
-**Namespaces**: `showcase-k8s-ci-nightly`, `showcase-rbac-k8s-ci-nightly`
+**Namespaces**: `showcase`, `showcase-rbac`
 
 **Test suites**: `showcase-k8s`, `showcase-rbac-k8s`
 
