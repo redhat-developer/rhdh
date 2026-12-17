@@ -25,8 +25,8 @@ Use this skill when you receive a failing Prow job URL (e.g., `https://prow.ci.o
 
 Prow job URLs follow two patterns:
 
-- **Periodic/postsubmit**: `https://prow.ci.openshift.org/view/gs/test-platform-results/logs/<job-name>/<build-id>`
-- **Presubmit (PR)**: `https://prow.ci.openshift.org/view/gs/test-platform-results/pr-logs/pull/redhat-developer_rhdh/<pr-number>/<job-name>/<build-id>`
+- **Periodic/postsubmit**: `https://prow.ci.openshift.org/view/gs/test-platform-results-public/logs/<job-name>/<build-id>`
+- **Presubmit (PR)**: `https://prow.ci.openshift.org/view/gs/test-platform-results-public/pr-logs/pull/redhat-developer_rhdh/<pr-number>/<job-name>/<build-id>`
 
 Extract `<job-name>` and `<build-id>` from the URL path. These are the two key values needed for all derivations.
 
@@ -35,7 +35,7 @@ Extract `<job-name>` and `<build-id>` from the URL path. These are the two key v
 Convert the Prow URL to a GCS artifacts URL by replacing the prefix:
 
 ```
-Prow:  https://prow.ci.openshift.org/view/gs/test-platform-results/logs/<job-name>/<build-id>
+Prow:  https://prow.ci.openshift.org/view/gs/test-platform-results-public/logs/<job-name>/<build-id>
 GCS:   https://gcs.ci.openshift.org/gcs/test-platform-results-public/logs/<job-name>/<build-id>/artifacts/
 ```
 
