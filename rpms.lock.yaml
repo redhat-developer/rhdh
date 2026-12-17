@@ -1677,13 +1677,13 @@ arches:
     name: libxcrypt
     evr: 4.4.36-10.el10
     sourcerpm: libxcrypt-4.4.36-10.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/l/libxml2-2.12.5-15.el10_3.2.aarch64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/l/libxml2-2.12.5-15.el10_3.3.aarch64.rpm
     repoid: ubi-10-for-aarch64-baseos-rpms
-    size: 696564
-    checksum: sha256:a60ba56ca153636aab0bffb0d45530c95b8ee955d49bd83d9ba832e2bd0e51ee
+    size: 696864
+    checksum: sha256:e304b3fd6d10f91cb480a6b21cc511ed5fa762f94fa5bddabc5e26357eb79571
     name: libxml2
-    evr: 2.12.5-15.el10_3.2
-    sourcerpm: libxml2-2.12.5-15.el10_3.2.src.rpm
+    evr: 2.12.5-15.el10_3.3
+    sourcerpm: libxml2-2.12.5-15.el10_3.3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/l/libyaml-0.2.5-16.el10.aarch64.rpm
     repoid: ubi-10-for-aarch64-baseos-rpms
     size: 64348
@@ -3375,12 +3375,12 @@ arches:
     checksum: sha256:3eb6dab92ac6918566b6499e71c46af6d70ebe6ca121fe0504aa08ff420c6484
     name: libxcrypt
     evr: 4.4.36-10.el10
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/source/SRPMS/Packages/l/libxml2-2.12.5-15.el10_3.2.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/source/SRPMS/Packages/l/libxml2-2.12.5-15.el10_3.3.src.rpm
     repoid: ubi-10-for-aarch64-baseos-source-rpms
-    size: 11924328
-    checksum: sha256:685f5de0d7aad763026e1755cf695d6cca750867b7c6c17ae08cda207bfa3b5c
+    size: 11930353
+    checksum: sha256:f12e30e0b765e4909ca7fc1843f075e848a0c5173dfcdc3f0fbd7aa99c2487bc
     name: libxml2
-    evr: 2.12.5-15.el10_3.2
+    evr: 2.12.5-15.el10_3.3
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/source/SRPMS/Packages/l/libyaml-0.2.5-16.el10.src.rpm
     repoid: ubi-10-for-aarch64-baseos-source-rpms
     size: 636923
@@ -4016,13 +4016,13 @@ arches:
     name: hunspell-filesystem
     evr: 1.7.2-9.el10
     sourcerpm: hunspell-1.7.2-9.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/k/kernel-headers-6.12.0-264.27.1.el10_3.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/k/kernel-headers-6.12.0-264.28.1.el10_3.x86_64.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
-    size: 3675361
-    checksum: sha256:09ef1204cb41f7f149926174ea3e142b8e38204b02211d9b4c06b7b2e77dc242
+    size: 3686421
+    checksum: sha256:c4f5857a221f633a021baa2fe38248c23f7fb22dddb565a80a515e3dfc2991be
     name: kernel-headers
-    evr: 6.12.0-264.27.1.el10_3
-    sourcerpm: kernel-6.12.0-264.27.1.el10_3.src.rpm
+    evr: 6.12.0-264.28.1.el10_3
+    sourcerpm: kernel-6.12.0-264.28.1.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/l/langpacks-core-en-4.1-3.el10.noarch.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
     size: 12204
@@ -4268,48 +4268,48 @@ arches:
     name: netavark
     evr: 4:2.1.0-1.el10
     sourcerpm: netavark-2.1.0-1.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/n/nspr-4.39.0-5.el10_0.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/n/nspr-4.39.0-7.el10_2.x86_64.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
-    size: 138882
-    checksum: sha256:1a663e0bb1157aa5442abe6c1a6e852407ebe54b91ffe69f9d5413556b914215
+    size: 144096
+    checksum: sha256:1c7518f7046eb5d88c8076bc0722c4574a1257a14a9af4cc94cd5ac279cf3555
     name: nspr
-    evr: 4.39.0-5.el10_0
-    sourcerpm: nss-3.124.0-5.el10_0.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/n/nss-3.124.0-5.el10_0.x86_64.rpm
+    evr: 4.39.0-7.el10_2
+    sourcerpm: nss-3.124.0-7.el10_2.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/n/nss-3.124.0-7.el10_2.x86_64.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
-    size: 762723
-    checksum: sha256:e950e6981d857ecceb1d16de183f30fbc848feccb843ee03dced594e1a9b579e
+    size: 767939
+    checksum: sha256:cdf7e4f5aa863a1587ac411c9a5ffecbb5b23e6dae32106fedd90f24fd836a1e
     name: nss
-    evr: 3.124.0-5.el10_0
-    sourcerpm: nss-3.124.0-5.el10_0.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/n/nss-softokn-3.124.0-5.el10_0.x86_64.rpm
+    evr: 3.124.0-7.el10_2
+    sourcerpm: nss-3.124.0-7.el10_2.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/n/nss-softokn-3.124.0-7.el10_2.x86_64.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
-    size: 427502
-    checksum: sha256:8c929cba09a7d6598c2f1e1252e2e638e52794cdc6c28f669a8a5e687f9e3b2f
+    size: 434459
+    checksum: sha256:d6263f547c9f24d4f3a65bfccec43b237c5fead46393a17df09ee0e3b8730c8d
     name: nss-softokn
-    evr: 3.124.0-5.el10_0
-    sourcerpm: nss-3.124.0-5.el10_0.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/n/nss-softokn-freebl-3.124.0-5.el10_0.x86_64.rpm
+    evr: 3.124.0-7.el10_2
+    sourcerpm: nss-3.124.0-7.el10_2.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/n/nss-softokn-freebl-3.124.0-7.el10_2.x86_64.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
-    size: 395906
-    checksum: sha256:59f7a0d6f2f1815136ab16031357e842facda23b10d3336606a587b7d3b9f6b2
+    size: 410261
+    checksum: sha256:8086d273c8f45c6550f4ef4186b2d45833f9267dd30f6bd523978acbbe929a74
     name: nss-softokn-freebl
-    evr: 3.124.0-5.el10_0
-    sourcerpm: nss-3.124.0-5.el10_0.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/n/nss-sysinit-3.124.0-5.el10_0.x86_64.rpm
+    evr: 3.124.0-7.el10_2
+    sourcerpm: nss-3.124.0-7.el10_2.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/n/nss-sysinit-3.124.0-7.el10_2.x86_64.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
-    size: 19715
-    checksum: sha256:dbe67e420c46c1d6904e5eceec3e222ceaa3ab7bafc3bb429b9b706820c095d7
+    size: 25066
+    checksum: sha256:9c09098b7587e6c71d941302cd191f108e40158aa2e5ef18f09360809d1c94e5
     name: nss-sysinit
-    evr: 3.124.0-5.el10_0
-    sourcerpm: nss-3.124.0-5.el10_0.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/n/nss-util-3.124.0-5.el10_0.x86_64.rpm
+    evr: 3.124.0-7.el10_2
+    sourcerpm: nss-3.124.0-7.el10_2.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/n/nss-util-3.124.0-7.el10_2.x86_64.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
-    size: 88020
-    checksum: sha256:1ca46dc7793bac5fb892bb6dbc50bc86c28a57074d28c8f473b6b7dba783722f
+    size: 93383
+    checksum: sha256:681b7f415c3a57995bfd576d6db3c80767b6dfbf75091544c70c63691e17419b
     name: nss-util
-    evr: 3.124.0-5.el10_0
-    sourcerpm: nss-3.124.0-5.el10_0.src.rpm
+    evr: 3.124.0-7.el10_2
+    sourcerpm: nss-3.124.0-7.el10_2.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/n/nss_wrapper-libs-1.1.15-7.el10.x86_64.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
     size: 43732
@@ -5444,13 +5444,13 @@ arches:
     name: libxcrypt
     evr: 4.4.36-10.el10
     sourcerpm: libxcrypt-4.4.36-10.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/l/libxml2-2.12.5-15.el10_3.2.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/l/libxml2-2.12.5-15.el10_3.3.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 715339
-    checksum: sha256:feb08ac4cb71c51dec6a0f94dd1897d5fc0483aff23ade91a1f1216f15fc5833
+    size: 715730
+    checksum: sha256:8cd4dac69eb621991e67afcc659292bc03bf9083bd1804ee2629b5ffb3767ec0
     name: libxml2
-    evr: 2.12.5-15.el10_3.2
-    sourcerpm: libxml2-2.12.5-15.el10_3.2.src.rpm
+    evr: 2.12.5-15.el10_3.3
+    sourcerpm: libxml2-2.12.5-15.el10_3.3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/l/libyaml-0.2.5-16.el10.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
     size: 65685
@@ -6440,12 +6440,12 @@ arches:
     checksum: sha256:b40893a26d676800ce56c3711a81dbc80aaef4bd6a5c1dfdce030e7f34313c1b
     name: netavark
     evr: 4:2.1.0-1.el10
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/source/SRPMS/Packages/n/nss-3.124.0-5.el10_0.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/source/SRPMS/Packages/n/nss-3.124.0-7.el10_2.src.rpm
     repoid: ubi-10-for-x86_64-appstream-source-rpms
-    size: 84053668
-    checksum: sha256:21f8826f93e8233d2a9fe66af7d50839ade398c4b4bea76c3edecea71d0f9a2e
+    size: 84195048
+    checksum: sha256:51c7794293a0803561f51160af62f3b6d30a5326b737725c3c5cc11e4d8049f7
     name: nss
-    evr: 3.124.0-5.el10_0
+    evr: 3.124.0-7.el10_2
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/source/SRPMS/Packages/n/nss_wrapper-1.1.15-7.el10.src.rpm
     repoid: ubi-10-for-x86_64-appstream-source-rpms
     size: 215238
@@ -7142,12 +7142,12 @@ arches:
     checksum: sha256:3eb6dab92ac6918566b6499e71c46af6d70ebe6ca121fe0504aa08ff420c6484
     name: libxcrypt
     evr: 4.4.36-10.el10
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/l/libxml2-2.12.5-15.el10_3.2.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/l/libxml2-2.12.5-15.el10_3.3.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
-    size: 11924328
-    checksum: sha256:685f5de0d7aad763026e1755cf695d6cca750867b7c6c17ae08cda207bfa3b5c
+    size: 11930353
+    checksum: sha256:f12e30e0b765e4909ca7fc1843f075e848a0c5173dfcdc3f0fbd7aa99c2487bc
     name: libxml2
-    evr: 2.12.5-15.el10_3.2
+    evr: 2.12.5-15.el10_3.3
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/l/libyaml-0.2.5-16.el10.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
     size: 636923
