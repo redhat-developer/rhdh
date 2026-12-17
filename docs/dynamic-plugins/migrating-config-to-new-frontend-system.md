@@ -251,7 +251,7 @@ dynamicPlugins:
               xl: { w: 7, h: 8 }
 ```
 
-**New:** NFS only places cards that a plugin registers as `home-page-widget:*` extensions. You cannot attach an arbitrary `importName` from YAML. Layout is tuned with `home-page-layout:home/dynamic-homepage-layout`; `widgetLayout` keys must match each widget's **`params.name`** (for example `"Quick Access Card"`), not the blueprint id (`quick-access-card`).
+**New:** NFS only places cards that a plugin registers as `home-page-widget:*` extensions. You cannot attach an arbitrary `importName` from YAML. Layout is tuned with `home-page-layout:home/dynamic-homepage-layout`; `widgetLayout` keys match each widget's extension id (for example `quickaccess-card`) or its `params.name` (for example `"Quick Access Card"`); the extension id is tried first and is the stable choice, since display names can change between releases.
 
 ```yaml
 app:
@@ -797,7 +797,7 @@ Plugin-side changes are covered in [Migrating Plugins to the New Frontend System
 
 - Expected unless the card has a `home-page-widget:*` equivalent — see [Homepage cards](#homepage-cards). `Headline`, `Placeholder`, `Markdown` / `MarkdownCard`, and `WorldClock` have no NFS widgets. Random Joke and Toolkit are disabled by the RHDH homepage plugin.
 - Confirm `page:home` is enabled with `config.path: /`.
-- Confirm `widgetLayout` keys match each widget's `params.name`, not the blueprint id.
+- Confirm `widgetLayout` keys match each widget's extension id or its `params.name`.
 - Third-party cards need the plugin to publish a `home-page-widget:*` extension; OFS `mountPoints` are ignored.
 
 ---

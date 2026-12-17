@@ -467,7 +467,7 @@ When users change the language in the UI:
 
 The default NFS app (`packages/app`) only places homepage cards that plugins register as `home-page-widget:*` extensions. You cannot attach an arbitrary OFS `importName` (for example `Headline`, `Placeholder`, `Markdown`, `MarkdownCard`, or `WorldClock`) through `dynamicPlugins.frontend.*.mountPoints`.
 
-Enable the home route, visit tracking, and layout under `app.extensions`. `widgetLayout` keys must match each widget's **`params.name`**, not its blueprint id. Full mapping, disable examples, and OFS → NFS equivalents are in [Migrating RHDH Frontend Configuration to the Backstage New Frontend System](dynamic-plugins/migrating-config-to-new-frontend-system.md#homepage-cards).
+Enable the home route, visit tracking, and layout under `app.extensions`. `widgetLayout` keys match each widget's extension id (for example `top-visited-card`) or its `params.name`; the extension id is tried first and is preferred because display names can change between plugin releases. Full mapping, disable examples, and OFS → NFS equivalents are in [Migrating RHDH Frontend Configuration to the Backstage New Frontend System](dynamic-plugins/migrating-config-to-new-frontend-system.md#homepage-cards).
 
 | OFS `importName`                                                     | NFS extension                                   | Status                                                    |
 | -------------------------------------------------------------------- | ----------------------------------------------- | --------------------------------------------------------- |
