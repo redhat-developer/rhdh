@@ -31,7 +31,7 @@ app:
     - home-page-widget:search/search-bar: false
     # customizable: false so `priority` actually governs ordering (with customizable:
     # true, the layout extension keeps the plugin-registration order and ignores
-    # name entirely). Keys match each widget's extension id (falling back to
+    # priority entirely). Keys match each widget's extension id (falling back to
     # its `params.name`) — see
     # rhdh-plugins/workspaces/homepage/plugins/homepage/src/extensions/homePageCards.tsx.
     # Breakpoints mirror app-config.local.yaml so the default NFS widgets render in a
