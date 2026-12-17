@@ -37,11 +37,11 @@ test.describe("Home page customization", () => {
   );
 
   test(
-    "Verify that the Top Visited card lists the Home visit under the custom app title",
+    "Verify that the My Most Visited card lists the Home visit under the custom app title",
     { tag: "@cluster-free-capable" },
     async () => {
       await homePage.revisitHome();
-      await homePage.verifyVisitedCardContent("Top Visited", APP_TITLE);
+      await homePage.verifyVisitedCardContent("My Most Visited", APP_TITLE);
     },
   );
 
