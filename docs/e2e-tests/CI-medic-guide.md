@@ -67,7 +67,7 @@ Fullsend's GitHub issues are the automated overlay tracker. For overlay bugs tha
 | | Nightly (Periodic) Jobs | PR Check (Presubmit) Jobs |
 |---|---|---|
 | **Trigger** | Scheduled (usually once per night) | On PR creation/update, or `/ok-to-test` |
-| **Scope** | Full suite: showcase, RBAC, runtime, localization | Smaller scope: showcase + RBAC only |
+| **Scope** | Standard job: showcase + RBAC; dedicated jobs: runtime (Helm also runs localization) | Smaller scope: showcase + RBAC only |
 | **Platforms** | OCP (multiple versions), AKS, EKS, GKE, OSD-GCP | OCP only (single version) |
 | **Install methods** | Helm and Operator | Helm only |
 | **Alert channel** | `#rhdh-e2e-alerts` / `#rhdh-e2e-alerts-{version}` | PR status checks on GitHub |
@@ -149,7 +149,7 @@ After `periodic-ci-` or `pull-ci-`, the next two segments are the GitHub **org**
 | `{BRANCH}` | `main`, `release-1.9`, `release-1.10` | Git branch being tested |
 | `{PLATFORM}` | `ocp`, `ocp-v4-{VER}`, `aks`, `eks`, `gke`, `osd-gcp` | Target platform (OCP versions rotate as new releases come out) |
 | `{INSTALL_METHOD}` | `helm`, `operator` | Installation method |
-| `{VARIANT}` | `upgrade` | Optional -- specialized test scenario. Overlay nightlies typically have no variant: `e2e-ocp-helm-nightly` |
+| `{VARIANT}` | `upgrade`, `localization`, `runtime`, `runtime-localization` | Optional -- specialized test scenario. Overlay nightlies typically have no variant: `e2e-ocp-helm-nightly` |
 
 Examples -- Core (`rhdh`):
 
@@ -157,6 +157,8 @@ Examples -- Core (`rhdh`):
 - `periodic-ci-redhat-developer-rhdh-release-1.9-e2e-aks-helm-nightly` -- AKS nightly for release 1.9
 - `periodic-ci-redhat-developer-rhdh-main-e2e-ocp-operator-nightly` -- OCP nightly with Operator
 - `periodic-ci-redhat-developer-rhdh-main-e2e-ocp-helm-upgrade-nightly` -- Upgrade scenario tests
+- `periodic-ci-redhat-developer-rhdh-main-e2e-ocp-helm-runtime-localization-nightly` -- runtime and localization (combined Helm flow)
+- `periodic-ci-redhat-developer-rhdh-main-e2e-ocp-operator-runtime-nightly` -- Operator runtime tests
 
 Examples -- Overlay (`rhdh-plugin-export-overlays`):
 
@@ -256,8 +258,7 @@ artifacts/
 │   │       │   ├── playwright-report/       # Interactive HTML report
 │   │       │   ├── test-results/            # Videos, traces per test
 │   │       │   └── pod_logs/                # Logs from all pods
-│   │       ├── showcase-rbac/               # Same structure as above
-│   │       └── showcase-runtime/
+│   │       └── showcase-rbac/               # Same structure as above
 │   ├── gather-must-gather/                  # Cluster diagnostics
 │   └── redhat-developer-rhdh-send-alert/    # Slack notification step (`Nightly Test Alerts`)
 ├── build-resources/                         # Build pod info
@@ -265,6 +266,9 @@ artifacts/
 │   └── events.json
 └── clone-log.txt                            # Repo cloning output
 ```
+
+Runtime and localization jobs use the same layout with `showcase-runtime/` and
+`showcase-localization-{de,es,fr,it,ja}/` project directories.
 
 ### Key Files to Check (In Order)
 
@@ -394,28 +398,39 @@ Open `index.html` in a browser from the GCS artifacts. The report contains per-t
 
 The most comprehensive nightly job. Runs on OpenShift using ephemeral cluster claims. See [`ocp-nightly.sh`](../../.ci/pipelines/jobs/ocp-nightly.sh).
 
-**Namespaces**: `showcase-ci-nightly`, `showcase-rbac-nightly`, `postgress-external-db-nightly`, plus a runtime namespace for `showcase-runtime` tests
+**Namespaces**: `showcase-ci-nightly`, `showcase-rbac-nightly`, `postgress-external-db-nightly`
 
 **Test suites run (in order)**:
 1. **Standard deployment tests** (`showcase`, `showcase-rbac`) -- core functionality with and without RBAC
-2. **Runtime config change tests** (`showcase-runtime`) -- tests that modify RHDH configuration at runtime
 
-Localization tests run in their own job (`handle_ocp_localization`, `e2e-ocp-helm-localization-nightly`).
+Runtime and localization tests run in dedicated jobs -- see [OCP Runtime and Localization](#ocp-runtime-and-localization-ocp-runtime).
 
-**OSD-GCP variant**: Nightly tests on OpenShift Dedicated on GCP. Uses the same handler.
+**OSD-GCP variant**: Nightly tests on OpenShift Dedicated on GCP. Uses the same handler and projects. Runtime and localization tests have dedicated jobs.
 
 ### OCP Operator (`ocp-operator`)
 
 Same as OCP nightly but deploys RHDH using the Operator instead of Helm. See [`ocp-operator.sh`](../../.ci/pipelines/jobs/ocp-operator.sh).
 
-**Namespaces**: `showcase`, `showcase-rbac`, `showcase-runtime` (when runtime tests are enabled)
+**Namespaces**: `showcase`, `showcase-rbac`
 
 **Test suites**: `showcase-operator`, `showcase-operator-rbac`
 
 **Key differences**:
 - Installs RHDH Operator and waits for `backstages.rhdh.redhat.com` CRD (300s timeout)
 - Uses Backstage CR (`rhdh-start.yaml`) instead of Helm release
-- Runtime config tests enabled, including `pluginDivisionMode: schema` tests against the PostgreSQL the operator deploys in the runtime namespace (not the `showcase-rbac` external DB)
+- Runtime tests, including `pluginDivisionMode: schema`, run in the dedicated Operator runtime job -- see [OCP Runtime and Localization](#ocp-runtime-and-localization-ocp-runtime)
+
+### OCP Runtime and Localization (`ocp-runtime`)
+
+Runtime tests self-deploy RHDH from the Playwright process, so they moved out of the regular Helm and Operator nightlies. See [`ocp-runtime.sh`](../../.ci/pipelines/jobs/ocp-runtime.sh) and [`ocp-localization.sh`](../../.ci/pipelines/jobs/ocp-localization.sh).
+
+- `e2e-ocp-helm-runtime-localization-nightly` (`handle_ocp_helm_runtime_localization`): runs the `showcase-runtime` project in `showcase-runtime`, then Keycloak plus a separate Helm showcase in `NAME_SPACE` (`showcase`) and the five localization projects. The former `e2e-ocp-helm-localization-nightly` name selects the same handler.
+- `e2e-ocp-helm-runtime-nightly` (`handle_ocp_helm_runtime`): the `showcase-runtime` project only.
+- `e2e-ocp-operator-runtime-nightly` (`handle_ocp_operator_runtime`): installs the Operator, then runs the `showcase-runtime` project only.
+
+**Artifacts**: each invocation publishes its own project directory (`showcase-runtime`, `showcase-localization-{de,es,fr,it,ja}`). All six results aggregate into the job result, so a runtime failure does not stop localization.
+
+**Local runs**: run the full `local-run.sh` flow without `-s`; deploy-only mode is rejected because Playwright creates the runtime deployment.
 
 ### OCP PR Check (`ocp-pull`)
 

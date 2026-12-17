@@ -277,7 +277,9 @@ if [[ "$CLI_MODE" == "false" && "$USE_PREVIOUS" == "false" ]]; then
   echo "  7) GKE Helm Nightly (*gke*helm*nightly*)"
   echo "  8) OCP Disconnected Operator Nightly (*ocp*disconnected*operator*nightly*)"
   echo "  9) OCP Disconnected Helm Nightly (*ocp*disconnected*helm*nightly*)"
-  echo " 10) Custom job name"
+  echo " 10) OCP Helm Runtime + Localization Nightly (*ocp*helm*runtime*localization*nightly*)"
+  echo " 11) OCP Operator Runtime Nightly (*ocp*operator*runtime*nightly*)"
+  echo " 12) Custom job name"
   echo ""
   read -r -p "Enter choice [1]: " job_choice
   job_choice=${job_choice:-1}
@@ -292,7 +294,9 @@ if [[ "$CLI_MODE" == "false" && "$USE_PREVIOUS" == "false" ]]; then
     7) JOB_NAME="periodic-ci-gke-helm-nightly" ;;
     8) JOB_NAME="periodic-ci-redhat-developer-rhdh-main-e2e-ocp-disconnected-operator-nightly" ;;
     9) JOB_NAME="periodic-ci-redhat-developer-rhdh-main-e2e-ocp-disconnected-helm-nightly" ;;
-    10)
+    10) JOB_NAME="periodic-ci-redhat-developer-rhdh-main-e2e-ocp-helm-runtime-localization-nightly" ;;
+    11) JOB_NAME="periodic-ci-redhat-developer-rhdh-main-e2e-ocp-operator-runtime-nightly" ;;
+    12)
       read -r -p "Enter custom JOB_NAME: " JOB_NAME
       ;;
     *) JOB_NAME="pull-ci-redhat-developer-rhdh-main-e2e-ocp-helm" ;;
@@ -409,6 +413,11 @@ SKIP_TESTS="$SKIP_TESTS"
 EOF
   echo "Configuration saved to: $RUN_CONFIG_FILE"
   echo ""
+fi
+
+if [[ ( "$JOB_NAME" == *ocp*runtime*nightly* || "$JOB_NAME" == *ocp*helm*localization*nightly* ) && "$SKIP_TESTS" == "true" ]]; then
+  log::error "Runtime jobs deploy RHDH from Playwright. Omit -s or select 'Deploy and run tests' to run them."
+  exit 1
 fi
 
 # Verify image exists (only supported for quay.io)
