@@ -82,7 +82,6 @@
     "@backstage/frontend-defaults": "0.5.8",
     "@backstage/test-utils": "1.8.0",
     "@backstage/ui": "0.20.0",
-    "@red-hat-developer-hub/backstage-plugin-theme": "1.5.2",
     "@testing-library/jest-dom": "6.9.1",
     "@testing-library/react": "14.3.1",
     "@testing-library/user-event": "14.6.7",
