@@ -22,7 +22,7 @@ Accept flexible input formats from the user:
 
 - **PR URLs**: `https://github.com/redhat-developer/rhdh/pull/4537`
 - **PR numbers**: `4537`, `4418`, `4501`, `#4537`
-- **Prow job URLs**: Full URLs like `https://prow.ci.openshift.org/view/gs/test-platform-results/pr-logs/pull/redhat-developer_rhdh/4537/...`
+- **Prow job URLs**: Full URLs like `https://prow.ci.openshift.org/view/gs/test-platform-results-public/pr-logs/pull/redhat-developer_rhdh/4537/...`
 - **Natural language**: "check the last 5 failed PR checks", "analyze ocp-helm failures today"
 - **Keywords**: "all failed", "recent failures", "release-1.8 failures"
 
@@ -59,18 +59,18 @@ For each PR/job, construct the GCS URL and fetch the build log:
 
 **URL Pattern** (replace placeholders with actual values):
 ```
-https://storage.googleapis.com/test-platform-results/pr-logs/pull/redhat-developer_rhdh/{PR_NUMBER}/{JOB_NAME}/{BUILD_ID}/build-log.txt
+https://storage.googleapis.com/test-platform-results-public/pr-logs/pull/redhat-developer_rhdh/{PR_NUMBER}/{JOB_NAME}/{BUILD_ID}/build-log.txt
 
 Example:
-https://storage.googleapis.com/test-platform-results/pr-logs/pull/redhat-developer_rhdh/4537/pull-ci-redhat-developer-rhdh-release-1.8-e2e-ocp-helm/2042237810542383104/build-log.txt
+https://storage.googleapis.com/test-platform-results-public/pr-logs/pull/redhat-developer_rhdh/4537/pull-ci-redhat-developer-rhdh-release-1.8-e2e-ocp-helm/2042237810542383104/build-log.txt
 ```
 
 **How to find the BUILD_ID:**
 
 Option A: Extract from Prow job URL (if provided)
 ```
-https://prow.ci.openshift.org/view/gs/test-platform-results/pr-logs/pull/redhat-developer_rhdh/4537/pull-ci-redhat-developer-rhdh-release-1.8-e2e-ocp-helm/2041819081065107456/build-log.txt
-                                                                                                                                           ^^^^^^^^^^^^^^^^^^^^^
+https://prow.ci.openshift.org/view/gs/test-platform-results-public/pr-logs/pull/redhat-developer_rhdh/4537/pull-ci-redhat-developer-rhdh-release-1.8-e2e-ocp-helm/2041819081065107456/build-log.txt
+                                                                                                                                                                  ^^^^^^^^^^^^^^^^^^^
 ```
 
 Option B: Query Prow API for latest build ID
@@ -91,7 +91,7 @@ Option C: List directory to find latest build
 # Example: Set your PR number here
 PR_NUMBER=4537
 
-curl -s "https://gcsweb-ci.apps.ci.l2s4.p1.openshiftapps.com/gcs/test-platform-results/pr-logs/pull/redhat-developer_rhdh/$PR_NUMBER/" | \
+curl -s "https://gcs.ci.openshift.org/gcs/test-platform-results-public/pr-logs/pull/redhat-developer_rhdh/$PR_NUMBER/" | \
   grep -oE 'pull-ci-redhat-developer-rhdh[^"]+' | sort -u
 ```
 
@@ -103,7 +103,7 @@ JOB_NAME="pull-ci-redhat-developer-rhdh-release-1.8-e2e-ocp-helm"
 BUILD_ID="2042237810542383104"
 
 # Download full build log
-BUILD_LOG_URL="https://storage.googleapis.com/test-platform-results/pr-logs/pull/redhat-developer_rhdh/$PR_NUMBER/$JOB_NAME/$BUILD_ID/build-log.txt"
+BUILD_LOG_URL="https://storage.googleapis.com/test-platform-results-public/pr-logs/pull/redhat-developer_rhdh/$PR_NUMBER/$JOB_NAME/$BUILD_ID/build-log.txt"
 curl -s "$BUILD_LOG_URL" > /tmp/build-log-$PR_NUMBER.txt
 
 # Extract actual error messages (NOT summaries - show raw errors)
@@ -504,7 +504,7 @@ Most Common Failure: {FAILURE_TYPE} ({N} occurrences)
 
 **Monitor CI/CD Status**:
 - Monitor PR Check Status: https://prow.ci.openshift.org/?job=pull-ci-redhat-developer-rhdh-%2A-e2e%2A
-- Monitor PR Checks Queue: https://prow.ci.openshift.org/job-history/gs/test-platform-results/pr-logs/directory/pull-ci-redhat-developer-rhdh-main-e2e-ocp-helm
+- Monitor PR Checks Queue: https://prow.ci.openshift.org/job-history/gs/test-platform-results-public/pr-logs/directory/pull-ci-redhat-developer-rhdh-main-e2e-ocp-helm
 - Monitor Nightly Jobs: https://prow.ci.openshift.org/?type=periodic&job=periodic-ci-redhat-developer-rhdh-%2A-e2e-%2A
 
 **Documentation**:
@@ -560,7 +560,7 @@ Reference the CI Medic Guide for known patterns:
 
 ### Monitoring Links
 - **Monitor PR Check Status:** https://prow.ci.openshift.org/?job=pull-ci-redhat-developer-rhdh-%2A-e2e%2A
-- **Monitor PR Checks Queue:** https://prow.ci.openshift.org/job-history/gs/test-platform-results/pr-logs/directory/pull-ci-redhat-developer-rhdh-main-e2e-ocp-helm
+- **Monitor PR Checks Queue:** https://prow.ci.openshift.org/job-history/gs/test-platform-results-public/pr-logs/directory/pull-ci-redhat-developer-rhdh-main-e2e-ocp-helm
 - **Monitor Nightly Jobs:** https://prow.ci.openshift.org/?type=periodic&job=periodic-ci-redhat-developer-rhdh-%2A-e2e-%2A
 
 ### Documentation

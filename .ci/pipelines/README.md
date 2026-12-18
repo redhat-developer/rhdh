@@ -148,7 +148,7 @@ ephemeral cluster claimed by a CI job for investigation.
    .ci/pipelines/ocp-cluster-claim-login.sh
    ```
 2. Provide the Prow log URL when prompted, for example:
-   `https://prow.ci.openshift.org/view/gs/test-platform-results/logs/periodic-ci-redhat-developer-rhdh-main-e2e-ocp-helm-nightly/<BUILD_ID>`
+   `https://prow.ci.openshift.org/view/gs/test-platform-results-public/logs/periodic-ci-redhat-developer-rhdh-main-e2e-ocp-helm-nightly/<BUILD_ID>`
 3. The script will:
    - Validate the Prow URL and fetch its cluster claim before loading credentials.
    - Load cluster credentials through the `ephemeral-cluster-secrets.profile.json` Bitwarden

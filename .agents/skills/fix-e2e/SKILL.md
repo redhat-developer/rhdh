@@ -11,7 +11,7 @@ Autonomous workflow to investigate, reproduce, fix, and submit a PR for a failin
 
 `$ARGUMENTS` — A failure URL or ticket, optionally followed by `--no-qodo`:
 - **Prow URL**: `https://prow.ci.openshift.org/view/gs/...`
-- **Playwright report URL**: `https://gcsweb-ci.apps.ci.l2s4.p1.openshiftapps.com/.../index.html[#?testId=...]`
+- **Playwright report URL**: `https://gcs.ci.openshift.org/gcs/test-platform-results-public/.../index.html[#?testId=...]`
 - **Jira ticket ID**: `RHIDP-XXXX`
 - **Jira URL**: `https://redhat.atlassian.net/browse/RHIDP-XXXX`
 
