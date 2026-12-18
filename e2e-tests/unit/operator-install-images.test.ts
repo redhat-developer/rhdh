@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,24 +14,37 @@ const bundlePath = bundleRef(bundleDigest);
 let root: string;
 
 function writeExecutable(name: string, body: string) {
-  writeFileSync(join(root, "bin", name), `#!/bin/bash\n${body}`, { mode: 0o700 });
+  writeFileSync(join(root, "bin", name), `#!/bin/bash\n${body}`, {
+    mode: 0o700,
+  });
 }
+
+const installedCsv = "rhdh-operator.v2.1.1";
 
 type InstallPlan = {
   name: string;
   phase: string;
   created: string;
   bundle: string;
+  csvs?: string[];
+  lookups?: { identifier: string; path: string }[];
 };
 
 function writeInstallPlans(plans: InstallPlan[]) {
   writeFileSync(
     join(root, "installplan.json"),
     JSON.stringify({
-      items: plans.map((plan) => ({
-        metadata: { name: plan.name, creationTimestamp: plan.created },
-        status: { phase: plan.phase, bundleLookups: [{ path: plan.bundle }] },
-      })),
+      items: plans.map((plan) => {
+        const csvs = plan.csvs ?? [installedCsv];
+        return {
+          metadata: { name: plan.name, creationTimestamp: plan.created },
+          spec: { clusterServiceVersionNames: csvs },
+          status: {
+            phase: plan.phase,
+            bundleLookups: plan.lookups ?? [{ identifier: csvs[0], path: plan.bundle }],
+          },
+        };
+      }),
     }),
   );
 }
@@ -41,7 +54,12 @@ beforeEach(() => {
   mkdirSync(join(root, "bin"));
   writeFileSync(
     join(root, "installer.log"),
-    "[INFO] Probing\n[INFO] Using IIB from image quay.io/rhdh/iib:2.1-v4.18\n",
+    [
+      "[INFO] Probing",
+      "[INFO] Using IIB from image quay.io/rhdh/iib:2.1-v4.18",
+      "Resolved IIB image quay.io/rhdh/iib:2.1-v4.18@sha256:iib",
+      "",
+    ].join("\n"),
   );
   writeFileSync(
     join(root, "csv.json"),
@@ -80,6 +98,7 @@ beforeEach(() => {
       phase: "Complete",
       created: "2026-12-01T10:00:00Z",
       bundle: "quay.io/rhdh/other-bundle@sha256:other",
+      csvs: ["other-operator.v1.0.0"],
     },
     {
       name: "install-rhdh",
@@ -92,15 +111,23 @@ beforeEach(() => {
     "oc",
     `case "$*" in
   "get clusterextension rhdh") [[ -f "$STATE/olm-v1" ]] && exit 0 || exit 1 ;;
-  "get csv -n showcase -o name")
-    [[ -f "$STATE/no-csv" ]] && exit 1
-    echo "clusterserviceversion.operators.coreos.com/rhdh-operator.v2.1.1"
+  "get subscriptions.operators.coreos.com rhdh -n showcase -o jsonpath={.status.installedCSV}")
+    [[ -f "$STATE/no-csv" ]] && exit 0
+    # csv-delay holds how many more lookups report no installed CSV yet.
+    if [[ -f "$STATE/csv-delay" ]]; then
+      delay=$(< "$STATE/csv-delay")
+      if ((delay > 0)); then
+        echo $((delay - 1)) > "$STATE/csv-delay"
+        exit 0
+      fi
+    fi
+    printf 'rhdh-operator.v2.1.1'
     ;;
   "get clusterserviceversion.operators.coreos.com/rhdh-operator.v2.1.1 -n showcase -o json")
     cat "$STATE/csv.json"
     ;;
-  "get installplan -n showcase -o json")
-    [[ -f "$STATE/no-csv" ]] && echo '{"items":[]}' || cat "$STATE/installplan.json"
+  "get installplans.operators.coreos.com -n showcase -o json")
+    cat "$STATE/installplan.json"
     ;;
   *)
     echo "unexpected oc call: $*" >&2
@@ -111,13 +138,15 @@ esac
   );
   writeExecutable(
     "skopeo",
-    `if [[ "$1" == "inspect" ]]; then
+    `echo "$*" >> "$STATE/skopeo-calls"
+if [[ " $* " == *" inspect "* ]]; then
   echo "sha256:iib"
   exit 0
 fi
 exit 1
 `,
   );
+  writeExecutable("sleep", "exit 0\n");
 });
 
 afterEach(() => {
@@ -189,8 +218,11 @@ describe("operator install image log", () => {
     expect(result.stderr).toMatch(/^\[\d{4}-\d{2}-\d{2}T[\d:]+Z\] ℹ RHDH operator install: csv=/mu);
   });
 
-  it("reports the bare IIB tag when its digest cannot be resolved", () => {
-    writeExecutable("skopeo", "exit 1\n");
+  it("reports the bare IIB tag when its digest was not resolved during the install", () => {
+    writeFileSync(
+      join(root, "installer.log"),
+      "[INFO] Using IIB from image quay.io/rhdh/iib:2.1-v4.18\n",
+    );
 
     const result = bash(`log_operator_install_images showcase "$STATE/installer.log"`);
 
@@ -198,10 +230,38 @@ describe("operator install image log", () => {
     expect(reportedImages(result.stderr)).toContain(
       "RHDH operator install: iib=quay.io/rhdh/iib:2.1-v4.18",
     );
-    expect(result.stderr).toContain("Could not resolve the digest of IIB image");
+    expect(result.stderr).toContain("was not resolved during the install");
   });
 
-  it("does not append a second digest to an IIB reference that already has one", () => {
+  it("never resolves the IIB digest after the install", () => {
+    writeFileSync(
+      join(root, "installer.log"),
+      "[INFO] Using IIB from image quay.io/rhdh/iib:2.1-v4.18\n",
+    );
+
+    bash(`log_operator_install_images showcase "$STATE/installer.log"`);
+
+    expect(existsSync(join(root, "skopeo-calls"))).toBe(false);
+  });
+
+  it("ignores a resolved digest that belongs to another IIB reference", () => {
+    writeFileSync(
+      join(root, "installer.log"),
+      [
+        "[INFO] Using IIB from image quay.io/rhdh/iib:2.1-v4.18",
+        "Resolved IIB image quay.io/rhdh/iib:2.1-v4.180@sha256:other",
+        "",
+      ].join("\n"),
+    );
+
+    const result = bash(`log_operator_install_images showcase "$STATE/installer.log"`);
+
+    expect(reportedImages(result.stderr)).toContain(
+      "RHDH operator install: iib=quay.io/rhdh/iib:2.1-v4.18",
+    );
+  });
+
+  it("reports an IIB reference that already has a digest as is", () => {
     writeFileSync(
       join(root, "installer.log"),
       "[INFO] Using IIB from image quay.io/rhdh/iib@sha256:already\n",
@@ -212,6 +272,7 @@ describe("operator install image log", () => {
     expect(reportedImages(result.stderr)).toContain(
       "RHDH operator install: iib=quay.io/rhdh/iib@sha256:already",
     );
+    expect(result.stderr).not.toContain("was not resolved");
   });
 
   it("reports unknown instead of failing when nothing can be determined", () => {
@@ -227,6 +288,17 @@ describe("operator install image log", () => {
       "RHDH operator install: bundle=unknown",
       "RHDH operator install: iib=unknown",
     ]);
+    expect(result.stderr).toContain("reports no installed CSV");
+  });
+
+  it("waits for the Subscription to report its installed CSV", () => {
+    writeFileSync(join(root, "csv-delay"), "3");
+
+    const result = bash(`log_operator_install_images showcase "$STATE/installer.log"`);
+
+    expect(result.status).toBe(0);
+    expect(reportedImages(result.stderr)).toEqual(expectedLines);
+    expect(result.stderr).toContain("Waiting up to 150s for Subscription 'rhdh'");
   });
 
   it("reports nothing for an OLM v1 install", () => {
@@ -280,6 +352,83 @@ describe("operator install image log", () => {
     );
   });
 
+  it("reports bundle=unknown when no completed install plan lists the installed CSV", () => {
+    writeInstallPlans([
+      {
+        name: "install-pending",
+        phase: "Installing",
+        created: "2026-12-01T10:00:00Z",
+        bundle: bundleRef("b".repeat(64)),
+      },
+    ]);
+
+    const result = bash(`log_operator_install_images showcase "$STATE/installer.log"`);
+
+    expect(reportedImages(result.stderr)).toContain("RHDH operator install: bundle=unknown");
+  });
+
+  it("ignores a newer completed install plan for another CSV", () => {
+    writeInstallPlans([
+      {
+        name: "install-rhdh",
+        phase: "Complete",
+        created: "2026-12-01T10:00:00Z",
+        bundle: bundlePath,
+      },
+      {
+        name: "install-older-build",
+        phase: "Complete",
+        created: "2026-12-01T11:00:00Z",
+        bundle: bundleRef("f".repeat(64)),
+        csvs: ["rhdh-operator.v2.1.0"],
+      },
+    ]);
+
+    const result = bash(`log_operator_install_images showcase "$STATE/installer.log"`);
+
+    expect(reportedImages(result.stderr)).toContain(
+      `RHDH operator install: bundle=quay.io/rhdh/rhdh-operator-bundle@sha256:${bundleDigest}`,
+    );
+  });
+
+  it("reports bundle=unknown when the only completed install plan is for another CSV", () => {
+    writeInstallPlans([
+      {
+        name: "install-older-build",
+        phase: "Complete",
+        created: "2026-12-01T10:00:00Z",
+        bundle: bundleRef("f".repeat(64)),
+        csvs: ["rhdh-operator.v2.1.0"],
+      },
+    ]);
+
+    const result = bash(`log_operator_install_images showcase "$STATE/installer.log"`);
+
+    expect(reportedImages(result.stderr)).toContain("RHDH operator install: bundle=unknown");
+  });
+
+  it("reports the installed CSV's bundle from a plan that resolves several CSVs", () => {
+    writeInstallPlans([
+      {
+        name: "install-upgrade",
+        phase: "Complete",
+        created: "2026-12-01T10:00:00Z",
+        bundle: "",
+        csvs: ["rhdh-operator.v2.1.0", installedCsv],
+        lookups: [
+          { identifier: installedCsv, path: bundlePath },
+          { identifier: "rhdh-operator.v2.1.0", path: bundleRef("f".repeat(64)) },
+        ],
+      },
+    ]);
+
+    const result = bash(`log_operator_install_images showcase "$STATE/installer.log"`);
+
+    expect(reportedImages(result.stderr)).toContain(
+      `RHDH operator install: bundle=quay.io/rhdh/rhdh-operator-bundle@sha256:${bundleDigest}`,
+    );
+  });
+
   it("reports the newest completed install plan", () => {
     const newestDigest = "d".repeat(64);
     writeInstallPlans([
@@ -330,9 +479,77 @@ cat "$log_file"
     expect(result.stdout).toContain("Using IIB from image quay.io/rhdh/iib:next-v4.21");
   });
 
+  it("records the IIB digest right after the installer names the IIB", () => {
+    const installer = join(root, "installer.sh");
+    writeFileSync(
+      installer,
+      [
+        "#!/bin/bash",
+        'echo "[INFO] Using IIB from image quay.io/rhdh/iib:next-v4.21"',
+        'echo "[INFO] Installing"',
+        "printf 'no trailing newline'",
+        "",
+      ].join("\n"),
+      { mode: 0o700 },
+    );
+    // A lookup that reads stdin must not swallow the rest of the installer output.
+    writeExecutable("skopeo", 'cat > /dev/null\necho "sha256:iib"\n');
+
+    const result = bash(`
+_run_catalog_source_installer "$STATE/wrapper.log" "$STATE/installer.sh" > /dev/null
+cat "$STATE/wrapper.log"
+`);
+
+    expect(result.status).toBe(0);
+    expect(result.stdout.split("\n")).toEqual([
+      "[INFO] Using IIB from image quay.io/rhdh/iib:next-v4.21",
+      "Resolved IIB image quay.io/rhdh/iib:next-v4.21@sha256:iib",
+      "[INFO] Installing",
+      "no trailing newline",
+      "",
+    ]);
+  });
+
+  it.each([
+    ["fails", "exit 1\n"],
+    ["prints no digest", 'echo "time=error msg=unauthorized"\n'],
+  ])("adds no digest line when the IIB lookup %s", (_case, skopeo) => {
+    const installer = join(root, "installer.sh");
+    writeFileSync(
+      installer,
+      '#!/bin/bash\necho "[INFO] Using IIB from image quay.io/rhdh/iib:next-v4.21"\n',
+      { mode: 0o700 },
+    );
+    writeExecutable("skopeo", skopeo);
+
+    const result = bash(`
+_run_catalog_source_installer "$STATE/wrapper.log" "$STATE/installer.sh" > /dev/null
+cat "$STATE/wrapper.log"
+`);
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).not.toContain("Resolved IIB image");
+  });
+
+  it("does not look up an IIB reference that already has a digest", () => {
+    const installer = join(root, "installer.sh");
+    writeFileSync(
+      installer,
+      '#!/bin/bash\necho "[INFO] Using IIB from image quay.io/rhdh/iib@sha256:already"\n',
+      { mode: 0o700 },
+    );
+
+    const result = bash(`_run_catalog_source_installer "$STATE/wrapper.log" "$STATE/installer.sh"`);
+
+    expect(result.status).toBe(0);
+    expect(existsSync(join(root, "skopeo-calls"))).toBe(false);
+  });
+
   it("propagates a failing installer so the retry can act on it", () => {
     const installer = join(root, "failing.sh");
-    writeFileSync(installer, '#!/bin/bash\necho "[ERROR] boom"\nexit 7\n', { mode: 0o700 });
+    writeFileSync(installer, '#!/bin/bash\necho "[ERROR] boom"\nexit 7\n', {
+      mode: 0o700,
+    });
 
     const result = bash(`
 rc=0
@@ -348,7 +565,9 @@ printf 'rc=%s\\n' "$rc"
 
   it("does not fail the install when only tee fails", () => {
     const installer = join(root, "ok.sh");
-    writeFileSync(installer, '#!/bin/bash\necho "[INFO] installed"\n', { mode: 0o700 });
+    writeFileSync(installer, '#!/bin/bash\necho "[INFO] installed"\n', {
+      mode: 0o700,
+    });
     writeExecutable("tee", "cat\nexit 1\n");
 
     const result = bash(`
