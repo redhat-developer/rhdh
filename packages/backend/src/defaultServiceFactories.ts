@@ -20,8 +20,8 @@ import { rootHealthServiceFactory } from '@backstage/backend-defaults/rootHealth
 import { rootHttpRouterServiceFactory } from '@backstage/backend-defaults/rootHttpRouter';
 import { rootLifecycleServiceFactory } from '@backstage/backend-defaults/rootLifecycle';
 import {
+  DefaultRootLoggerService,
   rootLoggerServiceFactory,
-  WinstonLogger,
 } from '@backstage/backend-defaults/rootLogger';
 import { rootSystemMetadataServiceFactory } from '@backstage/backend-defaults/rootSystemMetadata';
 import { schedulerServiceFactory } from '@backstage/backend-defaults/scheduler';
@@ -104,7 +104,7 @@ export function isCoreServiceOverrideEnabled(serviceId: string): boolean {
 export const getDefaultServiceFactories = ({
   logger,
 }: {
-  logger: WinstonLogger;
+  logger: DefaultRootLoggerService;
 }) => {
   return DEFAULT_SERVICE_FACTORIES.filter(serviceFactory => {
     if (!isCoreServiceOverrideEnabled(serviceFactory.service.id)) {
