@@ -193,7 +193,10 @@ export default defineConfig({
     {
       name: PW_PROJECT.SHOWCASE_OPERATOR_RBAC,
       dependencies: [PW_PROJECT.SMOKE_TEST],
-      testMatch: ["**/playwright/e2e/**/*-rbac.spec.ts"],
+      testMatch: [
+        "**/playwright/e2e/**/*-rbac.spec.ts",
+        "**/playwright/e2e/external-database/verify-tls-config-with-external-postgres.spec.ts",
+      ],
     },
     {
       name: PW_PROJECT.SHOWCASE_RUNTIME,

@@ -74,7 +74,7 @@ appConfig:
         user: ${POSTGRES_USER}
         password: ${POSTGRES_PASSWORD}
         ssl:
-          rejectUnauthorized: true,
+          rejectUnauthorized: true
           ca:
             $file: /opt/app-root/src/postgres-ca.pem
           key:
@@ -131,6 +131,7 @@ extraEnv:
   # disable telemetry in CI
   - name: SEGMENT_TEST_MODE
     value: "true"
+  # Keycloak is reached through a Route signed by the untrusted cluster ingress CA
   - name: NODE_TLS_REJECT_UNAUTHORIZED
     value: "0"
   - name: NODE_ENV

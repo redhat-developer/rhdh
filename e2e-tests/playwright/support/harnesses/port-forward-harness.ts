@@ -43,3 +43,24 @@ export class PortForwardHarness {
     this.session = null;
   }
 }
+
+/**
+ * Port-forward to `resource` (e.g. "svc/redis") in `namespace`. Logs in with the CI cluster
+ * token first, so `oc` targets the cluster the job deployed to rather than a local context.
+ */
+export function ocPortForward(
+  namespace: string,
+  resource: string,
+  localPort: number,
+  remotePort: number,
+): PortForwardHarness {
+  return new PortForwardHarness(
+    {
+      shellCommand: `
+        oc login --token="${process.env.K8S_CLUSTER_TOKEN}" --server="${process.env.K8S_CLUSTER_URL}" --insecure-skip-tls-verify=true &&
+        exec oc port-forward ${resource} ${localPort}:${remotePort} --namespace="${namespace}"
+      `,
+    },
+    { readyPattern: /Forwarding from/u, readyTimeoutMs: 60_000 },
+  );
+}

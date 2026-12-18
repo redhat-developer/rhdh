@@ -4,7 +4,7 @@
  * For TLS (NIST SP 800-52 Rev. 2):
  *   - Protocols: TLS 1.2 and 1.3 only.
  *   - Ciphers: AES-GCM (this spec allows only these). Not allowed: ChaCha20, RC4, 3DES.
- *   - Key exchange: ECDHE on P-256/P-384/P-521. Not allowed: X25519.
+ *   - Key exchange: ECDHE on P-256/P-384/P-521. See FIPS_GROUPS below for RHEL hybrid groups.
  *   - Certificates: ECDSA P-256+ or RSA 2048+, signed with SHA-256 or stronger.
  * On a FIPS OpenShift cluster, only images whose crypto library honours the kernel FIPS flag
  * (RHEL/UBI with system OpenSSL) run in FIPS mode, so each component is checked here.
@@ -17,13 +17,14 @@ import { test, expect } from "@support/coverage/test";
 import Redis from "ioredis";
 import { Client } from "pg";
 
-import { PortForwardHarness } from "../support/harnesses/port-forward-harness";
-import { base64Decode } from "../utils/helper";
+import { ocPortForward, PortForwardHarness } from "../support/harnesses/port-forward-harness";
+import { BACKSTAGE_BACKEND_CONTAINER, KubeClient } from "../utils/kube-client";
 import {
-  BACKSTAGE_BACKEND_CONTAINER,
-  getRhdhDeploymentName,
-  KubeClient,
-} from "../utils/kube-client";
+  createExternalPostgresClient,
+  EXTERNAL_POSTGRES_PORT,
+  EXTERNAL_POSTGRES_SERVICE,
+  probeRhdhPostgresTls,
+} from "../utils/postgres-connection";
 
 // FIPS 140-3 allow-list (OpenSSL names): TLS 1.2/1.3 with AES-GCM only.
 const FIPS_PROTOCOLS = ["TLSv1.2", "TLSv1.3"];
@@ -35,21 +36,22 @@ const FIPS_CIPHERS = [
   "ECDHE-RSA-AES128-GCM-SHA256",
   "ECDHE-RSA-AES256-GCM-SHA384",
 ];
+// ECDHE and hybrid groups accepted for this RHEL FIPS-mode test:
+// - NIST SP 800-186, Table 2, lists P-256/P-384/P-521 for EC key establishment:
+//   https://doi.org/10.6028/NIST.SP.800-186
+// - RHEL supports the P-256 and P-384 hybrids in FIPS mode, with ML-KEM from the default
+//   provider. Negotiating one does not establish FIPS 140-3 validation of the ML-KEM operation:
+//   https://access.redhat.com/kb/7119430
+const FIPS_GROUPS = [
+  "prime256v1",
+  "secp384r1",
+  "secp521r1",
+  "SecP256r1MLKEM768",
+  "SecP384r1MLKEM1024",
+];
 
 const POSTGRES_LOCAL_PORT = 15_432;
 const REDIS_LOCAL_PORT = 16_379;
-
-function portForward(ns: string, resource: string, localPort: number, remotePort: number) {
-  return new PortForwardHarness(
-    {
-      shellCommand: `
-        oc login --token="${process.env.K8S_CLUSTER_TOKEN}" --server="${process.env.K8S_CLUSTER_URL}" --insecure-skip-tls-verify=true &&
-        exec oc port-forward ${resource} ${localPort}:${remotePort} --namespace="${ns}"
-      `,
-    },
-    { readyPattern: /Forwarding from/u, readyTimeoutMs: 60_000 },
-  );
-}
 
 test.describe("FIPS Compliance Validation", () => {
   test.beforeAll(({}, testInfo) => {
@@ -265,56 +267,24 @@ test.describe("FIPS: RHDH, PostgreSQL and Redis", () => {
   let pgConnected = false;
   let redisCa: Buffer;
 
-  async function rhdhPod(): Promise<{ name: string; ip: string }> {
-    const deployment = await kubeClient.appsApi.readNamespacedDeployment(
-      getRhdhDeploymentName(),
-      namespace,
-    );
-    const labelSelector = Object.entries(deployment.body.spec?.selector.matchLabels ?? {})
-      .map(([key, value]) => `${key}=${value}`)
-      .join(",");
-    const pods = await kubeClient.coreV1Api.listNamespacedPod(
-      namespace,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      labelSelector,
-    );
-    const pod = pods.body.items.find((p) => p.status?.phase === "Running");
-    if (pod?.metadata?.name === undefined || pod.status?.podIP === undefined) {
-      throw new Error(`No running RHDH pod for selector "${labelSelector}"`);
-    }
-    return { name: pod.metadata.name, ip: pod.status.podIP };
-  }
-
   test.beforeAll(async ({}, testInfo) => {
     testInfo.annotations.push({ type: "component", description: "fips" });
 
     // NODE_EXTRA_CA_CERTS is set by the FIPS job: FIPS CA (signs the Redis cert) + PostgreSQL CA.
     redisCa = fs.readFileSync(process.env.NODE_EXTRA_CA_CERTS ?? "");
 
-    pgPortForward = portForward(
+    pgPortForward = ocPortForward(
       pgNamespace,
-      "svc/postgress-external-db-primary",
+      `svc/${EXTERNAL_POSTGRES_SERVICE}`,
       POSTGRES_LOCAL_PORT,
-      5432,
+      EXTERNAL_POSTGRES_PORT,
     );
-    redisPortForward = portForward(namespace, "svc/redis", REDIS_LOCAL_PORT, 6379);
+    redisPortForward = ocPortForward(namespace, "svc/redis", REDIS_LOCAL_PORT, 6379);
     await pgPortForward.start();
     await redisPortForward.start();
 
     // Same credentials RHDH uses.
-    const secret = await kubeClient.getSecret("postgres-cred", namespace);
-    pg = new Client({
-      host: "localhost",
-      port: POSTGRES_LOCAL_PORT,
-      database: "postgres",
-      user: base64Decode(secret.body.data?.POSTGRES_USER ?? ""),
-      password: base64Decode(secret.body.data?.POSTGRES_PASSWORD ?? ""),
-      // The test's own connection is not under test.
-      ssl: { rejectUnauthorized: false },
-    });
+    pg = await createExternalPostgresClient(kubeClient, namespace, POSTGRES_LOCAL_PORT);
     await pg.connect();
     pgConnected = true;
   });
@@ -329,9 +299,9 @@ test.describe("FIPS: RHDH, PostgreSQL and Redis", () => {
     }
   });
 
-  // Proves RHDH runs in FIPS mode: all its crypto, TLS included, is restricted to FIPS algorithms.
+  // Checks that Node.js in the RHDH backend reports FIPS mode.
   test("RHDH backend runs in FIPS mode", async () => {
-    const pod = await rhdhPod();
+    const pod = await kubeClient.findRhdhPod(namespace);
     const { stdout } = await kubeClient.execPodCommand(
       pod.name,
       namespace,
@@ -365,6 +335,19 @@ test.describe("FIPS: RHDH, PostgreSQL and Redis", () => {
       expect(FIPS_PROTOCOLS).toContain(row.version);
       expect(FIPS_CIPHERS).toContain(row.cipher);
     }
+  });
+
+  test("RHDH connection to PostgreSQL negotiates an allowed key exchange group in FIPS mode", async () => {
+    const pod = await kubeClient.findRhdhPod(namespace);
+    // Runs in the RHDH container: RHDH's own Node/OpenSSL and `pg` driver.
+    const result = await probeRhdhPostgresTls(kubeClient, namespace, pod.name);
+    const message = JSON.stringify(result);
+    console.log(`[FIPS] RHDH -> PostgreSQL: ${message}`);
+
+    expect(result.error, message).toBeUndefined();
+    expect(FIPS_PROTOCOLS, message).toContain(result.protocol);
+    expect(FIPS_CIPHERS, message).toContain(result.cipher);
+    expect(FIPS_GROUPS, message).toContain(result.keyExchange?.name);
   });
 
   // Checks the environment: the Redis server runs in FIPS mode.
@@ -406,7 +389,7 @@ test.describe("FIPS: RHDH, PostgreSQL and Redis", () => {
 
   // Proves RHDH actually uses Redis. Redis only accepts TLS, so this connection is encrypted.
   test("RHDH is connected to Redis", async () => {
-    const pod = await rhdhPod();
+    const pod = await kubeClient.findRhdhPod(namespace);
     const redis = new Redis(redisUrl, { tls: { ca: redisCa, servername: "redis" } });
 
     try {
@@ -420,7 +403,7 @@ test.describe("FIPS: RHDH, PostgreSQL and Redis", () => {
 
   // Proves the TLS RHDH negotiates with Redis uses FIPS-approved algorithms.
   test("RHDH connection to Redis uses FIPS-approved TLS", async () => {
-    const pod = await rhdhPod();
+    const pod = await kubeClient.findRhdhPod(namespace);
     // Runs in the RHDH container: RHDH's own Node/OpenSSL and the Redis CA it mounts.
     const script = `
       const s = require("tls").connect(
