@@ -275,7 +275,7 @@ RUN rm -rf \
 
 # Stage 5 - Build the runner image
 # https://registry.access.redhat.com/ubi9/nodejs-24-minimal
-FROM registry.access.redhat.com/ubi9/nodejs-24-minimal:9.9-1797462801@sha256:8f7c05b9be5437a1531a8aa4610c4dc6019d25a1ed082960419a91364492c6da AS runner
+FROM registry.access.redhat.com/ubi9/nodejs-24-minimal:9.9-1797544331@sha256:5785218bfa0dbaf6e09bf1f3962ec347fb30907ae1dfd8482832328623cc5e54 AS runner
 USER 0
 
 ENV EXTERNAL_SOURCE_NESTED=.
