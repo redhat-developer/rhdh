@@ -1,8 +1,8 @@
 # Extend Fullsend's code agent with the RHDH Backstage upgrade workflow.
-# Based on the working rhdh-parasol/rhdh harness (Fullsend v0.43.0).
-base: https://raw.githubusercontent.com/fullsend-ai/agents/dc7c805632ebb6b79a4b0890ef6da17fe8fc539d/harness/code.yaml#sha256=6493021f96431dc55b330d553c543b3c8463a1987c8f62e911b37286cadd855c
+# Keep this base paired with the Fullsend v0.57.1 workflow pin.
+base: https://raw.githubusercontent.com/fullsend-ai/agents/ea29de9bb8b1729b04c0597b48a5c7aae62deb71/harness/code.yaml#sha256=cfa49d4677cc4d6544fcf878e05b0f95620bbb62907289dbc5a22681a7679976
 skills:
-  - https://github.com/redhat-developer/rhdh-skills/tree/37a767651fea1317cf64a2849a2fd2c163620ec0/skills/plugins/rhdh-backstage-upgrade#sha256=96b158fdf11d61bdfb4d4e30a76fb6b1319af96a1ebc2f91204a92609155f09f
+  - https://github.com/redhat-developer/rhdh-skills/tree/958d7fedad44e283cafeb2935be2167266110a2a/skills/plugins/rhdh-backstage-upgrade#sha256=62bc52f1d8089a623570986155fab86bd990caa301a04de7acb08a2f165c329c
 allowed_remote_resources:
   - https://raw.githubusercontent.com/fullsend-ai/agents/
   - https://github.com/redhat-developer/rhdh-skills/

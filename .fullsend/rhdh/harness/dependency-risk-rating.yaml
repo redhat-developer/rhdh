@@ -3,7 +3,7 @@
 agent: rhdh/agents/dependency-risk-rating.md
 model: claude-sonnet-5-5
 # Keep in step with the reusable-dispatch ref in .github/workflows/fullsend.yaml.
-image: ghcr.io/fullsend-ai/fullsend-code:0.43.0
+image: ghcr.io/fullsend-ai/fullsend-code:0.57.1
 policy: rhdh/policies/dependency-risk-rating.yaml
 
 # No `providers:` — the fullsend-vertex-ai type is unsupported in per-repo
