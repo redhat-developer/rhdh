@@ -213,7 +213,7 @@ EOF
     -out "${out_dir}/tls.crt" || return 1
 }
 
-# Deploy the external PostgreSQL (registry.redhat.io/rhel9/postgresql-18) with TLS
+# Deploy the external PostgreSQL (registry.redhat.io/rhel10/postgresql-18) with TLS
 # in NAME_SPACE_POSTGRES_DB and create the connection secrets in the given project.
 configure_external_postgres_db() {
   local project=$1

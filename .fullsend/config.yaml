@@ -17,6 +17,8 @@ agents:
       source: rhdh/harness/cve-review.yaml
     - name: dependency-risk-rating
       source: rhdh/harness/dependency-risk-rating.yaml
+    - name: cve-bump
+      source: rhdh/harness/cve-bump.yaml
 allowed_remote_resources:
     - https://raw.githubusercontent.com/fullsend-ai/fullsend/
     - https://raw.githubusercontent.com/fullsend-ai/agents/

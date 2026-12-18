@@ -1,0 +1,10 @@
+# Operator RBAC only: app-config-rhdh-rbac.yaml is shared with the AKS/EKS/GKE
+# operator jobs, which keep the local database. An explicit ssl object overrides
+# PGSSLMODE=require and NODE_TLS_REJECT_UNAUTHORIZED=0 (set for Keycloak).
+backend:
+  database:
+    connection:
+      ssl:
+        rejectUnauthorized: true
+        ca:
+          $file: /opt/app-root/src/postgres-crt.pem

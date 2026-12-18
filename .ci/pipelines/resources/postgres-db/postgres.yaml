@@ -12,8 +12,11 @@ data:
     ssl = on
     ssl_cert_file = '/opt/app-root/src/certs/tls.crt'
     ssl_key_file = '/opt/app-root/src/certs/tls.key'
-    # The PostgreSQL 18 default (X25519:prime256v1) is not FIPS-approved
-    ssl_groups = 'prime256v1'
+    # Hybrid ML-KEM first for post-quantum key exchange; the leading ? makes
+    # OpenSSL skip a group it cannot provide (e.g. X25519 in FIPS mode), so
+    # FIPS clusters fall back to SecP256r1MLKEM768 or prime256v1.
+    # Needs OpenSSL >= 3.5 (rhel10 image); with older OpenSSL the server fails to start.
+    ssl_groups = '?X25519MLKEM768:?SecP256r1MLKEM768:prime256v1'
     hba_file = '/opt/app-root/src/postgresql-cfg/pg_hba.rules'
   # Replaces the image-generated pg_hba.conf instead of rewriting it, so the
   # TLS-only rules do not depend on the image's authentication defaults.
@@ -82,7 +85,7 @@ spec:
         # PostgreSQL refuses a private key that is readable by others, so copy
         # the certificates to a volume owned by the container user.
         - name: copy-certs
-          image: registry.redhat.io/rhel9/postgresql-18:latest
+          image: registry.redhat.io/rhel10/postgresql-18:latest
           command:
             - /bin/sh
             - -c
@@ -107,7 +110,7 @@ spec:
               mountPath: /certs
       containers:
         - name: postgres
-          image: registry.redhat.io/rhel9/postgresql-18:latest
+          image: registry.redhat.io/rhel10/postgresql-18:latest
           ports:
             - name: postgres
               containerPort: 5432

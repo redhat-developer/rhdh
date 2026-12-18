@@ -20,7 +20,7 @@ import { writeSecretStream } from "@red-hat-developer-hub/e2e-test-utils/secrets
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const prow = "https://prow.ci.openshift.org/view/gs/test-platform-results/logs/test-job/123";
+const prow = "https://prow.ci.openshift.org/view/gs/test-platform-results-public/logs/test-job/123";
 const runArgs = ["-R", "example.com", "-r", "rhdh", "-t", "test", "-s"];
 const eksJob = "periodic-ci-redhat-developer-rhdh-main-e2e-eks-helm-nightly";
 let root: string;

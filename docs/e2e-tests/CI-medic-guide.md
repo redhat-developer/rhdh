@@ -213,7 +213,7 @@ While a PR check is running, you can monitor its live progress, logs, and system
 
 1. Open the Prow job page for the PR check (e.g., from the GitHub PR status check "Details" link). The URL looks like:
    ```
-   https://prow.ci.openshift.org/view/gs/test-platform-results/pr-logs/pull/redhat-developer_rhdh/{PR_NUMBER}/{JOB_NAME}/{BUILD_ID}
+   https://prow.ci.openshift.org/view/gs/test-platform-results-public/pr-logs/pull/redhat-developer_rhdh/{PR_NUMBER}/{JOB_NAME}/{BUILD_ID}
    ```
 2. In the **build log**, look for a line near the top like:
    ```
@@ -737,7 +737,7 @@ Do not use this workflow for overlay jobs (`rhdh-plugin-export-overlays`). The A
 | Link | Description |
 |------|-------------|
 | [Overlay nightly jobs](https://prow.ci.openshift.org/?type=periodic&job=periodic-ci-redhat-developer-rhdh-plugin-export-overlays-*-e2e-*) | Overlay periodic jobs |
-| [Overlay nightly history (main Helm)](https://prow.ci.openshift.org/job-history/gs/test-platform-results/logs/periodic-ci-redhat-developer-rhdh-plugin-export-overlays-main-e2e-ocp-helm-nightly) | Historical overlay Helm nightlies on main |
+| [Overlay nightly history (main Helm)](https://prow.ci.openshift.org/job-history/gs/test-platform-results-public/logs/periodic-ci-redhat-developer-rhdh-plugin-export-overlays-main-e2e-ocp-helm-nightly) | Historical overlay Helm nightlies on main |
 | [Configured overlay jobs](https://prow.ci.openshift.org/configured-jobs/redhat-developer/rhdh-plugin-export-overlays) | All configured jobs for the overlay repo |
 | [`[fullsend] E2E` issues](https://github.com/redhat-developer/rhdh-plugin-export-overlays/issues?q=is%3Aissue+%5Bfullsend%5D+E2E) | Trigger issues and per-failure issues |
 | [PRs by `fullsend-ai-coder`](https://github.com/redhat-developer/rhdh-plugin-export-overlays/pulls?q=author%3Aapp%2Ffullsend-ai-coder) | Auto-opened test-fix and skip PRs |
@@ -752,14 +752,14 @@ Do not use this workflow for overlay jobs (`rhdh-plugin-export-overlays`). The A
 | [Nightly Jobs (all branches)](https://prow.ci.openshift.org/?type=periodic&job=periodic-ci-redhat-developer-rhdh-*-e2e-*) | All nightly jobs across branches |
 | [PR Check Jobs](https://prow.ci.openshift.org/?type=presubmit&job=pull-ci-redhat-developer-rhdh-*-e2e-*) | PR presubmit jobs |
 | [Configured Jobs](https://prow.ci.openshift.org/configured-jobs/redhat-developer/rhdh) | All configured jobs for the repo |
-| [Job History (example)](https://prow.ci.openshift.org/job-history/gs/test-platform-results/logs/periodic-ci-redhat-developer-rhdh-main-e2e-ocp-helm-nightly) | Historical runs for a specific job |
+| [Job History (example)](https://prow.ci.openshift.org/job-history/gs/test-platform-results-public/logs/periodic-ci-redhat-developer-rhdh-main-e2e-ocp-helm-nightly) | Historical runs for a specific job |
 
 ### Accessing Artifacts Directly
 
 Artifacts are stored in GCS. You can browse them via:
 
 - **Spyglass** (Prow UI): Click on a job run, then navigate the artifacts tree
-- **GCS Web**: `https://gcsweb-ci.apps.ci.l2s4.p1.openshiftapps.com/gcs/test-platform-results/logs/{JOB_NAME}/{BUILD_ID}/`
+- **GCS Web**: `https://gcs.ci.openshift.org/gcs/test-platform-results-public/logs/{JOB_NAME}/{BUILD_ID}/`
 
 ### Cluster Access (OCP Jobs Only)
 
@@ -767,7 +767,7 @@ Use [`.ci/pipelines/ocp-cluster-claim-login.sh`](../../.ci/pipelines/ocp-cluster
 
 ### Re-triggering a Nightly Job
 
-Use [`.ci/pipelines/trigger-nightly-job.sh`](../../.ci/pipelines/trigger-nightly-job.sh) to re-run a failed nightly job. Run with `--help` for all options. You can also use the `/trigger-nightly-job` AI command to trigger jobs interactively.
+Use the [`rhdh-prow-trigger`](https://github.com/redhat-developer/rhdh-skills/tree/main/skills/ci/rhdh-prow-trigger) skill from [rhdh-skills](https://github.com/redhat-developer/rhdh-skills) to re-run a failed nightly job, or the `/trigger-nightly-job` AI command to trigger jobs interactively. The skill is not tied to this repository, so it is maintained there rather than here.
 
 ### Related Documentation
 
