@@ -1,5 +1,5 @@
 import { createBackend } from '@backstage/backend-defaults';
-import { WinstonLogger } from '@backstage/backend-defaults/rootLogger';
+import { DefaultRootLoggerService } from '@backstage/backend-defaults/rootLogger';
 import {
   CommonJSModuleLoader,
   dynamicPluginsFeatureLoader,
@@ -17,7 +17,7 @@ import {
 import { userSettingsBackend } from './modules/userSettings';
 
 // Create a logger to cover logging static initialization tasks
-const staticLogger = WinstonLogger.create({
+const staticLogger = DefaultRootLoggerService.create({
   meta: { service: 'developer-hub-init' },
 });
 staticLogger.info('Starting Developer Hub backend');

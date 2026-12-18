@@ -36,9 +36,9 @@
     ]
   },
   "devDependencies": {
-    "@backstage/cli": "0.36.8",
-    "@backstage/cli-defaults": "0.1.8",
-    "@backstage/frontend-test-utils": "1.0.0",
+    "@backstage/cli": "0.37.0",
+    "@backstage/cli-defaults": "0.1.9",
+    "@backstage/frontend-test-utils": "1.0.1",
     "@ianvs/prettier-plugin-sort-imports": "4.7.1",
     "@jest/environment-jsdom-abstract": "30.5.2",
     "@manypkg/cli": "0.25.1",
@@ -53,9 +53,7 @@
     "turbo": "2.10.12"
   },
   "resolutions": {
-    "refractor@npm:3.6.0/prismjs": "^1.30.0",
-    "@backstage/core-components@npm:^0.18.16": "patch:@backstage/core-components@npm%3A0.18.16#~/.yarn/patches/@backstage-core-components-npm-0.18.16-4062a0d526.patch",
-    "@backstage/core-components@npm:^0.18.13": "patch:@backstage/core-components@npm%3A0.18.16#~/.yarn/patches/@backstage-core-components-npm-0.18.16-4062a0d526.patch"
+    "refractor@npm:3.6.0/prismjs": "^1.30.0"
   },
   "jest": {
     "testTimeout": 20000
