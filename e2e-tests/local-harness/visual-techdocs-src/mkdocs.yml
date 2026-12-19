@@ -1,0 +1,10 @@
+site_name: Payments API
+site_description: Fixed TechDocs site for the visual regression suite
+nav:
+  - Overview: index.md
+  - Getting started:
+      - Install: getting-started/install.md
+      - Configure: getting-started/configure.md
+  - Reference: reference.md
+plugins:
+  - techdocs-core
