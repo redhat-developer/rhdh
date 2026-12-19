@@ -43,7 +43,7 @@
     "@jest/environment-jsdom-abstract": "30.5.2",
     "@manypkg/cli": "0.25.1",
     "@types/jest": "30.0.0",
-    "glob": "11.1.0",
+    "glob": "14.0.6",
     "husky": "8.0.3",
     "jest": "30.5.2",
     "jsdom": "27.4.0",
