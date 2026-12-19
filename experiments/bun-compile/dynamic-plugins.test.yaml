@@ -1,0 +1,15 @@
+plugins:
+  - package: oci://quay.io/rhdh/backstage-plugin-auth-backend-module-guest-provider@sha256:2a5253184d72e63671d1df114f60829057f24ca18812105bd0a3aa62d71bff8d
+    enabled: true
+    pluginConfig:
+      auth:
+        providers:
+          guest:
+            dangerouslyAllowOutsideDevelopment: true
+  - package: oci://quay.io/rhdh/backstage-community-plugin-tech-radar@sha256:ba082fd0c44e7815d0b0261e48ee26b912af47976b802527354a7ff162a346f8
+    enabled: true
+  - package: oci://quay.io/rhdh/backstage-community-plugin-tech-radar-backend@sha256:dc8fa0923dbd1fbb9b94c456f06ff54d91652a782ac93dcf3bea61f032007d82
+    enabled: true
+    pluginConfig:
+      techRadar:
+        url: http://localhost:7100/tech-radar.json
