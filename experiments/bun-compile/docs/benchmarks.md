@@ -117,29 +117,150 @@ change the startup, memory, or warm-throughput conclusions.
 
 ### Why warmed JIT wins
 
-The likely reason is where RHDH does its work, not AOT versus JIT in the
-abstract:
+The first explanation in this PoC attributed the gap to interpreted dynamic
+plugins. Controlled tests reject that as the primary explanation: a
+middleware-only fixture with no dynamic plugins also loses to JIT once `cors`,
+`compression`, or per-request logging is added. Bun's compiler report and CPU
+profiles identify two concrete costs: RHDH's CommonJS artifact hides types from
+AOT, and Bun's AOT HTTP/stdio paths dominate the RHDH profile.
 
-- **Runtime-loaded plugins are interpreted in the AOT image.** Bun's
-  [compatibility documentation](https://bun.com/docs/compiler/compatibility#a-file-that-isnt-in-the-executable)
-  states that Bun interprets code loaded from disk. RHDH loads dynamic plugins
-  from disk through `--aot-allow-code-from-disk`, and the AOT executable has no
-  JIT. The JIT image can compile those plugin hot paths after warm-up.
-- **RHDH contains untyped, polymorphic JavaScript.** Bun's
-  [AOT documentation](https://bun.com/docs/compiler/aot) notes that untyped code
-  can run slower than under JIT: the JIT learns object shapes at runtime, while
-  AOT must prove them at build time and falls back to runtime lookups where it
-  cannot. Backstage and npm plugin code offers fewer static guarantees than
-  typed application code.
-- **The warm window favors runtime specialization.** After 100,000 warm-up
-  requests, the JIT has type feedback and optimized hot functions. AOT has no
-  warm-up step; its advantage is reaching full speed immediately, not achieving
-  the highest steady-state throughput.
+#### The compiler cannot see most RHDH types
 
-This also suggests why the RHDH gap is larger than the Bun blog's Express gap:
-the Express fixture is bundled into the executable, while RHDH's dynamic
-plugins remain external. Treat this as a hypothesis to confirm with
-`bun compile --explain` and CPU profiles, not as a profiled root-cause result.
+`compile.sh` and the Containerfile compile
+`packages/backend/dist/index.cjs.js`. RHDH's TypeScript source is already ESM,
+but the shipped artifact is CommonJS. Bun's
+[AOT compiler uses TypeScript types](https://bun.com/docs/compiler/types), but
+it cannot recover them from this `.js` output.
+
+`bun check --aot --explain` gives the following comparison:
+
+| Entrypoint                           | RHDH-owned accesses at full speed | Package accesses at full speed | Loop warnings |
+| ------------------------------------ | --------------------------------: | -----------------------------: | ------------: |
+| `packages/backend/dist/index.cjs.js` |                   29.2% (137/468) |         20.2% (88,140/436,138) |             4 |
+| `packages/backend/src/index.ts`      |                   42.2% (182/431) |         20.0% (87,928/439,407) |             2 |
+
+“Full speed” means a fixed-offset property access. Bun excludes accesses that
+need no fix. The TypeScript row is compiler analysis only, not a
+runtime-validated build. It shows that preserving source types helps, but does
+not solve the dependency graph.
+
+The CJS report's four loop warnings are actionable:
+
+- `dynamicFeaturesPreload/store.cjs.js:1:1` and `paths.cjs.js:1:1` are CommonJS
+  exports. Their consumers in `sharedAssets.cjs.js:68-69` do a slow lookup and
+  an extra check on every loop iteration. The TypeScript sources are already
+  ESM; test an ESM backend artifact instead of changing those source files to
+  CommonJS style.
+- `nfsModuleFilter.cjs.js:1:1` hides the `features[mount]` lookup at compiled
+  line 55. The source is `nfsModuleFilter.ts:60-65`. Test ESM output and a
+  `Map` for runtime-selected keys.
+- `packages/backend/dist/index.cjs.js:31:31` exposes a `CommonJSModuleLoader`
+  object to code the compiler cannot see. The resulting indirect call is in
+  `@backstage/backend-dynamic-feature-service` at
+  `CommonJSModuleLoader.cjs.js:140:30`. Pass only the required values or narrow
+  the loader interface.
+
+These findings affect plugin discovery, preload, and loading paths. They are
+startup/plugin-path fixes, not proven warm-throughput fixes.
+
+For the request path, the full JSON report (`aot-explain.sh --json`) identifies
+these dependency slow paths. The text report only shows the top 20 entries, so
+these dependency lines do not appear there:
+
+- `cors/lib/index.js:146:20` has an in-loop `unknown-object` access;
+  `cors/lib/index.js:28:14` has a `lost-track` value.
+- `compression/index.js:191:66` has a `lost-track` value. That entry does not
+  by itself explain compression's measured regression; profile its stream/zlib
+  path before changing types.
+- `safe-stable-stringify/index.js` has 48 entries, including 12 in loops. The
+  first in-loop entries are lines 32, 42, 44, 45, 48, and 74.
+
+Most dependency entries say that only the package author can fix them. RHDH can
+patch a dependency, replace it, or avoid the hot path, but adding TypeScript
+annotations to RHDH source cannot fix those packages.
+
+#### Middleware ablation
+
+`middleware-bench.py` runs a CommonJS fixture with no dynamic plugins. Each
+cell is the median of three 1,000,000-request runs after 100,000 warm-up
+requests. The server uses CPU 0; the load generator uses CPUs 1-3. Both modes
+use the same pinned Bun 1.5.0 image. The AOT binary is built once and reused
+across variants and iterations; only the middleware selection changes.
+
+| Workload                  | AOT requests/s | JIT requests/s | AOT vs JIT |
+| ------------------------- | -------------: | -------------: | ---------: |
+| Bare `node:http`          |        189,281 |        179,215 |      +5.6% |
+| `Bun.serve`               |        255,467 |        257,159 |      -0.7% |
+| Express                   |         99,332 |         98,169 |      +1.2% |
+| Express + helmet          |         77,801 |         77,479 |      +0.4% |
+| Express + cors            |         84,834 |        100,849 |     -15.9% |
+| Express + compression     |         82,358 |         94,633 |     -13.0% |
+| Express + per-request log |         52,735 |         58,891 |     -10.5% |
+| Express + all four        |         38,852 |         42,402 |      -8.4% |
+
+AOT is faster on the bare HTTP server and plain Express. The JIT advantage
+appears when RHDH-style middleware is added. This rules out dynamic plugin
+interpretation as a necessary condition and makes a typing-only explanation
+insufficient.
+
+#### RHDH CPU profiles
+
+`profile-rhdh.py` captures profiles during 2,000,000 warm `/healthcheck`
+requests after 100,000 warm-up requests. Profiling changes absolute throughput:
+this run measured 24,948 requests/s for AOT and 31,966 for JIT. Use the
+benchmark matrices above for performance claims; use these profiles to locate
+work.
+
+AOT self-time is concentrated in Bun runtime code:
+
+| AOT function          | Location              | Self-time |
+| --------------------- | --------------------- | --------: |
+| `endInFullBehindHead` | `node:_http_server`   |    38.37% |
+| anonymous             | native                |    32.48% |
+| `writeFast`           | `internal:fs/streams` |    12.28% |
+| `onNodeHTTPRequest`   | `node:_http_server`   |     0.92% |
+| `pushRenderedHeader`  | `node:_http_outgoing` |     0.89% |
+
+`endInFullBehindHead` is in Bun 1.5.0's AOT-specific
+[`node/_http_server.ts`](https://github.com/oven-sh/bun/blob/bun-v1.5.0/src/js/ahead-of-time/node/_http_server.ts);
+`writeFast` is in its AOT-specific
+[`internal/fs/streams.ts`](https://github.com/oven-sh/bun/blob/bun-v1.5.0/src/js/ahead-of-time/internal/fs/streams.ts).
+These are Bun runtime paths, not RHDH plugin functions. JIT's leading entries
+are native/internal stream and HTTP functions, including `writeHeadAndEnd` and
+`write`; `safe-stable-stringify` accounts for 1.91%.
+
+AOT and JIT profiles cannot be compared function-for-function because AOT
+compiles and inlines code. Read them together with the middleware ablation:
+the ablation shows which workloads reverse the AOT advantage, while the
+profiles show where AOT spends its time.
+
+#### What to fix first
+
+1. Test an ESM backend artifact, or a build that resolves workspace packages to
+   TypeScript source, and compare `aot-explain.sh` output. The current
+   CommonJS artifact cannot expose the existing types to Bun's AOT compiler.
+2. Fix the RHDH-owned findings: the `CommonJSModuleLoader` exposure in
+   `packages/backend/src/index.ts`, the computed `features[mount]` access in
+   `nfsModuleFilter.ts`, and the mixed-value warning in
+   `transitiveGroupOwnershipResolver.ts:59`.
+3. Reduce request-path work: sample or suppress health-check logging, evaluate
+   the `cors` and `compression` configurations, and test a typed or
+   upstream-patched serializer instead of `safe-stable-stringify`.
+4. Report the AOT `node:_http_server` and `internal:fs/streams` costs to Bun
+   with the profiles. RHDH cannot fix those runtime paths from application
+   code.
+
+Reproduce these reports with:
+
+```sh
+experiments/bun-compile/aot-explain.sh
+experiments/bun-compile/aot-explain.sh --ts
+python3 experiments/bun-compile/middleware-bench.py
+python3 experiments/bun-compile/profile-rhdh.py
+```
+
+The outputs are `dist/aot-explain-cjs.txt`, `dist/aot-explain-ts.txt`,
+`dist/middleware-results.json`, and `dist/profiles/summary.json`.
 
 ## Bun blog claims
 

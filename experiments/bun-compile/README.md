@@ -49,9 +49,10 @@ the runtime gates. It is not ready for production promotion.
 - **Lower warm throughput than Bun JIT.** JIT serves **27,163 requests/s**,
   versus 16,276 for AOT, a 67% advantage for JIT. AOT still exceeds
   Node's 12,199 requests/s on SQLite, so this is a JIT-versus-AOT tradeoff,
-  not a regression from Node. Bun interprets runtime-loaded plugin code in the
-  AOT image; the JIT can compile it. Untyped npm code also favors runtime
-  specialization. See [why warmed JIT wins](docs/benchmarks.md#why-warmed-jit-wins).
+  not a regression from Node. Two findings: Bun's compiler cannot use most
+  RHDH types in the CommonJS artifact, and RHDH-style middleware reverses AOT's
+  initial advantage in controlled tests. See the
+  [compiler report, middleware ablation, and CPU profiles](docs/benchmarks.md#why-warmed-jit-wins).
 - **More runtime setup.** Archive extraction adds startup work and tmpfs
   memory. `/run/rhdh` must be exec-writable for native addons. Use disk-backed
   `/tmp` when memory limits matter.
@@ -68,6 +69,26 @@ the runtime gates. It is not ready for production promotion.
 - **Optional `--trim` compatibility risk.** `--trim` is disabled by default.
   When enabled, runtime plugins can call removed APIs and fail with
   `ERR_FEATURE_REMOVED`. Test the target plugin matrix before enabling it.
+
+### Warm-throughput evidence
+
+Median of three 1,000,000-request runs per cell, using the same Bun 1.5.0
+image, CPU pinning, and 100,000-request warm-up. The fixture has no dynamic
+plugins.
+
+| Workload                  | AOT requests/s | JIT requests/s | AOT vs JIT |
+| ------------------------- | -------------: | -------------: | ---------: |
+| Bare `node:http`          |        189,281 |        179,215 |      +5.6% |
+| Express                   |         99,332 |         98,169 |      +1.2% |
+| Express + cors            |         84,834 |        100,849 |     -15.9% |
+| Express + compression     |         82,358 |         94,633 |     -13.0% |
+| Express + per-request log |         52,735 |         58,891 |     -10.5% |
+
+Bun's compiler report puts 29.2% of RHDH-owned property accesses at full speed
+in the shipped CommonJS artifact. In the RHDH CPU profile, 38.37% of AOT
+self-time is Bun's `endInFullBehindHead` HTTP path and 12.28% is `writeFast`.
+The [full evidence](docs/benchmarks.md#why-warmed-jit-wins) includes the
+TypeScript-source comparison, fix candidates, and reproduction commands.
 
 ## What does not change
 

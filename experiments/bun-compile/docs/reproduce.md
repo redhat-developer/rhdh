@@ -128,6 +128,19 @@ python3 experiments/bun-compile/express-claims.py
 
 # zlib throughput.
 python3 experiments/bun-compile/compression-bench.py
+
+# AOT compiler report for the shipped CommonJS entrypoint.
+experiments/bun-compile/aot-explain.sh
+
+# Compiler analysis of the TypeScript source entrypoint. This is not a
+# runtime-validated build.
+experiments/bun-compile/aot-explain.sh --ts
+
+# Controlled AOT/JIT middleware ablation.
+python3 experiments/bun-compile/middleware-bench.py
+
+# Warm RHDH CPU profiles. Requires rhdh-bun:optimized and rhdh-bun:jit.
+python3 experiments/bun-compile/profile-rhdh.py
 ```
 
 Useful environment variables:
@@ -155,6 +168,19 @@ Raw results and summaries are generated under ignored
 - `express-idle-results-summary.json`
 - `compression-results-summary.json`
 - `aot-order-results-summary.json`
+- `aot-explain-cjs.txt` and `aot-explain-ts.txt`
+- `middleware-results.json`
+- `profiles/summary.json`
+
+`aot-explain.sh --json` also writes the complete `aot-explain-cjs.jsonl` and
+keeps the unfiltered compiler output in `aot-explain-cjs.raw.jsonl`.
+
+Benchmark scripts remove their containers in `finally`. After a hard
+interrupt, clean up any leftovers with:
+
+```sh
+docker rm -f $(docker ps -aq --filter name=middleware- --filter name=rhdh-prof-)
+```
 
 ### Optional `--aot-order` image
 
@@ -216,10 +242,14 @@ experiments/bun-compile/
 ├── scaffold.sh                # OCI dynamic plugin fixture and config
 ├── dynamic-plugins.test.yaml  # fixture plugin definitions
 ├── security-scan.sh           # Trivy image and lockfile scans
+├── aot-explain.sh             # Bun AOT compiler slow-path report
 ├── rhdh-stress.py             # RHDH SQLite/PostgreSQL matrix
 ├── express-claims.py          # Express claim matrix
 ├── compression-bench.py       # compression benchmark driver
 ├── compression-bench.cjs      # compression workload
+├── middleware-bench.py        # controlled AOT/JIT middleware ablation
+├── middleware-bench.cjs       # middleware ablation workload
+├── profile-rhdh.py            # AOT/JIT CPU profile capture
 ├── bench_lib.py               # shared benchmark orchestration
 ├── bench/
 │   ├── build.sh               # builds static benchmark tools
