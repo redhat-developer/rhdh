@@ -10,12 +10,49 @@ Structured logging with ANSI colors.
 
 Functions: `log::info`, `log::warn`, `log::error`, `log::success`, `log::debug`, `log::hr`
 
+### `deployment-type.sh`
+
+Deployment type selection for the K8s (AKS, EKS, GKE) job handlers. `DEPLOYMENT_TYPE` is `all` (CI
+default), `showcase` or `showcase-rbac`; a single type is kept after the run for local debugging.
+
+Functions: `deployment::type`, `deployment::validate`, `deployment::includes`, `deployment::keep`,
+`deployment::ensure_namespace_absent`, `deployment::notice_kept`,
+`deployment::notice_kept_dns_record`, `deployment::resolve_eks_domain`,
+`deployment::remember_domain`, `deployment::release_reserved_domain`,
+`deployment::remember_domain_lb`
+
+### `eks-domain.sh`
+
+EKS Route53 slots (`eks-ci-N`) shared by the pipeline scripts and
+`e2e-tests/local-run.sh --cleanup`. Only `aws` and `jq` are required; the caller passes the parent
+zone.
+
+Functions: `eks_domain::hostname_is_slot`, `eks_domain::zone_id`, `eks_domain::record_snapshot`,
+`eks_domain::delete_snapshot`, `eks_domain::record_targets`, `eks_domain::delete_record`
+
 ### `common.sh`
 
 Common utilities.
 
-Functions: `common::oc_login`, `common::sed_inplace`, `common::get_release_stream`,
-`common::get_previous_release_version`
+Functions: `common::oc_login`, `common::sed_inplace`, `common::get_release_stream`
+
+The previous Y-stream of a release comes from `previous-y-stream` in
+[`scripts/lifecycle.ts`](../../../scripts/lifecycle.ts).
+
+`common::oc_login` and `common::kubectl_login` end with the architecture guard from `arch.sh`.
+
+### `arch.sh`
+
+Architecture-variant support. `arch::expected` reads the architecture a job asks for from
+`EXPECTED_ARCH` (derived in `env_variables.sh` from the `-arm64-` cluster variant in `JOB_NAME`), or
+from `JOB_NAME` when only this module is sourced; every other job is a no-op.
+
+Functions: `arch::expected`, `arch::assert_cluster`, `arch::log_pod_node_arch`
+
+`arch::assert_cluster` runs after cluster login and fails when a node that can run workloads
+(schedulable, no `NoSchedule`/`NoExecute` taint) reports another `kubernetes.io/arch`, logging the
+node architectures it found. `arch::log_pod_node_arch` logs the node running the RHDH pod once the
+deployment is up.
 
 ### `k8s-wait.sh`
 

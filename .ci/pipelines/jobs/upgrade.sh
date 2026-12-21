@@ -86,6 +86,23 @@ upgrade::exit_handler() {
   return "${exit_status}"
 }
 
+# Seeds the baseline catalog and snapshots it. The showcase-upgrade project checks
+# the snapshot after the upgrade; without one, that test fails instead of skipping.
+# Args: $1 - RHDH URL, $2 - artifacts subdirectory
+upgrade::capture_integrity() {
+  local url=$1 artifacts_subdir=$2
+  export UPGRADE_INTEGRITY_SNAPSHOT="${TMPDIR:-${DIR}}/upgrade-integrity-snapshot.json"
+  rm -f "${UPGRADE_INTEGRITY_SNAPSHOT}"
+  # TLS is not verified, like the readiness probe's curl --insecure.
+  if BASE_URL="${url}" NODE_TLS_REJECT_UNAUTHORIZED=0 node \
+    "${DIR}/../../e2e-tests/playwright/support/upgrade/integrity-cli.ts" \
+    capture "${UPGRADE_INTEGRITY_SNAPSHOT}"; then
+    common::save_artifact "${artifacts_subdir}/baseline" "${UPGRADE_INTEGRITY_SNAPSHOT}" || true
+  else
+    log::error "Capturing the baseline catalog failed; the upgrade data integrity test will fail"
+  fi
+}
+
 handle_ocp_helm_upgrade() {
   export NAME_SPACE="${NAME_SPACE:-showcase-upgrade-nightly}"
   export NAME_SPACE_POSTGRES_DB="${NAME_SPACE_POSTGRES_DB:-${NAME_SPACE}-postgres-external-db}"
@@ -106,18 +123,13 @@ handle_ocp_helm_upgrade() {
   fi
   # Baseline: the newest stream below this one that the Product Life Cycles API
   # or a release-* branch knows, so a cut but unreleased stream is never skipped.
-  if previous_release_version=$(node "$DIR"/../../scripts/lifecycle.ts previous-y-stream "$current_release_version") \
-    && [[ -n "$previous_release_version" ]]; then
-    log::info "Upgrade source ${previous_release_version} from scripts/lifecycle.ts"
-  else
-    previous_release_version=$(common::get_previous_release_version "$current_release_version") || true
-    log::warn "Upgrade source ${previous_release_version:-unknown} from release-* branches (fallback)"
-  fi
+  previous_release_version=$(node "$DIR"/../../scripts/lifecycle.ts previous-y-stream "$current_release_version") || true
   if [[ -z "$previous_release_version" ]]; then
     log::error "Failed to determine latest release version. Exiting."
     save_overall_result 1
     exit 1
   fi
+  log::info "Upgrade source ${previous_release_version} from scripts/lifecycle.ts"
   export IMAGE_REPO_BASE="${IMAGE_REPO_BASE:-${QUAY_REPO_BASE:-$(common::default_hub_image_repo "release-${previous_release_version}")}}"
   export QUAY_REPO_BASE="${IMAGE_REPO_BASE}" # Keep QUAY_REPO_BASE in sync for backward compatibility
   if [[ -z "${CHART_VERSION_BASE:-}" ]]; then
@@ -165,6 +177,9 @@ handle_ocp_helm_upgrade() {
   fi
   upgrade::save_phase_artifacts "baseline"
 
+  UPGRADE_PHASE="integrity-capture"
+  upgrade::capture_integrity "${url}" "${upgrade_artifacts_subdir}"
+
   local previous_postgres_major target_postgres_major
   UPGRADE_PHASE="postgres-version-check"
   previous_postgres_major=$(postgres::server_major "${NAME_SPACE}" "${RELEASE_NAME}")
@@ -193,7 +208,7 @@ handle_ocp_helm_upgrade() {
     # Install the target PostgreSQL with the hub stopped so it cannot initialize
     # empty application databases before the logical restore completes.
     UPGRADE_PHASE="target-postgres-deploy"
-    initiate_upgrade_deployments "${RELEASE_NAME}" "${NAME_SPACE}" "${url}" 0
+    initiate_upgrade_deployments "${RELEASE_NAME}" "${NAME_SPACE}" "${url}" --replicas 0
     postgres::wait_ready "${NAME_SPACE}" "${RELEASE_NAME}" "${target_postgres_major}"
     upgrade::save_phase_artifacts "target-postgres"
     UPGRADE_PHASE="postgres-restore"
@@ -206,8 +221,18 @@ handle_ocp_helm_upgrade() {
     initiate_upgrade_deployments "${RELEASE_NAME}" "${NAME_SPACE}" "${url}"
   else
     log::info "PostgreSQL major versions match; skipping database migration"
+    # Keep the target chart's PostgreSQL, as a customer would. Swapping in the CI
+    # image can move to an older minor that rejects what the newer one wrote.
+    # The chart must then stay on the same major, or it would start a new major
+    # on the old data directory.
+    local chart_postgres_major
+    chart_postgres_major=$(postgres::chart_major "${HELM_CHART_URL}" "${CHART_VERSION}")
+    if [[ "${chart_postgres_major}" != "${previous_postgres_major}" ]]; then
+      log::error "Chart ${CHART_VERSION} deploys PostgreSQL ${chart_postgres_major}, the baseline runs ${previous_postgres_major}; this upgrade needs a migration"
+      return 1
+    fi
     UPGRADE_PHASE="target-deploy"
-    initiate_upgrade_deployments "${RELEASE_NAME}" "${NAME_SPACE}" "${url}"
+    initiate_upgrade_deployments "${RELEASE_NAME}" "${NAME_SPACE}" "${url}" --chart-postgresql
   fi
 
   UPGRADE_PHASE="target-rollout"

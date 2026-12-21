@@ -34,13 +34,20 @@ initiate_operator_deployments() {
   deploy_redis_cache "${NAME_SPACE}"
   deploy_rhdh_operator "${NAME_SPACE}" "${DIR}/resources/rhdh-operator/rhdh-start.yaml"
 
+  namespace::configure "${NAME_SPACE_POSTGRES_DB}"
   namespace::configure "${NAME_SPACE_RBAC}"
+  # Deploys the external PostgreSQL the RBAC CR connects to (enableLocalDb: false)
+  configure_external_postgres_db "${NAME_SPACE_RBAC}" || return 1
+  # Operator-only app-config: verify the external DB server certificate
+  common::create_configmap_from_file "app-config-external-db" "${NAME_SPACE_RBAC}" \
+    "app-config-external-db.yaml" "${DIR}/resources/config_map/app-config-external-db.yaml" || return 1
   config::prepare_operator_app_config "${DIR}/resources/config_map/app-config-rhdh-rbac.yaml"
   local rbac_rhdh_base_url="https://backstage-${RELEASE_NAME_RBAC}-${NAME_SPACE_RBAC}.${K8S_CLUSTER_ROUTER_BASE}"
   apply_yaml_files "${DIR}" "${NAME_SPACE_RBAC}" "${rbac_rhdh_base_url}"
   config::create_dynamic_plugins_config "${DIR}/value_files/${HELM_CHART_RBAC_VALUE_FILE_NAME}" "/tmp/configmap-dynamic-plugins-rbac.yaml"
   oc apply -f /tmp/configmap-dynamic-plugins-rbac.yaml -n "${NAME_SPACE_RBAC}"
-  deploy_rhdh_operator "${NAME_SPACE_RBAC}" "${DIR}/resources/rhdh-operator/rhdh-start-rbac.yaml"
+  local skip_db_wait=true
+  deploy_rhdh_operator "${NAME_SPACE_RBAC}" "${DIR}/resources/rhdh-operator/rhdh-start-rbac.yaml" "${skip_db_wait}"
 }
 
 initiate_operator_deployments_osd_gcp() {
@@ -58,7 +65,13 @@ initiate_operator_deployments_osd_gcp() {
   deploy_redis_cache "${NAME_SPACE}"
   deploy_rhdh_operator "${NAME_SPACE}" "${DIR}/resources/rhdh-operator/rhdh-start.yaml"
 
+  namespace::configure "${NAME_SPACE_POSTGRES_DB}"
   namespace::configure "${NAME_SPACE_RBAC}"
+  # Deploys the external PostgreSQL the RBAC CR connects to (enableLocalDb: false)
+  configure_external_postgres_db "${NAME_SPACE_RBAC}" || return 1
+  # Operator-only app-config: verify the external DB server certificate
+  common::create_configmap_from_file "app-config-external-db" "${NAME_SPACE_RBAC}" \
+    "app-config-external-db.yaml" "${DIR}/resources/config_map/app-config-external-db.yaml" || return 1
   config::prepare_operator_app_config "${DIR}/resources/config_map/app-config-rhdh-rbac.yaml"
   local rbac_rhdh_base_url="https://backstage-${RELEASE_NAME_RBAC}-${NAME_SPACE_RBAC}.${K8S_CLUSTER_ROUTER_BASE}"
   apply_yaml_files "${DIR}" "${NAME_SPACE_RBAC}" "${rbac_rhdh_base_url}"
@@ -67,7 +80,8 @@ initiate_operator_deployments_osd_gcp() {
   common::save_artifact "${PW_PROJECT_SHOWCASE_OPERATOR_RBAC}" "/tmp/configmap-dynamic-plugins-rbac.yaml"
 
   oc apply -f /tmp/configmap-dynamic-plugins-rbac.yaml -n "${NAME_SPACE_RBAC}"
-  deploy_rhdh_operator "${NAME_SPACE_RBAC}" "${DIR}/resources/rhdh-operator/rhdh-start-rbac.yaml"
+  local skip_db_wait=true
+  deploy_rhdh_operator "${NAME_SPACE_RBAC}" "${DIR}/resources/rhdh-operator/rhdh-start-rbac.yaml" "${skip_db_wait}"
 }
 
 run_operator_runtime_config_change_tests() {

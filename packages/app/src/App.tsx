@@ -8,8 +8,9 @@ import searchPlugin from "@backstage/plugin-search/alpha";
 import userSettingsPlugin from "@backstage/plugin-user-settings/alpha";
 import homePagePlugin from "@backstage/plugin-home/alpha";
 
+import translationsPlugin from "@internal/plugin-translations";
+import translationsApiModule from "@internal/plugin-translations/translations-api-module";
 import rhdhThemeModule from "@red-hat-developer-hub/backstage-plugin-theme";
-import translationsApiModule from "@red-hat-developer-hub/backstage-plugin-translations/translations-api-module";
 
 import { rhdhApisModule, rhdhCatalogGraphPlugin } from "./apis/apisModule";
 import { catalogCreatedAtModule } from "./modules/catalog";
@@ -43,7 +44,8 @@ const app = createApp({
     // RHDH modules (local to app)
     userSettingsGeneralModule, // build-metadata InfoCard on Settings / General
     rhdhApisModule, // storage API
-    translationsApiModule,
+    translationsPlugin, // foundation i18n debug page
+    translationsApiModule, // foundation TranslationApi + JSON catalogs
     rhdhTranslationsModule, // RHDH + plugin translation overrides (de, es, fr, it, ja)
     rhdhThemeModule, // RHDH light/dark themes
   ],

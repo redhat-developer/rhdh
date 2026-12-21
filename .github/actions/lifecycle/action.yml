@@ -1,0 +1,54 @@
+name: "RHDH lifecycle"
+description: "Runs scripts/lifecycle.ts: supported RHDH release branches, the previous Y-stream, or whether a stream is EOL, from the Red Hat Product Life Cycles API"
+
+inputs:
+  command:
+    description: "active-branches, previous-y-stream or is-eol"
+    required: true
+  stream:
+    description: "X.Y stream for previous-y-stream and is-eol"
+    required: false
+    default: ""
+  repository-url:
+    description: "Repository whose release-* branches are read (default: redhat-developer/rhdh)"
+    required: false
+    default: ""
+outputs:
+  result:
+    description: "Three possible outputs, depending on command used. 1. active-branches: space-separated list of branches, from oldest to newest, then main. 2. previous-y-stream: X.Y. 3. is-eol: true or false"
+    value: ${{ steps.run.outputs.result }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        # The project's Node version, so the action moves with the rest of rhdh.
+        node-version-file: ${{ github.action_path }}/../../../.nvmrc
+
+    - name: Run scripts/lifecycle.ts
+      id: run
+      shell: bash
+      env:
+        COMMAND: ${{ inputs.command }}
+        STREAM: ${{ inputs.stream }}
+        LIFECYCLE_REPO_URL: ${{ inputs.repository-url }}
+        # A remote action is checked out with its whole repository.
+        SCRIPT: ${{ github.action_path }}/../../../scripts/lifecycle.ts
+      run: |
+        args=("${COMMAND}")
+        [[ -n "${STREAM}" ]] && args+=("${STREAM}")
+        status=0
+        result=$(node "${SCRIPT}" "${args[@]}") || status=$?
+        if [[ "${COMMAND}" == "is-eol" && "${status}" -le 1 ]]; then
+          # is-eol answers through its exit code: 0 EOL, 1 not EOL or unknown.
+          result=$([[ "${status}" -eq 0 ]] && echo true || echo false)
+          status=0
+        fi
+        if [[ "${status}" -ne 0 ]]; then
+          echo "::error::lifecycle.ts ${COMMAND} failed with exit code ${status}"
+          exit "${status}"
+        fi
+        echo "${COMMAND}: ${result}"
+        echo "result=${result}" >> "${GITHUB_OUTPUT}"

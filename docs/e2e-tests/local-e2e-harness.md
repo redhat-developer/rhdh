@@ -89,7 +89,7 @@ for how that's wired).
   the backend serves both the app and the health endpoint.
 - `smoke-test` — guest sign-in plus the home-page welcome heading (dynamic-home-page
   plugin); its readiness poll uses the same proxied `/healthcheck`.
-- `home-page-customization` — the Quick Access, Featured Docs, Top Visited, and
+- `home-page-customization` — the Quick Access, Featured Docs, My Most Visited, and
   Recently Visited widgets, using the `home-page-layout:homepage/dynamic-homepage-layout`
   `app.extensions` customization mirrored from
   `.ci/pipelines/resources/config_map/dynamic-plugins-config.yaml` into

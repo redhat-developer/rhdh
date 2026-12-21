@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # PostgreSQL helpers for Helm-managed RHDH upgrade tests.
-# Dependencies: oc, jq, lib/log.sh
+# Dependencies: oc, jq, helm, yq, lib/log.sh
 
 if [[ -n "${POSTGRES_LIB_SOURCED:-}" ]]; then
   return 0
@@ -66,6 +66,19 @@ postgres::server_major() {
   fi
 
   echo "$((10#${version_num} / 10000))"
+}
+
+# Print the PostgreSQL major a chart deploys by default (postgresql-18 -> 18).
+# Args:
+#   $1 - chart: chart reference (e.g. oci://quay.io/rhdh/chart)
+#   $2 - version: chart version
+postgres::chart_major() {
+  local chart=$1
+  local version=$2
+  local repository
+
+  repository=$(helm show values "${chart}" --version "${version}" | yq -r '.postgresql.image.repository // ""') || return 1
+  postgres::major_from_image_repository "${repository}"
 }
 
 postgres::major_from_image_repository() {

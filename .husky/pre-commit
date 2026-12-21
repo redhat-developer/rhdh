@@ -10,9 +10,10 @@ if [ ! -d .ci/node_modules ] &&
   yarn --cwd .ci install
 fi
 
-# .lintstagedrc.cjs runs `yarn --cwd e2e-tests test:unit` for these paths.
+# .lintstagedrc.cjs runs e2e-tests' tools for these paths (test:unit, and oxfmt
+# for scripts/lifecycle*.ts).
 if [ ! -d e2e-tests/node_modules ] &&
-  printf '%s\n' "$staged_files" | grep -qE '^(e2e-tests/|\.ci/pipelines/|\.lintstagedrc\.cjs$)'; then
+  printf '%s\n' "$staged_files" | grep -qE '^(e2e-tests/|\.ci/pipelines/|\.lintstagedrc\.cjs$|scripts/lifecycle)'; then
   yarn --cwd e2e-tests install
 fi
 

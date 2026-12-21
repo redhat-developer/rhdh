@@ -5,12 +5,12 @@
 https://github.com/redhat-developer/rhdh/blob/main/backstage.json
 -->
 
-Based on [Backstage 1.57.1](https://backstage.io/docs/releases/v1.57.0)
+Based on [Backstage 1.58.0](https://backstage.io/docs/releases/v1.58.0)
 
 To bootstrap Backstage app that is compatible with RHDH next, you can use:
 
 ```bash
-npx @backstage/create-app@0.9.4
+npx @backstage/create-app@0.9.5
 ```
 
 ### Frontend packages
@@ -18,12 +18,12 @@ npx @backstage/create-app@0.9.4
 
 | **Package**                    | **Version** |
 | ------------------------------ | ----------- |
-| `@backstage/catalog-model` | `1.10.3` |
-| `@backstage/config` | `1.3.11` |
-| `@backstage/core-app-api` | `1.20.7` |
-| `@backstage/core-components` | `patch:@backstage/core-components@npm%3A0.18.16#~/.yarn/patches/@backstage-core-components-npm-0.18.16-4062a0d526.patch` |
-| `@backstage/core-plugin-api` | `1.13.0` |
-| `@backstage/integration-react` | `1.3.0` |
+| `@backstage/catalog-model` | `1.10.4` |
+| `@backstage/config` | `1.3.12` |
+| `@backstage/core-app-api` | `1.20.9` |
+| `@backstage/core-components` | `0.18.17` |
+| `@backstage/core-plugin-api` | `1.13.1` |
+| `@backstage/integration-react` | `1.3.1` |
 
 
 
@@ -37,13 +37,13 @@ in the `main` branch of the [RHDH repository](https://github.com/redhat-develope
 
 | **Package**                    | **Version** |
 | ------------------------------ | ----------- |
-| `@backstage/backend-app-api` | `1.9.0` |
-| `@backstage/backend-defaults` | `0.19.0` |
-| `@backstage/backend-dynamic-feature-service` | `0.8.9` |
-| `@backstage/backend-plugin-api` | `1.12.0` |
-| `@backstage/catalog-model` | `1.10.3` |
-| `@backstage/cli-node` | `0.3.6` |
-| `@backstage/config` | `1.3.11` |
+| `@backstage/backend-app-api` | `1.9.1` |
+| `@backstage/backend-defaults` | `0.20.0` |
+| `@backstage/backend-dynamic-feature-service` | `0.9.0` |
+| `@backstage/backend-plugin-api` | `1.12.1` |
+| `@backstage/catalog-model` | `1.10.4` |
+| `@backstage/cli-node` | `0.4.0` |
+| `@backstage/config` | `1.3.12` |
 | `@backstage/config-loader` | `undefined` |
 
 

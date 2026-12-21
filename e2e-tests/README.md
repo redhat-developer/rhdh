@@ -14,6 +14,54 @@ real RHDH image) lives in
 [rhdh-plugin-export-overlays](https://github.com/redhat-developer/rhdh-plugin-export-overlays),
 as the `release-plugin-sanity.yaml` workflow.
 
+## Visual Regression
+
+Screenshot comparisons run on the
+[cluster-free harness](../docs/e2e-tests/local-e2e-harness.md), in the
+`E2E Cluster-free` workflow (PRs, pushes and nightly). Specs live in
+`playwright/visual/`, baselines in `playwright/visual/__screenshots__/`, and the
+config is `playwright.local-visual.config.ts`.
+
+- **Platform pinning.** A baseline is only valid for the browser that rendered it.
+  Baselines are rendered by the Playwright image the workflow job runs in
+  (`mcr.microsoft.com/playwright`, pinned by digest). Outside CI the config refuses
+  to run without a remote browser, which `e2e:local:visual:container` starts in
+  that image.
+- **Masking.** Timestamps, avatars and counters are masked for every screenshot by
+  `expectVisualMatch` in `playwright/support/visual/screenshot.ts`. Add dynamic
+  content there, not as a per-spec mask. The config disables animations and the
+  caret; `playwright/visual/screenshot.css` also hides scrollbars.
+- **No retries.** The visual run uses `retries: 0`, so a flaky screenshot fails
+  instead of passing on a retry.
+
+### Refreshing baselines after an intended UI change
+
+When a visual check fails on a screenshot mismatch or a missing baseline (a new
+spec), the workflow renders those baselines in the same container and uploads the
+full set as the `visual-baselines` artifact. Review the diff in the
+`playwright-report-local-visual` artifact first, then replace the baselines with it
+from the repository root (`gh run download` refuses to overwrite files):
+
+```bash
+rm -rf e2e-tests/playwright/visual/__screenshots__ &&
+  gh run download <run-id> -n visual-baselines -D e2e-tests/playwright/visual/__screenshots__
+```
+
+### Running locally
+
+Populate the harness first (see the harness doc), then run the browser in the CI
+image with Docker or Podman. The harness servers run on the host:
+
+```bash
+yarn --cwd e2e-tests e2e:local:visual:container                      # compare
+yarn --cwd e2e-tests e2e:local:visual:container --update-snapshots   # re-render (amd64 only)
+```
+
+The container uses the host's native architecture, because Chromium crashes under
+amd64 emulation. CI renders on amd64, so on an arm64 machine, such as Apple
+Silicon, the script refuses `--update-snapshots`; take the baselines from the CI
+artifact.
+
 ## Local Test Runner
 
 This directory contains scripts to run e2e tests locally against an OpenShift cluster.
@@ -126,6 +174,10 @@ For automation or quick runs, use CLI flags to skip interactive prompts:
 # Disconnected Operator / Helm nightlies (requires a real OpenShift cluster)
 ./local-run.sh -j periodic-ci-redhat-developer-rhdh-main-e2e-ocp-disconnected-operator-nightly -r rhdh-community/rhdh -t next -s
 ./local-run.sh -j periodic-ci-redhat-developer-rhdh-main-e2e-ocp-disconnected-helm-nightly -r rhdh-community/rhdh -t next -s
+
+# Keep one K8s deployment for local debugging, then remove it and Keycloak
+./local-run.sh -j periodic-ci-redhat-developer-rhdh-main-e2e-eks-helm-nightly -r rhdh/rhdh-hub-rhel10 -t next -s -d showcase
+./local-run.sh --cleanup -j periodic-ci-redhat-developer-rhdh-main-e2e-eks-helm-nightly
 ```
 
 #### Local disconnected OCP smokes
@@ -134,16 +186,64 @@ Disconnected Operator and Helm nightlies can be started only via `local-run.sh` 
 
 `local-run.sh` sets `DISCONNECTED=true` and `LOCAL_DISCONNECTED=1` for `*disconnected*` jobs. The e2e-runner bootstraps `MIRROR_*` **inside the container**, using the cluster image registry route: the public route CA goes under `${SHARED_DIR}/disconnected-mirror/` (worktree mount), and the merged registry pull secret stays in a private container-only temporary directory. Operator prepare uses `--to-registry OCP_INTERNAL`; Helm oc-mirrors to the exposed registry route. For air-gap prepare semantics, see [rhdh-operator](https://github.com/redhat-developer/rhdh-operator) docs — this path does not duplicate them.
 
-| Flag                 | Description                                                                        |
-| -------------------- | ---------------------------------------------------------------------------------- |
-| `-j, --job`          | Job name                                                                           |
-| `-R, --registry`     | Image registry (default: `quay.io`)                                                |
-| `-r, --repo`         | Image repository (e.g., `rhdh/rhdh-hub-rhel10` or `rhdh/rhdh-hub-rhel9`)           |
-| `-t, --tag`          | Image tag (e.g., `next`, `latest`, `1.5`)                                          |
-| `-p, --pr`           | PR number (sets repo to `rhdh-community/rhdh`, tag to `pr-<number>`)               |
-| `-i, --runner-image` | Override the runner image (default: `quay.io/rhdh-community/rhdh-e2e-runner:main`) |
-| `-s, --skip-tests`   | Deploy only, skip running tests                                                    |
-| `-h, --help`         | Show help message                                                                  |
+| Flag                 | Description                                                                                                                   |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `-j, --job`          | Job name                                                                                                                      |
+| `-R, --registry`     | Image registry (default: `quay.io`)                                                                                           |
+| `-r, --repo`         | Image repository (e.g., `rhdh/rhdh-hub-rhel10` or `rhdh/rhdh-hub-rhel9`)                                                      |
+| `-t, --tag`          | Image tag (e.g., `next`, `latest`, `1.5`)                                                                                     |
+| `-p, --pr`           | PR number (sets repo to `rhdh-community/rhdh`, tag to `pr-<number>`)                                                          |
+| `-i, --runner-image` | Override the runner image (default: `quay.io/rhdh-community/rhdh-e2e-runner:main`)                                            |
+| `-s, --skip-tests`   | Deploy only, skip running tests                                                                                               |
+| `-d, --deployment`   | K8s jobs only: `showcase`, `showcase-rbac`, or `all` (CLI default); the interactive deploy-only prompt defaults to `showcase` |
+| `-c, --cleanup`      | Delete the kept namespaces (`showcase`, `showcase-rbac`), `rhdh-keycloak` and the tester service account                      |
+| `-h, --help`         | Show help message                                                                                                             |
+
+#### Kept K8s deployments and Keycloak
+
+AKS and GKE share one ingress, and EKS gives each suite its own hostname, so
+`-d showcase` or `-d showcase-rbac` keeps a single deployment after the run for local test
+re-runs (a later run for the other suite replaces it); `-d all` deletes both. The
+effective namespaces come from `.ci/pipelines/env_variables.sh`: `showcase` and
+`showcase-rbac`. Keycloak (`rhdh-keycloak`) stays in every mode, because the RHDH instance
+needs it for sign-in and catalog ingestion.
+
+The next local run reuses a healthy Keycloak instead of recreating it: the namespace, its
+load balancer and the client secret survive, so the URL stays stable and the deployment
+does not wait for a new load balancer. Changes to the realm users, passwords or
+`realm.json` are detected and re-imported automatically. Set `FORCE_KEYCLOAK_REDEPLOY=1`
+to force a clean redeploy.
+
+When you are done, run `--cleanup` with the same job name (or omit `-j` to reuse the saved
+configuration). It deletes the kept namespaces, `rhdh-keycloak`, the `rhdh-local-test`
+service account namespace and its cluster role binding. Cleanup verifies the cluster URL
+recorded by a run of that same job; when the last recorded run was a different job it
+cannot check the target, so make sure the kubeconfig points at the cluster that holds the
+kept deployment. On EKS it deletes the kept CNAME
+from the trusted zone recorded in the `rhdh-e2e-state` namespace when AWS credentials are
+available. The record is only deleted while it still belongs to this deployment: it holds
+the reservation placeholder, the load balancer remembered from the last run or one that
+the namespaces being removed serve. When an AWS error prevents the deletion, cleanup
+reports a failure and keeps the state so a later `--cleanup` can retry. A record that
+cannot be proven to belong here is left untouched: the hostname is printed and the state
+is kept, but verify that the record is yours before deleting it by hand. Without a trusted
+state (for example a deployment created before this state existed) it deletes no DNS
+record and prints the ingress hostnames captured before the namespaces were removed as
+diagnostic hints. CI always recreates Keycloak and ignores these flags.
+
+#### EKS prerequisites for local runs
+
+The host side of a local EKS run uses your kubeconfig and your own AWS credentials:
+`local-run.sh` creates the tester service account with them, and `--cleanup` deletes the
+Route53 record with them. The container uses the Bitwarden `rhdh/AWS_*` credentials for
+Route53 and ACM. The ACM certificate referenced by the ingress has to be in the same AWS
+account as the cluster, so the cluster must belong to the account behind those
+credentials. It does not have to be the same IAM user.
+
+`local-run.sh` keeps your `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`,
+`AWS_PROFILE`, `AWS_REGION` and `AWS_DEFAULT_REGION` for the host-side setup even though
+the secret stream strips every variable named after a secret. Export them before the run;
+the container still receives the Bitwarden values through the secret stream.
 
 ---
 
@@ -588,62 +688,40 @@ The script verifies the image exists on quay.io before proceeding (verification 
 
 ## Triggering Nightly CI Jobs
 
-The script at `.ci/pipelines/trigger-nightly-job.sh` triggers RHDH nightly ProwJobs via the OpenShift CI Gangway REST API.
+Triggering runs through the `rhdh-prow-trigger` skill in
+[rhdh-skills](https://github.com/redhat-developer/rhdh-skills). The skill owns the OpenShift CI
+Gangway client, the login check and job lookup, and it is not tied to this repository, so it is
+maintained there and not copied here.
 
 ### Prerequisites
 
 - `oc` CLI installed
-- `curl` and `jq` installed
-- Access to the OpenShift CI cluster (SSO login via browser)
+- An OpenShift CI session in `~/.config/openshift-ci/kubeconfig`. The trigger consumes that session
+  and never logs in, so create or refresh it first:
+
+  ```bash
+  oc --kubeconfig ~/.config/openshift-ci/kubeconfig login --web \
+    https://api.master.ci.devcluster.openshift.com:6443
+  ```
+
+  With an agent, `/setup-rhdh-skills openshift-ci` does the same.
+
+- Python 3.9+ for the standalone script, with no third-party packages. The agent route runs that
+  same script through `uv run --script`, so it also needs `uv`.
 
 ### Usage
 
+Invoke the `trigger-nightly-job` skill in your agent. Without an agent, run the script from an
+[rhdh-skills](https://github.com/redhat-developer/rhdh-skills) checkout:
+
 ```bash
-# Basic trigger (default image):
-.ci/pipelines/trigger-nightly-job.sh --job periodic-ci-redhat-developer-rhdh-main-e2e-ocp-helm-nightly
-
-# Trigger with a specific image:
-.ci/pipelines/trigger-nightly-job.sh \
-  --job periodic-ci-redhat-developer-rhdh-main-e2e-ocp-helm-nightly \
-  --image-registry registry.redhat.io \
-  --image-repo rhdh/rhdh-hub-rhel9 \
-  --tag 1.9-123
-
-# Dry-run (print the curl command without executing):
-.ci/pipelines/trigger-nightly-job.sh \
-  --job periodic-ci-redhat-developer-rhdh-main-e2e-ocp-helm-nightly \
-  --dry-run
+python3 skills/ci/rhdh-prow-trigger/scripts/trigger_nightly_job.py --help
 ```
 
-### Flags
-
-| Flag                   | Description                                           |
-| ---------------------- | ----------------------------------------------------- |
-| `-j, --job`            | **(required)** Full ProwJob name to trigger           |
-| `-I, --image-registry` | Override the image registry (default: `quay.io`)      |
-| `-q, --image-repo`     | Override the image repository (requires `--tag`)      |
-| `-t, --tag`            | Override the image tag                                |
-| `-o, --org`            | Override the GitHub org (default: `redhat-developer`) |
-| `-r, --repo`           | Override the GitHub repo name (default: `rhdh`)       |
-| `-b, --branch`         | Override the branch name                              |
-| `-S, --send-alerts`    | Send Slack alerts (default: alerts are skipped)       |
-| `-n, --dry-run`        | Print the curl command without executing              |
-
-### Authentication
-
-The script uses a dedicated kubeconfig (`~/.config/openshift-ci/kubeconfig`) to avoid interfering with the current cluster context. If not logged in or the token is expired, it opens a browser for SSO login.
-
-### AI-Assisted Triggering
-
-An agent skill is available at `.agents/skills/trigger-nightly-job/SKILL.md` that provides an interactive, AI-guided workflow for triggering nightly jobs. It:
-
-- Fetches available jobs from Prow and presents them in a table
-- Maps natural language descriptions to job names (e.g., "ocp helm" or "azure operator")
-- Checks for shared cluster constraints (GKE and OSD-GCP jobs share clusters)
-- Fetches available image tags from Quay when needed
-- Builds the command and asks for confirmation before executing
-
-To use it, invoke the `trigger-nightly-job` skill in your agent.
+It takes `--job` plus optional `--org`, `--repo`, `--branch`, `--image-registry`, `--image-repo`,
+`--tag`, `--chart-version`, `--catalog-index-image`, `--send-alerts` and `--dry-run`, and can also
+list jobs, list tags and report job status. `--help` is the reference; there is no local copy to
+fall out of date.
 
 ### Available Job Names
 

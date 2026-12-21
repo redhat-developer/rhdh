@@ -1,0 +1,29 @@
+{
+  "plugin.translations": {
+    "en": {
+      "page.title": "[OVERRIDE] Translations",
+      "page.subtitle": "[OVERRIDE] JSON catalog override is working",
+      "export.downloadButton": "[OVERRIDE] Download default translations (English)"
+    },
+    "fr": {
+      "page.title": "[OVERRIDE] Traductions",
+      "page.subtitle": "[OVERRIDE] Le catalogue JSON fonctionne"
+    }
+  },
+  "rhdh": {
+    "en": {
+      "menuItem.home": "[OVERRIDE] Home",
+      "app.userSettings.infoCard.title": "[OVERRIDE] RHDH Metadata"
+    },
+    "fr": {
+      "menuItem.home": "[OVERRIDE] Accueil",
+      "app.userSettings.infoCard.title": "[OVERRIDE] Métadonnées RHDH"
+    }
+  },
+  "user-settings": {
+    "en": {
+      "languageToggle.title": "[OVERRIDE] Language",
+      "languageToggle.description": "[OVERRIDE] Change the language"
+    }
+  }
+}

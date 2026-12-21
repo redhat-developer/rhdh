@@ -1,5 +1,5 @@
 import { createBackend } from '@backstage/backend-defaults';
-import { WinstonLogger } from '@backstage/backend-defaults/rootLogger';
+import { DefaultRootLoggerService } from '@backstage/backend-defaults/rootLogger';
 import {
   CommonJSModuleLoader,
   dynamicPluginsFeatureLoader,
@@ -21,7 +21,7 @@ import {
 } from './searchEngineSelection';
 
 // Create a logger to cover logging static initialization tasks
-const staticLogger = WinstonLogger.create({
+const staticLogger = DefaultRootLoggerService.create({
   meta: { service: 'developer-hub-init' },
 });
 staticLogger.info('Starting Developer Hub backend');
@@ -135,9 +135,7 @@ if (process.env.ENABLE_AUTH_PROVIDER_MODULE_OVERRIDE !== undefined) {
 }
 
 backend.add(import('@internal/plugin-dynamic-plugins-info-backend'));
-backend.add(
-  import('@red-hat-developer-hub/backstage-plugin-translations-backend'),
-);
+backend.add(import('@internal/plugin-translations-backend'));
 backend.add(import('@internal/plugin-licensed-users-info-backend'));
 
 backend.add(userSettingsBackend);

@@ -193,7 +193,10 @@ export default defineConfig({
     {
       name: PW_PROJECT.SHOWCASE_OPERATOR_RBAC,
       dependencies: [PW_PROJECT.SMOKE_TEST],
-      testMatch: ["**/playwright/e2e/**/*-rbac.spec.ts"],
+      testMatch: [
+        "**/playwright/e2e/**/*-rbac.spec.ts",
+        "**/playwright/e2e/external-database/verify-tls-config-with-external-postgres.spec.ts",
+      ],
     },
     {
       name: PW_PROJECT.SHOWCASE_RUNTIME,
@@ -218,7 +221,12 @@ export default defineConfig({
     {
       name: PW_PROJECT.SHOWCASE_UPGRADE,
       dependencies: [PW_PROJECT.SMOKE_TEST],
-      testMatch: ["**/playwright/e2e/home-page-customization.spec.ts"],
+      // playwright/upgrade holds specs only this project runs.
+      testDir: "./playwright",
+      testMatch: [
+        "**/playwright/e2e/home-page-customization.spec.ts",
+        "**/playwright/upgrade/data-integrity.spec.ts",
+      ],
     },
     {
       name: PW_PROJECT.SHOWCASE_LOCALIZATION_DE,

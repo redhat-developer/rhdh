@@ -12,6 +12,8 @@
  * branch and previous-y-stream answers from the branches. Without git,
  * previous-y-stream and active-branches fail.
  *
+ * GitHub workflows can run it through .github/actions/lifecycle.
+ *
  * Requires Node 22.18+ and git, no packages. LIFECYCLE_API_URL, LIFECYCLE_REPO_URL
  * and LIFECYCLE_TODAY (YYYY-MM-DD) override the endpoint, the repository whose
  * release-* branches are read (default: redhat-developer/rhdh), and the date.

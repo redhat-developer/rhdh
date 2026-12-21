@@ -111,6 +111,11 @@ auth:
 signInPage:
   - guest
   - oidc
+techdocs:
+  cache:
+    # TechDocs only creates its cache when this key is set; without it no
+    # techdocs keys are written to Redis and the cache test cannot pass.
+    ttl: 3600000
 proxy:
   skipInvalidProxies: true
   # endpoints: {}

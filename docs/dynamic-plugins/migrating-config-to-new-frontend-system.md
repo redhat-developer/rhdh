@@ -251,7 +251,7 @@ dynamicPlugins:
               xl: { w: 7, h: 8 }
 ```
 
-**New:** NFS only places cards that a plugin registers as `home-page-widget:*` extensions. You cannot attach an arbitrary `importName` from YAML. Layout is tuned with `home-page-layout:home/dynamic-homepage-layout`; `widgetLayout` keys must match each widget's **`params.name`** (for example `"Quick Access Card"`), not the blueprint id (`quick-access-card`).
+**New:** NFS only places cards that a plugin registers as `home-page-widget:*` extensions. You cannot attach an arbitrary `importName` from YAML. Layout is tuned with `home-page-layout:home/dynamic-homepage-layout`; `widgetLayout` keys match each widget's extension id (for example `quickaccess-card`) or its `params.name` (for example `"Quick Access Card"`); the extension id is tried first and is the stable choice, since display names can change between releases.
 
 ```yaml
 app:
@@ -510,7 +510,7 @@ app:
           defaultLanguage: en
 ```
 
-- **Translation messages** are `translation:*` extensions (`TranslationBlueprint`), usually auto-discovered with the plugin or registered by a frontend module with `pluginId: 'app'`. This RHDH NFS app also supports JSON catalogs from the repository-root `/translations` directory and files listed in `i18n.overrides` when `translationsApiModule` and the translations backend are enabled. See [Customizing the Language dropdown](../customization.md#adding-or-overriding-translation-strings-in-nfs) for file format and placement.
+- **Translation messages** are `translation:*` extensions (`TranslationBlueprint`), usually auto-discovered with the plugin or registered by a frontend module with `pluginId: 'app'`. This RHDH NFS app also supports JSON catalogs from the repository-root `/translations` directory and files listed in `i18n.overrides`. The translations frontend API module and translations backend are part of the RHDH foundation stack and are enabled by default. See [Customizing the Language dropdown](../customization.md#adding-or-overriding-translation-strings-in-nfs) for file format and placement.
 - `i18n.locales` and `i18n.defaultLocale` remain **legacy OFS only**. NFS language selection uses `api:app/app-language` as shown above.
 
 Language preference persistence still uses `userSettings.persistence` (`database` or `browser`). See [Customizing the look of your showcase instance](../customization.md#customizing-the-language-dropdown).
@@ -758,7 +758,7 @@ Extensible user settings is tracked as product work. Until upstream adds extensi
 | Arbitrary homepage `mountPoints` (`Headline`, `Placeholder`, `Markdown`, `WorldClock`) | No NFS widgets — only `home-page-widget:*` from plugins |
 | Random Joke / Toolkit homepage cards | Upstream widgets exist; RHDH homepage plugin disables them |
 | `i18n.locales` / `i18n.defaultLocale` | Ignored by NFS; use `api:app/app-language` |
-| `i18n.overrides` JSON translation files | Supported with the translations frontend module and backend; see [customization](../customization.md#adding-or-overriding-translation-strings-in-nfs) |
+| `i18n.overrides` JSON translation files | Supported with the in-tree translations frontend module and backend (foundation stack); see [customization](../customization.md#adding-or-overriding-translation-strings-in-nfs) |
 | Application drawer mount points | `AppDrawerContentBlueprint` available — requires plugin update (see [plugins guide](migrating-plugins-to-new-frontend-system.md#adding-application-drawers-applicationinternaldrawer-)) |
 | `global.header/help` and similar header slots | Migrating in RHDH global-header plugins |
 | `mountPoints[].config.layout` (MUI grid) | Not configurable via YAML |
@@ -797,7 +797,7 @@ Plugin-side changes are covered in [Migrating Plugins to the New Frontend System
 
 - Expected unless the card has a `home-page-widget:*` equivalent — see [Homepage cards](#homepage-cards). `Headline`, `Placeholder`, `Markdown` / `MarkdownCard`, and `WorldClock` have no NFS widgets. Random Joke and Toolkit are disabled by the RHDH homepage plugin.
 - Confirm `page:home` is enabled with `config.path: /`.
-- Confirm `widgetLayout` keys match each widget's `params.name`, not the blueprint id.
+- Confirm `widgetLayout` keys match each widget's extension id or its `params.name`.
 - Third-party cards need the plugin to publish a `home-page-widget:*` extension; OFS `mountPoints` are ignored.
 
 ---

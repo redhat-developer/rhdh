@@ -11,7 +11,7 @@ Autonomous workflow to investigate, reproduce, fix, and submit a PR for a failin
 
 `$ARGUMENTS` — A failure URL or ticket, optionally followed by `--no-qodo`:
 - **Prow URL**: `https://prow.ci.openshift.org/view/gs/...`
-- **Playwright report URL**: `https://gcsweb-ci.apps.ci.l2s4.p1.openshiftapps.com/.../index.html[#?testId=...]`
+- **Playwright report URL**: `https://gcs.ci.openshift.org/gcs/test-platform-results-public/.../index.html[#?testId=...]`
 - **Jira ticket ID**: `RHIDP-XXXX`
 - **Jira URL**: `https://redhat.atlassian.net/browse/RHIDP-XXXX`
 
@@ -75,11 +75,12 @@ cd e2e-tests
 ./local-run.sh -j "$PROW_JOB_NAME" -r "$IMAGE_REPO" -t "$IMAGE_TAG" -s
 ```
 
-**K8s jobs (AKS, EKS, GKE)** — do **not** use `-s`. These jobs require the full execution pipeline and do not support deploy-only mode:
+**K8s jobs (AKS, EKS, GKE)** — use `-s -d <type>` to deploy one suite and keep it for manual test runs:
 ```bash
 cd e2e-tests
-./local-run.sh -j "$PROW_JOB_NAME" -r "$IMAGE_REPO" -t "$IMAGE_TAG"
+./local-run.sh -j "$PROW_JOB_NAME" -r "$IMAGE_REPO" -t "$IMAGE_TAG" -s -d showcase
 ```
+Pick `-d` from the failing Playwright project: `showcase-k8s` → `-d showcase`, `showcase-rbac-k8s` → `-d showcase-rbac`. Only one suite is kept at a time: AKS and GKE share a single ingress, and on EKS the run deletes the other suite's namespace and reuses its hostname.
 
 Use the **full Prow CI job name** for `-j` (not shortened names).
 

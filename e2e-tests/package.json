@@ -27,7 +27,9 @@
     "fmt:check": "oxfmt --check .",
     "shellcheck": "git ls-files -z '*.sh' | xargs -0 shellcheck --severity=warning --color=always",
     "e2e:local": "playwright test --config=playwright.local.config.ts",
-    "e2e:local:default-language": "playwright test --config=playwright.local-default-language.config.ts"
+    "e2e:local:default-language": "playwright test --config=playwright.local-default-language.config.ts",
+    "e2e:local:visual": "playwright test --config=playwright.local-visual.config.ts",
+    "e2e:local:visual:container": "./local-harness/visual-browser.sh"
   },
   "dependencies": {
     "@backstage/types": "1.2.2",
@@ -38,7 +40,7 @@
   "devDependencies": {
     "@axe-core/playwright": "4.13.0",
     "@playwright/test": "1.62.1",
-    "@red-hat-developer-hub/e2e-test-utils": "2.2.2",
+    "@red-hat-developer-hub/e2e-test-utils": "2.2.12",
     "@support/coverage": "portal:./playwright/support/coverage",
     "@types/node": "24.13.3",
     "@types/pg": "8.23.1",

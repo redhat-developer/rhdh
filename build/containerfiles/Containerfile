@@ -15,7 +15,7 @@
 
 # Stage 1 - Build nodejs skeleton
 # https://registry.access.redhat.com/ubi10/nodejs-24
-FROM registry.access.redhat.com/ubi10/nodejs-24:10.3-1796170904@sha256:e350838f5a1d54d13a62bea13c1b0728b6ccb1a6d0fff2d8fcd588cd7a143691 AS skeleton
+FROM registry.access.redhat.com/ubi10/nodejs-24:10.3-1797407198@sha256:a531403d135dbe0819d695e522c857114eec8c4e83d2f7ad0d6d0732a1ae1481 AS skeleton
 # hadolint ignore=DL3002
 USER 0
 
@@ -62,6 +62,8 @@ RUN chmod +x "$YARN" && ln -s "$YARN" /usr/local/bin/yarn
 FROM skeleton AS deps
 COPY $EXTERNAL_SOURCE_NESTED/yarn.lock ./
 # BEGIN COPY package.json files
+COPY $EXTERNAL_SOURCE_NESTED/plugins/translations/package.json ./plugins/translations/package.json
+COPY $EXTERNAL_SOURCE_NESTED/plugins/translations-backend/package.json ./plugins/translations-backend/package.json
 COPY $EXTERNAL_SOURCE_NESTED/plugins/licensed-users-info-backend/package.json ./plugins/licensed-users-info-backend/package.json
 COPY $EXTERNAL_SOURCE_NESTED/plugins/dynamic-plugins-info-backend/package.json ./plugins/dynamic-plugins-info-backend/package.json
 COPY $EXTERNAL_SOURCE_NESTED/packages/backend/package.json ./packages/backend/package.json
@@ -241,7 +243,7 @@ RUN rm -rf \
 
 # Stage 5 - Build the runner image
 # https://registry.access.redhat.com/ubi10/nodejs-24-minimal
-FROM registry.access.redhat.com/ubi10/nodejs-24-minimal:10.3-1796253090@sha256:b1a1097c9c290637eb2aaee838e68edbe214d171d568e9b566879eb030709f4c AS runner
+FROM registry.access.redhat.com/ubi10/nodejs-24-minimal:10.3-1797548619@sha256:618e74e85788ac45da30070e7c418a81e8ae001469f70148ae142a08d53eca76 AS runner
 USER 0
 
 ENV EXTERNAL_SOURCE_NESTED=.

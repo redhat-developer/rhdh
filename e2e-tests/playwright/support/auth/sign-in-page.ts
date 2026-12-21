@@ -27,9 +27,11 @@ export function guestEnterButton(page: Page, locale?: Locale): Locator {
 }
 
 /**
- * Waits for the RHDH app-auth sign-in page ("Select a sign-in method").
+ * Waits for the RHDH app-auth sign-in page.
  *
- * Title comes from `plugin.app-auth.sign-in` and is English-only today.
+ * Multi-provider layouts show "Select a sign-in method" (English-only today).
+ * `signInPage: guest` uses app-auth's single-provider card, which omits that
+ * title and only renders the Guest card + Enter — assert either shape.
  * Guest Enter may be English or localized depending on locale bundles.
  */
 export async function waitForRhdhSignInPage(
@@ -41,8 +43,11 @@ export async function waitForRhdhSignInPage(
   const signInTitle = t["plugin.app-auth.sign-in"]["en"]["signIn.page.title"];
 
   const signInHeading = page.getByRole("heading", { name: signInTitle });
+  const guestCard = page.getByText("Enter as a Guest User.", { exact: false });
   const enterButton = guestEnterButton(page, lang);
 
-  await expect(signInHeading).toBeVisible({ timeout });
+  // `.first()` avoids strict-mode when multi-provider layouts show both the
+  // page title and the Guest card description.
+  await expect(signInHeading.or(guestCard).first()).toBeVisible({ timeout });
   await expect(enterButton).toBeVisible();
 }

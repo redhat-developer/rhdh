@@ -213,7 +213,7 @@ While a PR check is running, you can monitor its live progress, logs, and system
 
 1. Open the Prow job page for the PR check (e.g., from the GitHub PR status check "Details" link). The URL looks like:
    ```
-   https://prow.ci.openshift.org/view/gs/test-platform-results/pr-logs/pull/redhat-developer_rhdh/{PR_NUMBER}/{JOB_NAME}/{BUILD_ID}
+   https://prow.ci.openshift.org/view/gs/test-platform-results-public/pr-logs/pull/redhat-developer_rhdh/{PR_NUMBER}/{JOB_NAME}/{BUILD_ID}
    ```
 2. In the **build log**, look for a line near the top like:
    ```
@@ -394,7 +394,7 @@ Open `index.html` in a browser from the GCS artifacts. The report contains per-t
 
 The most comprehensive nightly job. Runs on OpenShift using ephemeral cluster claims. See [`ocp-nightly.sh`](../../.ci/pipelines/jobs/ocp-nightly.sh).
 
-**Namespaces**: `showcase-ci-nightly`, `showcase-rbac-nightly`, `postgress-external-db-nightly`, plus a runtime namespace for `showcase-runtime` tests
+**Namespaces**: `showcase`, `showcase-rbac`, `postgress-external-db`, plus `showcase-runtime` for the runtime tests
 
 **Test suites run (in order)**:
 1. **Standard deployment tests** (`showcase`, `showcase-rbac`) -- core functionality with and without RBAC
@@ -447,7 +447,7 @@ Tests upgrading RHDH from a previous version to the current one. See [`upgrade.s
 
 Tests on Azure Kubernetes Service. See [`aks-helm.sh`](../../.ci/pipelines/jobs/aks-helm.sh) / [`aks-operator.sh`](../../.ci/pipelines/jobs/aks-operator.sh).
 
-**Namespaces**: `showcase-k8s-ci-nightly`, `showcase-rbac-k8s-ci-nightly`
+**Namespaces**: `showcase`, `showcase-rbac`
 
 **Test suites**: `showcase-k8s`, `showcase-rbac-k8s`
 
@@ -459,13 +459,13 @@ Tests on Azure Kubernetes Service. See [`aks-helm.sh`](../../.ci/pipelines/jobs/
 
 Tests on AWS Elastic Kubernetes Service. See [`eks-helm.sh`](../../.ci/pipelines/jobs/eks-helm.sh) / [`eks-operator.sh`](../../.ci/pipelines/jobs/eks-operator.sh). AWS utilities in [`aws.sh`](../../.ci/pipelines/cluster/eks/aws.sh).
 
-**Namespaces**: `showcase-k8s-ci-nightly`, `showcase-rbac-k8s-ci-nightly`
+**Namespaces**: `showcase`, `showcase-rbac`
 
 **Test suites**: `showcase-k8s`, `showcase-rbac-k8s`
 
 **Platform specifics** (DNS/cert logic in [`aws.sh`](../../.ci/pipelines/cluster/eks/aws.sh)):
 - **Dynamic DNS**: Generates domain names (`eks-ci-{N}.{region}.{parent-domain}`), tries up to 50 numbers
-- **AWS Certificate Manager**: Requests/retrieves SSL certificates per domain. DNS validation with Route53.
+- **AWS Certificate Manager**: One wildcard certificate per region (`*.{region}.{parent-domain}`) shared by all slots. A new one is requested (DNS validation with Route53) when none stays valid for at least two more days, and expired or failed ones are deleted.
 - **ALB ingress controller**: AWS Application Load Balancer with SSL redirect -- see [`eks-operator-ingress.yaml`](../../.ci/pipelines/cluster/eks/manifest/eks-operator-ingress.yaml)
 - **External DNS**: Automatically creates Route53 records from ingress annotations
 
@@ -475,7 +475,7 @@ Tests on AWS Elastic Kubernetes Service. See [`eks-helm.sh`](../../.ci/pipelines
 
 Tests on Google Kubernetes Engine. See [`gke-helm.sh`](../../.ci/pipelines/jobs/gke-helm.sh) / [`gke-operator.sh`](../../.ci/pipelines/jobs/gke-operator.sh). GCP utilities in [`gcloud.sh`](../../.ci/pipelines/cluster/gke/gcloud.sh).
 
-**Namespaces**: `showcase-k8s-ci-nightly`, `showcase-rbac-k8s-ci-nightly`
+**Namespaces**: `showcase`, `showcase-rbac`
 
 **Test suites**: `showcase-k8s`, `showcase-rbac-k8s`
 
@@ -486,7 +486,9 @@ Tests on Google Kubernetes Engine. See [`gke-helm.sh`](../../.ci/pipelines/jobs/
 
 **Access**: The cluster runs in the `rhdh-qe` Google Cloud project. See [Google Cloud access](../../.ci/pipelines/README.md#google-cloud-rhdh-qe-project) for how to get access.
 
-**Common failures**: Since GKE uses a long-running shared cluster, most issues stem from stale state -- a previous job exited without proper cleanup, or two jobs were triggered at the same time and collided on shared resources (namespaces, certificates, static IP). If jobs overlap, adjust the cron schedule in the [ci-operator config](https://github.com/openshift/release/tree/master/ci-operator/config/redhat-developer/rhdh) to space them out.
+**Common failures**: Since GKE uses a long-running shared cluster, most issues stem from stale state -- a previous job exited without proper cleanup, or two jobs were triggered at the same time and collided on shared resources (namespaces, certificates, static IP). All GKE jobs run in the `rhdh-gke` Prow queue, so they cannot overlap: a queued job stays `triggered` with no pod until the running one finishes. If two jobs still collide, check the queue in the [Prow config](https://github.com/openshift/release/blob/main/core-services/prow/02_config/redhat-developer/rhdh/_prowconfig.yaml).
+
+Ingresses on this cluster share the fixed IP `rhdh-static-ip`, and GCE gives it to one Ingress at a time. An Ingress left behind by an aborted or timed-out job (for example in `showcase-rbac`) therefore keeps serving `gke-ci.janus-idp.io`, and the next job's tests run against the old instance. Symptoms: the `/healthcheck` passes seconds after the Ingress is created while the RHDH pod is still starting, and guest sign-in shows no sidebar. Every GKE job deletes the other test namespace before its first deployment, and `wait_for_gke_ingress_ip` fails the job with the addresses it found if its own Ingress never gets the IP.
 
 ---
 
@@ -735,7 +737,7 @@ Do not use this workflow for overlay jobs (`rhdh-plugin-export-overlays`). The A
 | Link | Description |
 |------|-------------|
 | [Overlay nightly jobs](https://prow.ci.openshift.org/?type=periodic&job=periodic-ci-redhat-developer-rhdh-plugin-export-overlays-*-e2e-*) | Overlay periodic jobs |
-| [Overlay nightly history (main Helm)](https://prow.ci.openshift.org/job-history/gs/test-platform-results/logs/periodic-ci-redhat-developer-rhdh-plugin-export-overlays-main-e2e-ocp-helm-nightly) | Historical overlay Helm nightlies on main |
+| [Overlay nightly history (main Helm)](https://prow.ci.openshift.org/job-history/gs/test-platform-results-public/logs/periodic-ci-redhat-developer-rhdh-plugin-export-overlays-main-e2e-ocp-helm-nightly) | Historical overlay Helm nightlies on main |
 | [Configured overlay jobs](https://prow.ci.openshift.org/configured-jobs/redhat-developer/rhdh-plugin-export-overlays) | All configured jobs for the overlay repo |
 | [`[fullsend] E2E` issues](https://github.com/redhat-developer/rhdh-plugin-export-overlays/issues?q=is%3Aissue+%5Bfullsend%5D+E2E) | Trigger issues and per-failure issues |
 | [PRs by `fullsend-ai-coder`](https://github.com/redhat-developer/rhdh-plugin-export-overlays/pulls?q=author%3Aapp%2Ffullsend-ai-coder) | Auto-opened test-fix and skip PRs |
@@ -750,14 +752,14 @@ Do not use this workflow for overlay jobs (`rhdh-plugin-export-overlays`). The A
 | [Nightly Jobs (all branches)](https://prow.ci.openshift.org/?type=periodic&job=periodic-ci-redhat-developer-rhdh-*-e2e-*) | All nightly jobs across branches |
 | [PR Check Jobs](https://prow.ci.openshift.org/?type=presubmit&job=pull-ci-redhat-developer-rhdh-*-e2e-*) | PR presubmit jobs |
 | [Configured Jobs](https://prow.ci.openshift.org/configured-jobs/redhat-developer/rhdh) | All configured jobs for the repo |
-| [Job History (example)](https://prow.ci.openshift.org/job-history/gs/test-platform-results/logs/periodic-ci-redhat-developer-rhdh-main-e2e-ocp-helm-nightly) | Historical runs for a specific job |
+| [Job History (example)](https://prow.ci.openshift.org/job-history/gs/test-platform-results-public/logs/periodic-ci-redhat-developer-rhdh-main-e2e-ocp-helm-nightly) | Historical runs for a specific job |
 
 ### Accessing Artifacts Directly
 
 Artifacts are stored in GCS. You can browse them via:
 
 - **Spyglass** (Prow UI): Click on a job run, then navigate the artifacts tree
-- **GCS Web**: `https://gcsweb-ci.apps.ci.l2s4.p1.openshiftapps.com/gcs/test-platform-results/logs/{JOB_NAME}/{BUILD_ID}/`
+- **GCS Web**: `https://gcs.ci.openshift.org/gcs/test-platform-results-public/logs/{JOB_NAME}/{BUILD_ID}/`
 
 ### Cluster Access (OCP Jobs Only)
 
@@ -765,7 +767,7 @@ Use [`.ci/pipelines/ocp-cluster-claim-login.sh`](../../.ci/pipelines/ocp-cluster
 
 ### Re-triggering a Nightly Job
 
-Use [`.ci/pipelines/trigger-nightly-job.sh`](../../.ci/pipelines/trigger-nightly-job.sh) to re-run a failed nightly job. Run with `--help` for all options. You can also use the `/trigger-nightly-job` AI command to trigger jobs interactively.
+Use the [`rhdh-prow-trigger`](https://github.com/redhat-developer/rhdh-skills/tree/main/skills/ci/rhdh-prow-trigger) skill from [rhdh-skills](https://github.com/redhat-developer/rhdh-skills) to re-run a failed nightly job, or the `/trigger-nightly-job` AI command to trigger jobs interactively. The skill is not tied to this repository, so it is maintained there rather than here.
 
 ### Related Documentation
 
