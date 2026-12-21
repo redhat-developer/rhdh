@@ -263,7 +263,7 @@ detect_cluster_router_base() {
 
 # Detect cluster router base if not provided
 if [[ -z "$ROUTER_BASE" ]]; then
-  detect_cluster_router_base ]
+  detect_cluster_router_base
     if [ $? -eq 0 ]; then
       echo "Cluster router base detected: ${ROUTER_BASE}"
     else
