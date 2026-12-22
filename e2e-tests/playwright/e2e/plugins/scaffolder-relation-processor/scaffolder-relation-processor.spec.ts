@@ -3,6 +3,7 @@ import { test } from "@support/coverage/test";
 import { CatalogBrowsePage } from "../../../support/pages/catalog-browse-page";
 import { CatalogImport } from "../../../support/pages/catalog-import";
 import { ScaffolderFlowPage } from "../../../support/pages/scaffolder-flow-page";
+import { ANNOTATOR_TEMPLATE } from "../../../support/test-data/templates";
 import { GITHUB_API_ENDPOINTS } from "../../../utils/api-endpoints";
 import { githubRequest } from "../../../utils/api-helper";
 import { JOB_NAME_PATTERNS } from "../../../utils/constants";
@@ -17,9 +18,6 @@ test.describe.serial("Test Scaffolder Relation Processor Plugin", () => {
   let scaffolderFlowPage: ScaffolderFlowPage;
   let catalogBrowsePage: CatalogBrowsePage;
   let catalogImport: CatalogImport;
-
-  const template =
-    "https://github.com/backstage/community-plugins/blob/main/workspaces/scaffolder/plugins/scaffolder-backend-module-annotator/examples/templates/01-scaffolder-template.yaml";
 
   const reactAppDetails = {
     owner: "janus-qe/maintainers",
@@ -50,7 +48,7 @@ test.describe.serial("Test Scaffolder Relation Processor Plugin", () => {
     await scaffolderFlowPage.openSelfServiceFromCatalog();
     await scaffolderFlowPage.verifySelfServiceHeading();
     await scaffolderFlowPage.clickImportGitRepository();
-    await catalogImport.registerExistingComponent(template, false);
+    await catalogImport.registerExistingComponent(ANNOTATOR_TEMPLATE, false);
   });
 
   test("Scaffold a component to test relation processing", async () => {

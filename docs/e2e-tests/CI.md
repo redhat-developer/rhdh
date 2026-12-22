@@ -41,6 +41,25 @@ All in [openshift/release](https://github.com/openshift/release) except the work
 - `core-services/prow/02_config/_plugins.yaml`: who may `/override` (`rhdh-ci-overriders`)
 - `.github/workflows/auto-approve-bot-prs.yaml` (this repo): bot PR approval and the `[skip-e2e]` override
 
+### Release branch catalog and fixtures
+
+When cutting a release branch, update RHDH-owned GitHub fixture URLs in the CI
+catalog configs, catalog entities, and Playwright sources to the new branch. Pin
+external fixture files to full commit SHAs. Before enabling the release's Prow
+jobs, wait for the **E2E fixture references** workflow to pass on the release
+branch, or run the same check locally from the release checkout:
+
+```bash
+(cd e2e-tests && corepack yarn install --immutable --mode=skip-build)
+node e2e-tests/scripts/check-fixture-refs.mjs release-X.Y
+```
+
+The check validates literal GitHub fixture URLs, including child catalog
+locations and static template inputs. GitHub discovery and templates that
+register repositories created during the test still use those repositories'
+default branches. The annotator tests import their fixture from the PR commit
+in Prow presubmits so they can verify changes before they are merged.
+
 ### Manual Triggering of Tests
 
 For scenarios where tests are not automatically triggered, or when you need to manually initiate tests (e.g., for draft PRs or external contributions), you can use the following commands:
