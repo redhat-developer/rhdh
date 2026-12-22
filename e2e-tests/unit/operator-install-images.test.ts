@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -109,9 +109,10 @@ beforeEach(() => {
   ]);
   writeExecutable(
     "oc",
-    `case "$*" in
-  "get clusterextension rhdh") [[ -f "$STATE/olm-v1" ]] && exit 0 || exit 1 ;;
-  "get subscriptions.operators.coreos.com rhdh -n showcase -o jsonpath={.status.installedCSV}")
+    `printf '%s\n' "$*" >> "$STATE/oc-calls"
+case "$*" in
+  "get clusterextension rhdh --request-timeout=15s") [[ -f "$STATE/olm-v1" ]] && exit 0 || exit 1 ;;
+  "get subscriptions.operators.coreos.com rhdh -n showcase -o jsonpath={.status.installedCSV} --request-timeout=15s")
     [[ -f "$STATE/no-csv" ]] && exit 0
     # csv-delay holds how many more lookups report no installed CSV yet.
     if [[ -f "$STATE/csv-delay" ]]; then
@@ -123,10 +124,10 @@ beforeEach(() => {
     fi
     printf 'rhdh-operator.v2.1.1'
     ;;
-  "get clusterserviceversion.operators.coreos.com/rhdh-operator.v2.1.1 -n showcase -o json")
+  "get clusterserviceversion.operators.coreos.com/rhdh-operator.v2.1.1 -n showcase -o json --request-timeout=15s")
     cat "$STATE/csv.json"
     ;;
-  "get installplans.operators.coreos.com -n showcase -o json")
+  "get installplans.operators.coreos.com -n showcase -o json --request-timeout=15s")
     cat "$STATE/installplan.json"
     ;;
   *)
@@ -232,6 +233,30 @@ describe("operator install image log", () => {
     expect(result.stderr).toContain("was not resolved during the install");
   });
 
+  it("reports the bare IIB tag when the tag moved during the install", () => {
+    writeExecutable("skopeo", 'echo "sha256:newer"\n');
+
+    const result = bash(`log_operator_install_images showcase "$STATE/installer.log"`);
+
+    expect(result.status).toBe(0);
+    expect(reportedImages(result.stderr)).toContain(
+      "RHDH operator install: iib=quay.io/rhdh/iib:2.1-v4.18",
+    );
+    expect(result.stderr).toContain("moved during the install");
+  });
+
+  it("reports the bare IIB tag when the post-install digest lookup fails", () => {
+    writeExecutable("skopeo", "exit 1\n");
+
+    const result = bash(`log_operator_install_images showcase "$STATE/installer.log"`);
+
+    expect(result.status).toBe(0);
+    expect(reportedImages(result.stderr)).toContain(
+      "RHDH operator install: iib=quay.io/rhdh/iib:2.1-v4.18",
+    );
+    expect(result.stderr).toContain("Could not confirm");
+  });
+
   it("reports unknown instead of failing when nothing can be determined", () => {
     writeFileSync(join(root, "no-csv"), "");
     rmSync(join(root, "installer.log"));
@@ -256,6 +281,17 @@ describe("operator install image log", () => {
     expect(result.status).toBe(0);
     expect(reportedImages(result.stderr)).toEqual(expectedLines);
     expect(result.stderr).toContain("Waiting up to 150s for Subscription 'rhdh'");
+  });
+
+  it("bounds every reporting read with a request timeout", () => {
+    const result = bash(`log_operator_install_images showcase "$STATE/installer.log"`);
+
+    expect(result.status).toBe(0);
+    const calls = readFileSync(join(root, "oc-calls"), "utf8").trim().split("\n");
+    expect(calls.length).toBeGreaterThan(0);
+    for (const call of calls) {
+      expect(call).toContain("--request-timeout=15s");
+    }
   });
 
   it("reports nothing for an OLM v1 install", () => {
@@ -375,6 +411,34 @@ describe("operator install image log", () => {
     expect(reportedImages(result.stderr)).toContain(
       `RHDH operator install: bundle=quay.io/rhdh/rhdh-operator-bundle@sha256:${newestDigest}`,
     );
+  });
+
+  it("reports bundle=unknown when the newest matching plan has no bundle lookup for the installed CSV", () => {
+    writeInstallPlans([
+      {
+        name: "install-old",
+        phase: "Complete",
+        created: "2026-12-01T10:00:00Z",
+        bundle: bundlePath,
+      },
+      {
+        name: "install-new",
+        phase: "Complete",
+        created: "2026-12-01T11:00:00Z",
+        bundle: "",
+        lookups: [
+          {
+            identifier: "rhdh-operator.v2.1.0",
+            path: bundleRef("f".repeat(64)),
+          },
+        ],
+      },
+    ]);
+
+    const result = bash(`log_operator_install_images showcase "$STATE/installer.log"`);
+
+    expect(result.status).toBe(0);
+    expect(reportedImages(result.stderr)).toContain("RHDH operator install: bundle=unknown");
   });
 
   it("squeezes control characters out of a value", () => {

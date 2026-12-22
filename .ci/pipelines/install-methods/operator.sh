@@ -125,10 +125,11 @@ _run_catalog_source_installer() {
 
 # Pass the installer output through and, right after its `Using IIB from image
 # <ref>` line, add `Resolved IIB image <ref>@<digest>`. The IIB tags float, so
-# the digest is looked up when the installer picks the tag rather than after
-# the install, when the tag may already point at a newer build. Best-effort: a
-# failed lookup adds nothing, and the loop keeps reading so the installer never
-# hits a closed pipe.
+# this is the pick-time half of a bracket: log_operator_install_images resolves
+# the tag again after the install, and matching digests make it very likely the
+# installer's own render saw that build (the installer does not wait for this
+# lookup). Best-effort: a failed lookup adds nothing, and the loop keeps reading
+# so the installer never hits a closed pipe.
 _annotate_iib_digest() {
   local line ref digest
   while IFS= read -r line || [[ -n "$line" ]]; do
@@ -149,13 +150,18 @@ _annotate_iib_digest() {
 # Print the CSV the RHDH Subscription installed. A replaced or failed CSV can
 # sit next to the installed one, so listing CSVs is not enough. installedCSV is
 # set a little after the CSV appears, so wait for it briefly; prints nothing if
-# it never shows up.
+# it never shows up. The wait is a wall-clock deadline, so stalled requests
+# cannot stretch it past the deadline plus one request and one poll interval.
 # Args: namespace
 _rhdh_installed_csv() {
   local namespace=$1
-  local csv="" attempt
-  for attempt in $(seq 1 30); do
-    csv=$(oc get subscriptions.operators.coreos.com rhdh -n "$namespace" -o jsonpath='{.status.installedCSV}' 2> /dev/null || true)
+  local csv="" attempt=0
+  local deadline=$((SECONDS + 150))
+  # The attempt cap only keeps unit tests, which stub sleep, from spinning
+  # until the real clock catches up; a normal run is bounded by the deadline.
+  while ((attempt < 30 && SECONDS < deadline)); do
+    attempt=$((attempt + 1))
+    csv=$(oc get subscriptions.operators.coreos.com rhdh -n "$namespace" -o jsonpath='{.status.installedCSV}' --request-timeout=15s 2> /dev/null || true)
     if [[ -n "$csv" ]]; then
       break
     fi
@@ -198,7 +204,7 @@ log_operator_install_images() {
   local csv csv_json bundle_path
 
   # OLM v1 (ClusterExtension) installs have neither a CSV nor an install plan.
-  if oc get clusterextension rhdh &> /dev/null; then
+  if oc get clusterextension rhdh --request-timeout=15s &> /dev/null; then
     log::info "RHDH installed via OLM v1 ClusterExtension; operator, bundle and IIB images are not reported"
     return 0
   fi
@@ -212,7 +218,7 @@ log_operator_install_images() {
   # resource must fall through to the `unknown` defaults.
   local operator_image="unknown"
   if [[ -n "$csv" ]]; then
-    csv_json=$(oc get "clusterserviceversion.operators.coreos.com/${csv}" -n "$namespace" -o json 2> /dev/null || true)
+    csv_json=$(oc get "clusterserviceversion.operators.coreos.com/${csv}" -n "$namespace" -o json --request-timeout=15s 2> /dev/null || true)
     # Prefer the manager/operator container; skip the kube-rbac-proxy sidecar
     # before falling back to the first container image.
     operator_image=$(jq -r '
@@ -227,17 +233,19 @@ log_operator_install_images() {
   # The installer re-pushes every bundle into the in-cluster registry tagged
   # with the original bundle digest, so a 64-hex tag is the published bundle's
   # digest and can be reported against its upstream reference. Only Complete
-  # install plans that list the installed CSV count, newest first: a failed or
-  # unrelated plan left behind by an earlier attempt must not win. Within a plan
-  # that resolves several CSVs, only the installed CSV's bundle lookup counts.
+  # install plans that list the installed CSV count: a failed or unrelated plan
+  # left behind by an earlier attempt must not win. Only the newest matching
+  # plan is read, so an older plan's bundle cannot stand in when the newest one
+  # has no lookup for the installed CSV.
   local bundle_image="unknown"
   if [[ -n "$csv" ]]; then
-    bundle_path=$(oc get installplans.operators.coreos.com -n "$namespace" -o json 2> /dev/null | jq -r --arg csv "$csv" '
+    bundle_path=$(oc get installplans.operators.coreos.com -n "$namespace" -o json --request-timeout=15s 2> /dev/null | jq -r --arg csv "$csv" '
       [ .items[]?
         | select((.status.phase // "") == "Complete")
         | select(any(.spec.clusterServiceVersionNames[]?; . == $csv)) ]
       | sort_by(.metadata.creationTimestamp // "")
-      | [ .[] | .status.bundleLookups[]?
+      | last // empty
+      | [ .status.bundleLookups[]?
           | select((.identifier // $csv) == $csv)
           | (.path // "") | select(test("rhdh-operator-bundle")) ]
       | last // ""' 2> /dev/null || true)
@@ -248,9 +256,13 @@ log_operator_install_images() {
     fi
   fi
 
-  # Prefer the digest _annotate_iib_digest resolved when the installer picked
-  # the IIB; otherwise report the reference exactly as the installer named it.
-  local iib_image="" resolved_iib=""
+  # The installer names the floating IIB tag it picks, and _annotate_iib_digest
+  # records the digest at that moment. Resolve the tag again now that the
+  # install is done: the two lookups bracket the installer's own `opm render`,
+  # so matching digests make it very likely the render saw that build. A tag
+  # that moved (or a lookup that now fails) is reported bare, since the rendered
+  # build is then unknown. Refs that already pin a digest are reported as named.
+  local iib_image="" resolved_iib="" picked_digest="" post_digest=""
   if [[ -n "$installer_log" && -f "$installer_log" ]]; then
     iib_image=$(grep -oE "Using IIB from image ${_IMAGE_REF_PATTERN}" "$installer_log" | tail -1 | sed 's/.*from image //' || true)
     resolved_iib=$(grep -oE "Resolved IIB image ${_IMAGE_REF_PATTERN}" "$installer_log" | tail -1 | sed 's/.*IIB image //' || true)
@@ -259,7 +271,17 @@ log_operator_install_images() {
     log::warn "No IIB image found in the installer output; reporting iib=unknown"
     iib_image="unknown"
   elif [[ "$resolved_iib" == "${iib_image}@sha256:"* ]]; then
-    iib_image="$resolved_iib"
+    picked_digest=${resolved_iib#"${iib_image}@"}
+    if command -v skopeo &> /dev/null; then
+      post_digest=$(skopeo --command-timeout=60s inspect --format '{{.Digest}}' "docker://${iib_image}" < /dev/null 2> /dev/null || true)
+    fi
+    if [[ "$post_digest" == "$picked_digest" ]]; then
+      iib_image="$resolved_iib"
+    elif [[ "$post_digest" == sha256:* ]]; then
+      log::warn "IIB tag '${iib_image}' moved during the install (was ${picked_digest}, now ${post_digest}); reporting the tag without a digest"
+    else
+      log::warn "Could not confirm IIB image '${iib_image}' still resolves to ${picked_digest} after the install; reporting the tag without a digest"
+    fi
   elif [[ "$iib_image" != *"@"* ]]; then
     log::warn "The digest of IIB image '${iib_image}' was not resolved during the install; reporting the ref as installed"
   fi
