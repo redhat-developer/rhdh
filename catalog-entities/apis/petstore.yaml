@@ -19,4 +19,4 @@ spec:
   owner: janus-authors
   lifecycle: production
   definition:
-    $openapi: https://github.com/OAI/learn.openapis.org/blob/main/examples/v3.0/petstore.yaml
+    $openapi: https://github.com/OAI/learn.openapis.org/blob/e2a7747e4483544babff9210c1ac98e8ff667fae/examples/v3.0/petstore.yaml

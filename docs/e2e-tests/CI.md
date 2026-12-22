@@ -11,6 +11,25 @@ When a new Pull Request (PR) is opened at [rhdh](https://github.com/redhat-devel
 - **Code Changes Affecting Tests:** PR tests are triggered automatically if the changes include code modifications that could impact tests. This means that for PRs involving code that affects functionality or test suites, the CI will automatically initiate the testing process.
 - **Documentation-Only Changes:** PRs that involve only documentation updates will skip the tests to conserve CI resources, as they do not affect the codebase or functionality.
 
+### Release branch catalog and fixtures
+
+When cutting a release branch, update RHDH-owned GitHub fixture URLs in the CI
+catalog configs, catalog entities, and Playwright sources to the new branch. Pin
+external fixture files to full commit SHAs. Before enabling the release's Prow
+jobs, wait for the **E2E fixture references** workflow to pass on the release
+branch, or run the same check locally from the release checkout:
+
+```bash
+(cd e2e-tests && corepack yarn install --immutable --mode=skip-build)
+node e2e-tests/scripts/check-fixture-refs.mjs release-X.Y
+```
+
+The check validates literal GitHub fixture URLs, including child catalog
+locations and static template inputs. GitHub discovery and templates that
+register repositories created during the test still use those repositories'
+default branches. The annotator tests import their fixture from the PR commit
+in Prow presubmits so they can verify changes before they are merged.
+
 ### Manual Triggering of Tests
 
 For scenarios where tests are not automatically triggered, or when you need to manually initiate tests (e.g., for draft PRs or external contributions), you can use the following commands:

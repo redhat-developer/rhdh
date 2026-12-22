@@ -19,7 +19,7 @@ test.describe.fixme("GitHub Happy path", async () => {
   let backstageShowcase: BackstageShowcase;
 
   const component =
-    "https://github.com/redhat-developer/rhdh/blob/main/catalog-entities/all.yaml";
+    "https://github.com/redhat-developer/rhdh/blob/release-1.10/catalog-entities/all.yaml";
 
   test.beforeAll(async ({ browser }, testInfo) => {
     test.info().annotations.push({

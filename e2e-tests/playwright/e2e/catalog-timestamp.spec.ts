@@ -23,7 +23,7 @@ test.describe("Test timestamp column on Catalog", () => {
   let catalogImport: CatalogImport;
 
   const component =
-    "https://github.com/janus-qe/custom-catalog-entities/blob/main/timestamp-catalog-info.yaml";
+    "https://github.com/janus-qe/custom-catalog-entities/blob/4b470948218a48e19e0e95460076712da9302a9a/timestamp-catalog-info.yaml";
 
   test.beforeAll(async ({ browser }, testInfo) => {
     test.info().annotations.push({

@@ -1,0 +1,30 @@
+name: E2E fixture references
+
+on:
+  pull_request:
+    branches: ["release-*"]
+    paths:
+      - ".ci/pipelines/resources/**"
+      - ".ci/pipelines/value_files/**"
+      - "catalog-entities/**"
+      - "e2e-tests/**"
+      - ".github/workflows/e2e-fixture-refs.yaml"
+  push:
+    branches: ["release-*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: ".nvmrc"
+      - run: corepack yarn install --immutable --mode=skip-build
+        working-directory: ./e2e-tests
+      - run: node e2e-tests/scripts/check-fixture-refs.mjs
