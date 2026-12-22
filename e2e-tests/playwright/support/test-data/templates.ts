@@ -12,3 +12,12 @@ export const TEMPLATES = [
   "Create a techdocs sample",
   "Create a tekton CI Pipeline",
 ];
+
+const annotatorTemplate =
+  "https://github.com/redhat-developer/rhdh/blob/release-1.10/catalog-entities/e2e-test-resources/annotator-template.yaml";
+
+// Presubmits must import the fixture from the PR, before it exists on the base branch.
+const pullSha = process.env.PULL_PULL_SHA ?? "";
+export const ANNOTATOR_TEMPLATE = /^[a-f0-9]{40}$/u.test(pullSha)
+  ? annotatorTemplate.replace(/\/blob\/[^/]+\//u, `/blob/${pullSha}/`)
+  : annotatorTemplate;

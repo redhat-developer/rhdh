@@ -15,7 +15,7 @@ test.describe("Testing scaffolder-backend-module-http-request to invoke an exter
   let common: Common;
   let catalogImport: CatalogImport;
   const template =
-    "https://github.com/janus-qe/software-template/blob/main/test-http-request.yaml";
+    "https://github.com/janus-qe/software-template/blob/3556db359942561cdf74b173a1616d05d6529008/test-http-request.yaml";
 
   test.beforeAll(async () => {
     test.info().annotations.push({

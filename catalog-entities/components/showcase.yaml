@@ -19,7 +19,7 @@ metadata:
     backstage.io/kubernetes-id: 'janus-idp'
     github.com/project-slug: redhat-developer/rhdh
     quay.io/repository-slug: rhdh-community/rhdh
-    backstage.io/techdocs-ref: url:https://github.com/redhat-developer/rhdh
+    backstage.io/techdocs-ref: url:https://github.com/redhat-developer/rhdh/tree/release-1.10
     backstage.io/kubernetes-namespace: janus-idp-prod
     sonarqube.org/project-key: janus-idp_backstage-showcase
 spec:

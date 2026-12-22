@@ -2,6 +2,7 @@ import { expect, Page, test } from "@playwright/test";
 import { UIhelper } from "../../../utils/ui-helper";
 import { Common, setupBrowser } from "../../../utils/common";
 import { CatalogImport } from "../../../support/pages/catalog-import";
+import { ANNOTATOR_TEMPLATE } from "../../../support/test-data/templates";
 import { APIHelper } from "../../../utils/api-helper";
 import { GITHUB_API_ENDPOINTS } from "../../../utils/api-endpoints";
 
@@ -16,9 +17,6 @@ test.describe.serial("Test Scaffolder Relation Processor Plugin", () => {
   let uiHelper: UIhelper;
   let common: Common;
   let catalogImport: CatalogImport;
-
-  const template =
-    "https://github.com/backstage/community-plugins/blob/main/workspaces/scaffolder/plugins/scaffolder-backend-module-annotator/examples/templates/01-scaffolder-template.yaml";
 
   const reactAppDetails = {
     owner: "janus-qe/maintainers",
@@ -59,7 +57,7 @@ test.describe.serial("Test Scaffolder Relation Processor Plugin", () => {
     await uiHelper.clickButton("Self-service");
     await uiHelper.verifyHeading("Self-service");
     await uiHelper.clickButton("Import an existing Git repository");
-    await catalogImport.registerExistingComponent(template, false);
+    await catalogImport.registerExistingComponent(ANNOTATOR_TEMPLATE, false);
   });
 
   test("Scaffold a component to test relation processing", async () => {
