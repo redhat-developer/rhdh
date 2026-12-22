@@ -1,0 +1,219 @@
+# Experimental Bun 1.5 AOT backend image.
+#
+# Build from the repository root:
+#   docker build -f experiments/bun-compile/Containerfile \
+#     --target release -t rhdh-bun:secure .
+#
+# `release` is the default target: a scratch image with no shell. Use
+# `--target embedded` for a debug/benchmark image with a shell.
+
+ARG BUN_IMAGE=docker.io/oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8
+FROM ${BUN_IMAGE} AS bun
+
+FROM docker.io/library/node:24.22.3-bookworm@sha256:49f7adaf9f1574bc45c20ea317139b39a59d7e758d0e93745e112fd85cb42623 AS build
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
+WORKDIR /app
+
+COPY .yarn ./.yarn
+COPY .yarnrc.yml package.json turbo.json yarn.lock ./
+COPY packages ./packages
+COPY plugins ./plugins
+COPY translations ./translations
+COPY app-config*.yaml ./
+COPY catalog-entities ./catalog-entities
+
+RUN yarn install --immutable
+RUN yarn build
+RUN tar -xzf packages/backend/dist/bundle.tar.gz -C /app
+
+ARG BUN_COMPILE_TRIM=0
+RUN if [ "$BUN_COMPILE_TRIM" = "1" ]; then trim_flag="--trim"; else trim_flag=""; fi \
+  && bun compile packages/backend/dist/index.cjs.js \
+    --production \
+    --aot-allow-code-from-disk \
+    --sourcemap=external \
+    $trim_flag \
+    --outfile /out/rhdh-backend
+
+FROM build AS runtime-assets
+ARG TARGETARCH
+# Assemble the runtime tree first, then mirror every top-level entry into /app.
+RUN set -eux; \
+  arch="${TARGETARCH:-$(uname -m)}"; \
+  case "$arch" in \
+    amd64|x86_64) sqlite_arch=x64 ;; \
+    arm64|aarch64) sqlite_arch=arm64 ;; \
+    *) echo "Unsupported architecture: $arch" >&2; exit 1 ;; \
+  esac; \
+  mkdir -p /runtime/node_modules /runtime/packages/app/dist \
+    /runtime/plugins /runtime/translations \
+    /rootfs/app/dynamic-plugins-root /rootfs/tmp /rootfs/run/rhdh \
+    /minimal-dirs/app/dynamic-plugins-root; \
+  chmod 1777 /rootfs/tmp /rootfs/run/rhdh; \
+  chmod 755 /rootfs/app /rootfs/app/dynamic-plugins-root \
+    /minimal-dirs/app/dynamic-plugins-root; \
+  cd /app/node_modules; \
+  find . \( \( -type l ! -path '*/.bin/*' \) -o \( \
+      -name package.json \
+      -o -path '*/migrations/*' \
+      -o -name config.schema.json \
+      -o -path './typescript/lib/*.d.ts' \
+      -o -path "./better-sqlite3/prebuilds/linux-${sqlite_arch}.node" \
+      -o -path './better-sqlite3/build/Release/*.node' \
+      -o -path './ipaddr.js' \
+    \) -type f \) -print0 > /runtime-files.list; \
+  tar --null --no-recursion -cf - --files-from /runtime-files.list \
+    | tar -xf - -C /runtime/node_modules; \
+  cd /app; \
+  cp --parents package.json app-config.example.yaml \
+    packages/app/package.json packages/app/config.schema.json \
+    packages/backend/package.json /runtime/; \
+  cd /app/packages/app/dist; \
+  find . -type f ! -name '*.map' -print0 \
+    | tar --null --no-recursion -cf - --files-from - \
+    | tar -xf - -C /runtime/packages/app/dist; \
+  cd /app; \
+  find plugins -maxdepth 2 -type f \
+    \( -name package.json -o -name config.schema.json -o -name config.d.ts \) -print0 \
+    | tar --null --no-recursion -cf - --files-from - \
+    | tar -xf - -C /runtime; \
+  find translations -type f -print0 \
+    | tar --null --no-recursion -cf - --files-from - \
+    | tar -xf - -C /runtime; \
+  for src in /runtime/*; do \
+    [ -e "$src" ] || continue; \
+    name="${src##*/}"; \
+    ln -s "/tmp/rhdh-runtime-assets/$name" "/rootfs/app/$name"; \
+  done; \
+  tar -cf - -C /runtime . | gzip -9 > /runtime-assets.tar.gz; \
+  ls -lh /runtime-assets.tar.gz
+
+FROM registry.access.redhat.com/hi/core-runtime:latest@sha256:0f784c962efe617084b41960851e6b897c07579e87234e4580954fc48da591a9 AS minimal
+WORKDIR /app
+COPY --from=runtime-assets /minimal-dirs/ /app/
+COPY --from=runtime-assets /runtime/ /app/
+COPY --from=runtime-assets /rootfs/run/ /run/
+COPY --from=build /out/rhdh-backend /usr/local/bin/rhdh-backend
+
+ENV NODE_ENV=production \
+    NODE_PATH=/app/node_modules \
+    BUN_TMPDIR=/run/rhdh
+
+ENTRYPOINT ["/usr/local/bin/rhdh-backend"]
+
+FROM runtime-assets AS standalone
+COPY --from=runtime-assets /runtime-assets.tar.gz /app/runtime-assets.tar.gz
+COPY experiments/bun-compile/compile-embedded.sh /tmp/compile-embedded.sh
+COPY experiments/bun-compile/embedded-entry.ts experiments/bun-compile/virtual-modules.ts ./experiments/bun-compile/
+COPY experiments/bun-compile/aot-order.profile /app/aot-order.profile
+ARG BUN_COMPILE_TRIM=0
+ARG BUN_AOT_RECORD_ORDER=0
+ARG BUN_AOT_ORDER_FILE=
+RUN BUN_COMPILE_TRIM="$BUN_COMPILE_TRIM" \
+    BUN_AOT_RECORD_ORDER="$BUN_AOT_RECORD_ORDER" \
+    BUN_AOT_ORDER_FILE="$BUN_AOT_ORDER_FILE" \
+    /tmp/compile-embedded.sh
+
+FROM registry.access.redhat.com/hi/core-runtime:latest@sha256:0f784c962efe617084b41960851e6b897c07579e87234e4580954fc48da591a9 AS embedded
+COPY --from=runtime-assets /rootfs/ /
+WORKDIR /app
+COPY --from=standalone /out/rhdh-backend-embedded /usr/local/bin/rhdh-backend
+
+ENV NODE_ENV=production \
+    NODE_PATH=/app/node_modules \
+    BUN_TMPDIR=/run/rhdh
+
+ENTRYPOINT ["/usr/local/bin/rhdh-backend"]
+
+FROM registry.access.redhat.com/hi/core-runtime:latest@sha256:0f784c962efe617084b41960851e6b897c07579e87234e4580954fc48da591a9 AS runtime-rootfs
+USER 0
+ARG TARGETARCH
+COPY --from=standalone /out/rhdh-backend-embedded /usr/local/bin/rhdh-backend
+COPY --from=runtime-assets /runtime/ /runtime/
+COPY --from=runtime-assets /rootfs/ /rootfs/
+# ldd misses dlopen'ed NSS modules; globs copy them without pinning sonames.
+RUN set -eux; \
+  arch="${TARGETARCH:-$(uname -m)}"; \
+  case "$arch" in \
+    amd64|x86_64) sqlite_arch=x64 ;; \
+    arm64|aarch64) sqlite_arch=arm64 ;; \
+    *) echo "Unsupported architecture: $arch" >&2; exit 1 ;; \
+  esac; \
+  copy_libs() { \
+    ldd "$1" 2>/dev/null | while read -r line; do \
+      case "$line" in \
+        *'=> /'*) lib="$(echo "$line" | cut -d'>' -f2 | cut -d' ' -f2)" ;; \
+        /*) lib="$(echo "$line" | cut -d' ' -f1)" ;; \
+        *) continue ;; \
+      esac; \
+      [ -n "$lib" ] || continue; \
+      cp -aL --parents "$lib" /rootfs; \
+    done; \
+  }; \
+  mkdir -p /rootfs/usr/local/bin; \
+  cp -a /usr/local/bin/rhdh-backend /rootfs/usr/local/bin/; \
+  copy_libs /usr/local/bin/rhdh-backend; \
+  copy_libs "/runtime/node_modules/better-sqlite3/prebuilds/linux-${sqlite_arch}.node"; \
+  for lib in /usr/lib64/libnss_files.so.* /usr/lib64/libnss_dns.so.* \
+      /usr/lib64/libresolv.so* /usr/lib64/libz.so.1 \
+      /usr/lib64/libgcc_s.so*; do \
+    if [ -e "$lib" ]; then cp -aL --parents "$lib" /rootfs; fi; \
+  done; \
+  mkdir -p /rootfs/etc/pki/tls/certs /rootfs/etc/ssl/certs \
+    /rootfs/etc/pki/ca-trust/extracted/pem; \
+  cp -aL /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
+    /rootfs/etc/pki/tls/certs/ca-bundle.crt; \
+  cp -aL /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
+    /rootfs/etc/ssl/certs/ca-certificates.crt; \
+  cp -aL /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
+    /rootfs/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem; \
+  ln -s ca-bundle.crt /rootfs/etc/pki/tls/cert.pem; \
+  ln -s certs/ca-certificates.crt /rootfs/etc/ssl/cert.pem; \
+  for file in /etc/passwd /etc/group /etc/nsswitch.conf /etc/host.conf; do \
+    if [ -e "$file" ]; then cp -aL --parents "$file" /rootfs; fi; \
+  done; \
+  echo 'nonroot:x:65532:65532:Non-root:/tmp:/sbin/nologin' \
+    >> /rootfs/etc/passwd; \
+  echo 'nonroot:x:65532:' >> /rootfs/etc/group; \
+  echo 'hosts: files dns' > /rootfs/etc/nsswitch.conf
+
+FROM build AS prod-tree
+RUN rm -f /app/packages/backend/dist/*.tar.gz \
+  && find /app/packages/app/dist -type f -name '*.map' -delete \
+  && yarn workspaces focus --all --production
+
+FROM registry.access.redhat.com/ubi10/nodejs-24-minimal:10.3-1797548619@sha256:618e74e85788ac45da30070e7c418a81e8ae001469f70148ae142a08d53eca76 AS node-runtime
+WORKDIR /app
+COPY --from=prod-tree /app/node_modules ./node_modules
+COPY --from=prod-tree /app/package.json /app/app-config.example.yaml ./
+COPY --from=prod-tree /app/packages/app/package.json /app/packages/app/config.schema.json ./packages/app/
+COPY --from=prod-tree /app/packages/app/dist ./packages/app/dist
+COPY --from=prod-tree /app/packages/backend/package.json ./packages/backend/package.json
+COPY --from=prod-tree /app/packages/backend/dist ./packages/backend/dist
+COPY --from=prod-tree /app/plugins ./plugins
+COPY --from=prod-tree /app/translations ./translations
+
+ENV NODE_ENV=production \
+    NODE_PATH=/app/node_modules
+
+ENTRYPOINT ["node", "packages/backend"]
+
+FROM build AS bun-jit
+RUN mkdir -p /app/dynamic-plugins-root
+WORKDIR /app
+ENV NODE_ENV=production \
+    NODE_PATH=/app/node_modules
+ENTRYPOINT ["/usr/local/bin/bun", "packages/backend/dist/index.cjs.js"]
+
+# Default target: scratch image with only the embedded backend, its shared
+# libraries, CA certificates, and read-only runtime symlinks. No shell, package
+# manager, Node.js, or node_modules. Dynamic plugins and configuration are
+# mounted at runtime.
+FROM scratch AS release
+COPY --from=runtime-rootfs /rootfs/ /
+WORKDIR /app
+ENV NODE_ENV=production \
+    NODE_PATH=/app/node_modules \
+    BUN_TMPDIR=/run/rhdh
+USER 65532:65532
+ENTRYPOINT ["/usr/local/bin/rhdh-backend"]
