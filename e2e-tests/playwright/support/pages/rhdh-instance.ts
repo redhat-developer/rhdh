@@ -47,7 +47,8 @@ export class RhdhInstance {
   }
 
   async verifyAboutCardIsDisplayed() {
-    const url = "https://github.com/redhat-developer/rhdh/tree/main/catalog-entities/components/";
+    const url =
+      "https://github.com/redhat-developer/rhdh/tree/release-2.1/catalog-entities/components/";
     await expect(this.page.locator(`a[href="${url}"]`)).toBeVisible();
   }
 

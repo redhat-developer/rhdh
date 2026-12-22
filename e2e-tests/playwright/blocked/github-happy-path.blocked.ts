@@ -112,7 +112,8 @@ test.describe("GitHub Happy path", { tag: "@blocked" }, () => {
   let browserContext: BrowserContext;
   let page: Page;
 
-  const component = "https://github.com/redhat-developer/rhdh/blob/main/catalog-entities/all.yaml";
+  const component =
+    "https://github.com/redhat-developer/rhdh/blob/release-2.1/catalog-entities/all.yaml";
 
   test.beforeEach(() => {
     test.skip(true, "RHDHBUGS-2099: GitHub happy path blocked pending catalog entity updates");
