@@ -75,19 +75,19 @@ catalog:
     - allow: [API, Component, Group, Location, Resource, System, Template]
   locations:
     - type: url
-      target: https://github.com/redhat-developer/rhdh/blob/main/catalog-entities/all.yaml
+      target: https://github.com/redhat-developer/rhdh/blob/release-2.1/catalog-entities/all.yaml
     - type: url
-      target: https://github.com/redhat-developer/red-hat-developer-hub-software-templates/blob/main/templates.yaml
+      target: https://github.com/redhat-developer/red-hat-developer-hub-software-templates/blob/0d8d0c5916188f2b56588cc8e4ba9966d4e0eb9b/templates.yaml
     - type: url
-      target: https://github.com/janus-qe/rhdh-test/blob/main/user.yml
+      target: https://github.com/janus-qe/rhdh-test/blob/a7690dc6b37e79dd53b5f57d7efd5a9b56ef48f7/user.yml
       rules:
         - allow: [User]
     - type: url
-      target: https://github.com/backstage/backstage/blob/master/packages/catalog-model/examples/acme-corp.yaml
+      target: https://github.com/backstage/backstage/blob/2118a27b48e6f59460b58c831c7843727112714c/packages/catalog-model/examples/acme-corp.yaml
       rules:
         - allow: [User, Group]
     - type: url
-      target: https://github.com/redhat-developer/rhdh/blob/main/catalog-entities/e2e-test-resources/rbac-transitive-parent-ownership.yaml
+      target: https://github.com/redhat-developer/rhdh/blob/release-2.1/catalog-entities/e2e-test-resources/rbac-transitive-parent-ownership.yaml
   providers:
     keycloakOrg:
       default:
