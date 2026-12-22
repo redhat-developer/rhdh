@@ -44,7 +44,7 @@ metadata:
       title: Sourcecode on GitHub
       icon: github
       type: sourcecode
-    - url: /catalog/default/system/rhdh-plugins
+    - url: https://github.com/redhat-developer/rhdh-plugins/tree/main/workspaces
       title: Browse RHDH Plugins
       icon: catalog
 spec:
