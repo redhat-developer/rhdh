@@ -35,12 +35,12 @@ aliases:
     - imykhno
     - invincibleJai
     - its-mitesh-kumar
+    - jasperchui
     - Jdubrick
     - JessicaJHee
     - jmagak
     - johnmcollier
     - jonkoops
-    - josephca
     - jrichter1
     - JslYoon
     - kadel
@@ -50,6 +50,7 @@ aliases:
     - lholmquist
     - lokanandaprabhu
     - Lucifergene
+    - mattreid
     - maysunfaisal
     - michael-valdron
     - NiallTwomey2
@@ -59,7 +60,9 @@ aliases:
     - pabel-rh
     - PatAKnight
     - polasudo
+    - psrna
     - rh-tokeefe
+    - rhdh-bot
     - rm3l
     - rohitkrai03
     - rohitratannagar
@@ -78,7 +81,6 @@ aliases:
     - davidfestal
     - hopehadfield
     - jonkoops
-    - josephca
     - nickboldt
     - polasudo
     - schultzp2020
@@ -141,7 +143,6 @@ aliases:
   rhdh-qe:
     - gustavolira
     - HusneShabbir
-    - josephca
     - jrichter1
     - kadel
     - rostalan
