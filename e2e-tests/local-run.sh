@@ -684,7 +684,9 @@ if [[ "$CLI_MODE" == "false" && "$USE_PREVIOUS" == "false" ]]; then
   echo "  7) GKE Helm Nightly (*gke*helm*nightly*)"
   echo "  8) OCP Disconnected Operator Nightly (*ocp*disconnected*operator*nightly*)"
   echo "  9) OCP Disconnected Helm Nightly (*ocp*disconnected*helm*nightly*)"
-  echo " 10) Custom job name"
+  echo " 10) OCP Helm Runtime + Localization Nightly (*ocp*helm*runtime*localization*nightly*)"
+  echo " 11) OCP Operator Runtime Nightly (*ocp*operator*runtime*nightly*)"
+  echo " 12) Custom job name"
   echo ""
   read -r -p "Enter choice [1]: " job_choice
   job_choice=${job_choice:-1}
@@ -699,7 +701,9 @@ if [[ "$CLI_MODE" == "false" && "$USE_PREVIOUS" == "false" ]]; then
     7) JOB_NAME="periodic-ci-gke-helm-nightly" ;;
     8) JOB_NAME="periodic-ci-redhat-developer-rhdh-main-e2e-ocp-disconnected-operator-nightly" ;;
     9) JOB_NAME="periodic-ci-redhat-developer-rhdh-main-e2e-ocp-disconnected-helm-nightly" ;;
-    10)
+    10) JOB_NAME="periodic-ci-redhat-developer-rhdh-main-e2e-ocp-helm-runtime-localization-nightly" ;;
+    11) JOB_NAME="periodic-ci-redhat-developer-rhdh-main-e2e-ocp-operator-runtime-nightly" ;;
+    12)
       read -r -p "Enter custom JOB_NAME: " JOB_NAME
       ;;
     *) JOB_NAME="pull-ci-redhat-developer-rhdh-main-e2e-ocp-helm" ;;
@@ -852,6 +856,11 @@ if [[ ! "$JOB_NAME" =~ ^[A-Za-z0-9._-]+$ ]]; then
   log::error "Invalid JOB_NAME '${JOB_NAME}'. Expected letters, digits, dot, underscore or dash."
   exit 1
 fi
+if [[ ( "$JOB_NAME" == *ocp*runtime*nightly* || "$JOB_NAME" == *ocp*helm*localization*nightly* ) && "$SKIP_TESTS" == "true" ]]; then
+  log::error "Runtime jobs deploy RHDH from Playwright. Omit -s or select 'Deploy and run tests' to run them."
+  exit 1
+fi
+
 # Record the validated run for the next interactive run and for --cleanup without -j.
 local_run::save_config
 if [[ "$CLI_MODE" == "false" ]]; then
