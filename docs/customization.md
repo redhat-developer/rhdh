@@ -271,7 +271,7 @@ app:
 
 ### Adding or overriding translation strings in NFS
 
-The NFS app supports JSON translation catalogs through the in-tree `translationsApiModule` and translations backend. The frontend module fetches the merged catalog from `/api/translations` and applies matching messages over NFS translation resources. The backend discovers JSON files in the repository-root `translations/` directory or a mounted `/opt/app-root/src/translations/` directory. Use `i18n.overrides` to add explicit files or give them priority over discovered catalogs, as described below. JSON catalogs supplement `TranslationBlueprint` resources; see [Migrating Plugins to the New Frontend System](dynamic-plugins/migrating-plugins-to-new-frontend-system.md) and the [Backstage i18n frontend-system documentation](https://backstage.io/docs/frontend-system/building-plugins/internationalization/).
+The NFS app supports JSON translation catalogs through the in-tree `translationsApiModule` and translations backend. The frontend module fetches the merged catalog from `/api/translations` and applies matching messages over NFS translation resources. The backend discovers JSON files in the repository-root `translations/` directory (also present in the container image at `/opt/app-root/src/translations/`). Use `i18n.overrides` to add explicit override files or give them priority over discovered catalogs, as described below. Do not mount a ConfigMap over `/opt/app-root/src/translations/` — that replaces the built-in catalogs. Mount custom files elsewhere (for example `/opt/app-root/src/custom-translations/`) and list them under `i18n.overrides`. JSON catalogs supplement `TranslationBlueprint` resources; see [Migrating Plugins to the New Frontend System](dynamic-plugins/migrating-plugins-to-new-frontend-system.md) and the [Backstage i18n frontend-system documentation](https://backstage.io/docs/frontend-system/building-plugins/internationalization/).
 
 ## Language and translation overrides
 
@@ -403,21 +403,21 @@ data:
     }
 ```
 
-2. **Mount the ConfigMap** in your Backstage custom resource under `spec.application`:
+2. **Mount the ConfigMap** in your Backstage custom resource under `spec.application`. Use a path outside `/opt/app-root/src/translations` so the image's built-in catalogs remain available. Mounting over `/opt/app-root/src/translations` replaces that directory and hides the default JSON files:
 
 ```yaml
 extraFiles:
   configMaps:
     - name: translation-overrides
-  mountPath: /opt/app-root/src/translations
+  mountPath: /opt/app-root/src/custom-translations
 ```
 
-3. **Update your app-config.yaml** to reference the mounted file:
+3. **Update your app-config.yaml** to reference the mounted file. The ConfigMap key must match the filename in the path (here `custom-overrides.json`):
 
 ```yaml
 i18n:
   overrides:
-    - /opt/app-root/src/translations/custom-overrides.json
+    - /opt/app-root/src/custom-translations/custom-overrides.json
 ```
 
 4. **Apply the ConfigMap and deployment** for changes to take effect
