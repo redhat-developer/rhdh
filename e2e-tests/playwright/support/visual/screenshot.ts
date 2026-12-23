@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page, type PageScreenshotOptions } from "@playwright/test";
 
 // Content that changes between runs without a layout change; masked everywhere.
 // MUI gives avatars and badges no role or test id, so classes are the only hook.
@@ -39,17 +39,26 @@ async function waitForStablePaint(page: Page): Promise<void> {
   }, 10_000);
 }
 
-/** Compares `target` (default: the viewport) to the committed baseline `name`. */
+/** Moves the pointer to the bottom-right corner, off anything that reacts to hover. */
+export async function parkPointer(page: Page): Promise<void> {
+  const viewport = page.viewportSize();
+  await page.mouse.move((viewport?.width ?? 1280) - 1, (viewport?.height ?? 800) - 1);
+}
+
+/**
+ * Compares `target` (default: the viewport, or its `clip` region) to the
+ * committed baseline `name`.
+ */
 export async function expectVisualMatch(
   page: Page,
   name: string,
-  options: { target?: Locator } = {},
+  options: { target: Locator } | { clip?: PageScreenshotOptions["clip"] } = {},
 ): Promise<void> {
   await waitForStablePaint(page);
   const mask = dynamicContentMasks(page);
-  if (options.target === undefined) {
-    await expect(page).toHaveScreenshot(name, { mask });
-  } else {
+  if ("target" in options) {
     await expect(options.target).toHaveScreenshot(name, { mask });
+  } else {
+    await expect(page).toHaveScreenshot(name, { mask, clip: options.clip });
   }
 }

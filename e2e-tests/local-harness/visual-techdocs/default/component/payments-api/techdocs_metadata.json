@@ -1,0 +1,17 @@
+{
+  "site_description": "Fixed TechDocs site for the visual regression suite",
+  "site_name": "Payments API",
+  "build_timestamp": 0,
+  "engine": "mkdocs",
+  "files": [
+    "assets/images/favicon.png",
+    "assets/stylesheets/main.57a0d79d.min.css",
+    "assets/stylesheets/palette.fb2fffe2.min.css",
+    "getting-started/configure/index.html",
+    "getting-started/install/index.html",
+    "index.html",
+    "reference/index.html",
+    "techdocs_metadata.json"
+  ],
+  "etag": "visual-regression"
+}
