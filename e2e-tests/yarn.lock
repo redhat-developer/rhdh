@@ -734,9 +734,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@red-hat-developer-hub/e2e-test-utils@npm:2.2.12":
-  version: 2.2.12
-  resolution: "@red-hat-developer-hub/e2e-test-utils@npm:2.2.12"
+"@red-hat-developer-hub/e2e-test-utils@npm:2.2.14":
+  version: 2.2.14
+  resolution: "@red-hat-developer-hub/e2e-test-utils@npm:2.2.14"
   dependencies:
     "@axe-core/playwright": "npm:4.11.1"
     "@backstage-community/plugin-rbac-common": "npm:1.26.0"
@@ -761,7 +761,7 @@ __metadata:
     "@playwright/test": ^1.57.0
   bin:
     rhdh-e2e-secrets: dist/secrets/cli.js
-  checksum: 10c0/1595561ad9303100df6eef2ea7660d125d1cc20da5ecbe5e79c94c52b9f823489778e72be83ebac4bffbfd39a193516acb1db1abab430371979bd7cce345a03d
+  checksum: 10c0/9cb28368847fc6bbd3afc91d0f812a6974317905adb328017ff29e405a03b7d7480cf44f3ddd50faf3ceea4e5c080c9653a12586876a192717115bd380066de8
   languageName: node
   linkType: hard
 
@@ -2075,7 +2075,7 @@ __metadata:
     "@backstage/types": "npm:1.2.2"
     "@kubernetes/client-node": "npm:0.22.3"
     "@playwright/test": "npm:1.62.1"
-    "@red-hat-developer-hub/e2e-test-utils": "npm:2.2.12"
+    "@red-hat-developer-hub/e2e-test-utils": "npm:2.2.14"
     "@support/coverage": "portal:./playwright/support/coverage"
     "@types/node": "npm:24.13.3"
     "@types/pg": "npm:8.23.1"
