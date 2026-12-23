@@ -391,7 +391,7 @@ upstream:
     image:
       registry: quay.io
       repository: fedora/postgresql-18
-      tag: latest@sha256:e3f0505d60961b7d9f874ddf94d803984877e1515d7e87548a3a30f40ab9188f
+      tag: latest@sha256:89819feaa2dae611730b27d107b2d630730c6cdf05680000608da7f2f5870c15
     auth:
       secretKeys:
         adminPasswordKey: postgres-password
