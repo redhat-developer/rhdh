@@ -15,10 +15,7 @@ import {
   rbacDynamicPluginsProvider,
 } from './modules';
 import { userSettingsBackend } from './modules/userSettings';
-import {
-  requireElasticsearchSearchModule,
-  usePostgresSearchEngine,
-} from './searchEngineSelection';
+import { registerSearchEngine } from './searchEngineSelection';
 
 // Create a logger to cover logging static initialization tasks
 const staticLogger = DefaultRootLoggerService.create({
@@ -102,10 +99,13 @@ backend.add(import('@backstage/plugin-scaffolder-backend'));
 // PostgreSQL remains the default. When selecting Elasticsearch, operators must
 // install its dynamic module and configure search.elasticsearch separately.
 // See https://backstage.io/docs/features/search/search-engines
-if (usePostgresSearchEngine(process.env.RHDH_SEARCH_ENGINE)) {
-  backend.add(import('@backstage/plugin-search-backend-module-pg'));
-} else {
-  backend.add(requireElasticsearchSearchModule);
+if (
+  registerSearchEngine(
+    backend,
+    process.env.RHDH_SEARCH_ENGINE,
+    () => import('@backstage/plugin-search-backend-module-pg'),
+  ) === 'elasticsearch'
+) {
   staticLogger.info(
     'Skipping PostgreSQL search engine; Elasticsearch selected',
   );

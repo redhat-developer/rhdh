@@ -1,3 +1,4 @@
+import type { createBackend } from '@backstage/backend-defaults';
 import {
   dynamicPluginsServiceRef,
   type BackendDynamicPlugin,
@@ -5,6 +6,7 @@ import {
 import {
   coreServices,
   createBackendFeatureLoader,
+  type BackendFeature,
 } from '@backstage/backend-plugin-api';
 
 const elasticsearchModuleName =
@@ -65,3 +67,17 @@ export const requireElasticsearchSearchModule = createBackendFeatureLoader({
     return [];
   },
 });
+
+/** Register exactly one search engine in the RHDH backend. */
+export function registerSearchEngine(
+  backend: Pick<ReturnType<typeof createBackend>, 'add'>,
+  selection: string | undefined,
+  loadPostgres: () => Promise<{ default: BackendFeature }>,
+): 'postgres' | 'elasticsearch' {
+  if (usePostgresSearchEngine(selection)) {
+    backend.add(loadPostgres());
+    return 'postgres';
+  }
+  backend.add(requireElasticsearchSearchModule);
+  return 'elasticsearch';
+}
