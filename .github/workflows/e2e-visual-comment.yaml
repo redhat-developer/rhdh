@@ -1,0 +1,57 @@
+name: E2E Visual Regression Comment
+
+# Comments the visual regression result of E2E Cluster-free on its pull request
+# (RHIDP-19954), with links to the expected, actual and diff images.
+# workflow_run, so it also has write access for pull requests from forks. It never
+# checks out or runs pull request code: the script comes from the default branch
+# and the run's artifacts are only read as data (docs/agents/knowledge/github-workflows-security.md).
+
+on:
+  workflow_run:
+    workflows: ["E2E Cluster-free"]
+    types: [completed]
+
+# One run per PR branch at a time, so two runs cannot both create the comment.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  comment:
+    if: ${{ github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout the comment script
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: e2e-tests/local-harness/visual-report.ts
+          sparse-checkout-cone-mode: false
+
+      # A pattern, unlike a name, does not fail when the run recorded no result.
+      - name: Download the visual result
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: visual-report
+          merge-multiple: true
+          path: ${{ runner.temp }}/visual-report
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Comment on the pull request
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          REPORT_FILE: ${{ runner.temp }}/visual-report/visual-report.json
+        with:
+          script: |
+            const { postVisualComment } = await import(
+              `${process.env.GITHUB_WORKSPACE}/e2e-tests/local-harness/visual-report.ts`
+            );
+            await postVisualComment({ github, context, core }, process.env.REPORT_FILE);
