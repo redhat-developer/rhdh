@@ -1,0 +1,114 @@
+# Licensed under the Apache License, Version 2.0.
+# Adapted from the Backstage community-plugins annotator example:
+# https://github.com/backstage/community-plugins/blob/088fc25a0e5d2db24298c8cf43c5909efa0a57d6/workspaces/scaffolder/plugins/scaffolder-backend-module-annotator/examples/templates/01-scaffolder-template.yaml
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: create-react-app-template-with-timestamp-entityRef
+  title: Create React App Template
+  description: Create a new CRA website project
+  annotations:
+    backstage.io/template-version: 0.0.1
+  tags:
+    - react
+    - cra
+spec:
+  owner: web@example.com
+  type: website
+  parameters:
+    - title: Provide some simple information
+      required:
+        - component_id
+        - owner
+      properties:
+        component_id:
+          title: Name
+          type: string
+          description: Unique name of the component
+          ui:field: EntityNamePicker
+        label:
+          title: Label
+          type: string
+          description: Custom label.
+        annotation:
+          title: Annotation
+          type: string
+          description: Custom annotation.
+        owner:
+          title: Owner
+          type: string
+          description: Owner of the component
+          ui:field: OwnerPicker
+          ui:options:
+            allowedKinds:
+              - Group
+    - title: Choose a location
+      required:
+        - repoUrl
+      properties:
+        repoUrl:
+          title: Repository Location
+          type: string
+          ui:field: RepoUrlPicker
+          ui:options:
+            allowedHosts:
+              - github.com
+  steps:
+    - id: template
+      name: Fetch Skeleton + Template
+      action: fetch:template
+      input:
+        url: https://github.com/backstage/software-templates/tree/318927c03bd9d191a16852ed330b8553d5e3a986/scaffolder-templates/create-react-app/skeleton
+        copyWithoutRender:
+          - .github/workflows/*
+        values:
+          component_id: ${{ parameters.component_id }}
+          description: ${{ parameters.description }}
+          destination: ${{ parameters.repoUrl | parseRepoUrl }}
+          owner: ${{ parameters.owner }}
+
+    - id: timestamp
+      name: Add Timestamp to catalog-info.yaml
+      action: catalog:timestamping
+
+    - id: add-fields-to-catalog-info
+      name: Add a few fields into catalog-info.yaml
+      action: catalog:annotate
+      input:
+        labels:
+          custom: ${{ parameters.label }}
+          other: 'test-label'
+        annotations:
+          custom.io/annotation: ${{ parameters.annotation }}
+          custom.io/other: 'value'
+
+    - id: version-templateRef
+      name: Append the version of this template to the entityRef
+      action: catalog:template:version
+
+    - id: append-templateRef
+      name: Append the entityRef of this template to the entityRef
+      action: catalog:scaffolded-from
+
+    - id: publish
+      name: Publish
+      action: publish:github
+      input:
+        description: This is ${{ parameters.component_id }}
+        repoUrl: ${{ parameters.repoUrl }}
+        repoVisibility: public
+
+    - id: register
+      name: Register
+      action: catalog:register
+      input:
+        repoContentsUrl: ${{ steps.publish.output.repoContentsUrl }}
+        catalogInfoPath: '/catalog-info.yaml'
+
+  output:
+    links:
+      - title: Repository
+        url: ${{ steps.publish.output.remoteUrl }}
+      - title: Open in catalog
+        icon: catalog
+        entityRef: ${{ steps.register.output.entityRef }}

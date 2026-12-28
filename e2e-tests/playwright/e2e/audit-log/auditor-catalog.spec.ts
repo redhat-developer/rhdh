@@ -10,7 +10,8 @@ import {
 } from "../../utils/api-helper";
 import { LogUtils } from "./log-utils";
 
-const template = "https://github.com/janus-qe/sample-service/blob/main/demo_template.yaml";
+const template =
+  "https://github.com/janus-qe/sample-service/blob/a69719fcc9982d0afa42084860407bb29267a23c/demo_template.yaml";
 const entityName = "hello-world-2";
 const namespace = "default";
 
