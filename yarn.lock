@@ -11262,13 +11262,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/react@npm:18.3.31":
-  version: 18.3.31
-  resolution: "@types/react@npm:18.3.31"
+"@types/react@npm:18.3.33":
+  version: 18.3.33
+  resolution: "@types/react@npm:18.3.33"
   dependencies:
     "@types/prop-types": "npm:*"
     csstype: "npm:^3.2.2"
-  checksum: 10c0/44180549dd045f536ececd39e39aacdf828e76adc1c4a90b132f453e23cc370c4648d9102ae401172ebd8fd8b1977a901a39e214e53ec77171b27514b588c179
+  checksum: 10c0/8b9c0d1a0b3933d09f84b9b767006182cf89739891ed7567f6ae7efbae8a45f78a48702f78a1e6d4dbc057e52b9557baf8581346a5e00ee756cca8e958689e87
   languageName: node
   linkType: hard
 
@@ -13136,7 +13136,7 @@ __metadata:
     "@testing-library/user-event": "npm:14.6.7"
     "@types/jquery": "npm:3.5.34"
     "@types/lodash": "npm:^4.17.21"
-    "@types/react": "npm:18.3.31"
+    "@types/react": "npm:18.3.33"
     "@types/react-dom": "npm:18.3.7"
     "@types/zen-observable": "npm:0.8.7"
     cross-env: "npm:7.0.3"
