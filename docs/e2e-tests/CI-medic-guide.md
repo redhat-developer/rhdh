@@ -32,9 +32,9 @@ The CI medic is a **weekly rotating role** responsible for maintaining the healt
    - **RHDH Core** (`redhat-developer/rhdh`):
      - Use the **AI Test Triager** (`@Nightly Test Alerts` Slack app) as your starting point -- it automatically analyzes failed nightly jobs and provides root cause analysis, screenshot interpretation, and links to similar Jira issues. You can also invoke it manually by tagging `@Nightly Test Alerts` in Slack.
      - Check [Jira](https://redhat.atlassian.net/jira/dashboards/21388#v=1&d=21388&rf=acef7fac-ada0-4363-b3fb-9aad7ae021f0&static=f0579c09-f63e-45aa-87b9-05e042eee707&g=60993:view@0a7ec296-c2fd-4ddc-b7cb-64de0540e8ba) for existing issues with the **`ci-fail`** label.
-     - If it's a **new issue**, create a bug and assign it to the responsible team or person. The AI triager can also create Jira bugs directly.
+     - If it's a **new issue**, create an **RHDHBUGS** Jira bug with the **`ci-fail`** label and assign it to the responsible team or person. The AI triager can also create Jira bugs directly.
      - If the failure **blocks PRs**, mark the test as skipped (`test.fixme`) until it is fixed.
-   - **Overlay** (`redhat-developer/rhdh-plugin-export-overlays`): Open the **E2E AI Triage Summary** link in the Slack alert. Fullsend has already classified each workspace failure, reused or created GitHub issues, and opened fix PRs where it can. Your job is to validate that work -- see [Overlay Nightly Failures (Fullsend)](#overlay-nightly-failures-fullsend).
+   - **Overlay** (`redhat-developer/rhdh-plugin-export-overlays`): Open the **E2E AI Triage Summary** link in the Slack alert. Fullsend has already classified each workspace failure, reused or created GitHub issues, and opened fix PRs where it can. Your job is to validate that work and to **always create an RHDHBUGS Jira issue** for each failure, even when fullsend already filed a GitHub issue for it -- see [Overlay Nightly Failures (Fullsend)](#overlay-nightly-failures-fullsend).
 4. **Monitor Infrastructure**: Watch `#announce-testplatform` for general OpenShift CI outages and issues. Get help at `#forum-ocp-testplatform`.
 5. **Quality Cabal Call**: Attend the call and provide a status update of the CI.
 
@@ -58,9 +58,10 @@ The same Slack channels receive both Core and overlay nightlies. Use the Prow jo
 | **Prow job name** | `periodic-ci-redhat-developer-rhdh-{BRANCH}-e2e-...` | `periodic-ci-redhat-developer-rhdh-plugin-export-overlays-{BRANCH}-e2e-...` |
 | **Automated triage** | **AI Test Triager** (`@Nightly Test Alerts`) -- inline Slack analysis | **Fullsend only** -- the **E2E AI Triage Summary** GitHub comment in the alert. The AI Test Triager is not configured for overlay. |
 | **Automated tracking** | Jira with the **`ci-fail`** label | GitHub issues titled `[fullsend] E2E: ...` |
+| **Jira issue** | RHDHBUGS, **`ci-fail`** label | RHDHBUGS, **`ci-fail`** label -- **always**, even when fullsend already filed a GitHub issue |
 | **Auto-fix** | No -- you file Jira and skip with `test.fixme` if the failure blocks PRs | Yes -- fullsend opens GitHub issues and PRs for `test_fix` and `product_bug` |
 
-Fullsend's GitHub issues are the automated overlay tracker. For overlay bugs that fullsend does not close -- especially `product_bug` and `environment` -- still create a Jira issue with the **`ci-fail`** label, same as Core.
+Fullsend's GitHub issues are the automated overlay tracker, but they do not replace Jira. **Always create an RHDHBUGS Jira issue** with the **`ci-fail`** label for an overlay failure, same as Core, even when fullsend has already filed or reused a GitHub issue for it. See [Jira tracking for overlay failures](#jira-tracking-for-overlay-failures).
 
 ### Two Types of CI Jobs
 
@@ -621,10 +622,19 @@ If the same failure was already open, fullsend **comments on the existing issue*
 
 | Category | What fullsend does | What you do |
 |----------|--------------------|-------------|
-| `test_fix` | Files a GitHub issue (`e2e-failure` + `ready-to-code`) and the code agent opens a PR that changes test code or e2e config | Validate the analysis and the PR. Merge obvious fixes yourself. Otherwise ping the workspace owners. Use `/fs-fix` if the approach is wrong. Close the issue after merge. |
-| `product_bug` | Files a GitHub issue and opens a PR that skips the test in nightly mode only (`test.skip(!!process.env.E2E_NIGHTLY_MODE, "...")`) | File a Jira bug for the product defect, get the skip PR merged so the next nightlies stay quiet, and leave the skip in place until the underlying bug is fixed. |
-| `environment` | Files a GitHub issue **without** `ready-to-code` (no auto-PR) | Human work: rotate expired credentials, restore missing secrets, or escalate. Example: Azure AD client keys expired. |
+| `test_fix` | Files a GitHub issue (`e2e-failure` + `ready-to-code`) and the code agent opens a PR that changes test code or e2e config | Create an RHDHBUGS Jira issue. Validate the analysis and the PR. Merge obvious fixes yourself. Otherwise ping the workspace owners. Use `/fs-fix` if the approach is wrong. Close the GitHub issue and the Jira after merge. |
+| `product_bug` | Files a GitHub issue and opens a PR that skips the test in nightly mode only (`test.skip(!!process.env.E2E_NIGHTLY_MODE, "...")`) | File an RHDHBUGS Jira bug for the product defect, get the skip PR merged so the next nightlies stay quiet, and leave the skip in place until the underlying bug is fixed. |
+| `environment` | Files a GitHub issue **without** `ready-to-code` (no auto-PR) | Create an RHDHBUGS Jira issue, then do the human work: rotate expired credentials, restore missing secrets, or escalate. Example: Azure AD client keys expired. |
 | `infra_flake` | Summary only -- no GitHub issue | Note it and move on. Re-trigger if the run never got to tests. Do not file test bugs. |
+
+### Jira tracking for overlay failures
+
+**Always create an RHDHBUGS Jira issue for an overlay failure, even when fullsend already filed a GitHub issue for it.** The GitHub issue is fullsend's working record. The Jira issue puts overlay failures on the same `ci-fail` dashboard as Core failures.
+
+- **Project and label:** `RHDHBUGS`, label **`ci-fail`**, assigned to the owning team.
+- **One Jira per GitHub issue:** an umbrella issue covering several workspaces gets one Jira. When fullsend reuses an existing GitHub issue, check whether it already links a Jira before you create a new one.
+- **Link both ways:** add the GitHub issue and the fullsend PR to the Jira, and comment the Jira key on the GitHub issue so the next fullsend run sees it.
+- **`infra_flake`** has no GitHub issue. Treat it like a Core infrastructure failure: re-trigger, and file a Jira only if it keeps recurring.
 
 ### Recommended workflow
 
@@ -633,8 +643,9 @@ When an overlay nightly fails:
 1. **Open the Slack alert** in `#rhdh-e2e-alerts` or the matching release channel.
 2. **Click E2E AI Triage Summary.** Read the table and the analysis. Confirm the categories look reasonable -- fullsend is a starting point, not an approved diagnosis.
 3. **Open each linked GitHub issue.** Check the classification, failed tests, root cause, and remediation. Linked PRs show up on the issue.
-4. **Act by category** using the table above (details in the subsections).
-5. **Close the GitHub issues** once the PR is merged or the environment/infra follow-up is done. Leave a comment if you are waiting on a Jira product bug.
+4. **Create an RHDHBUGS Jira issue** for each GitHub issue that has none yet, and link the two. See [Jira tracking for overlay failures](#jira-tracking-for-overlay-failures).
+5. **Act by category** using the table above (details in the subsections).
+6. **Close the GitHub issues and their Jira issues** once the PR is merged or the environment/infra follow-up is done. Leave a comment if you are waiting on a Jira product bug.
 
 #### `test_fix`
 
@@ -644,20 +655,20 @@ The PR changes files under `workspaces/<name>/e2e-tests/` (or shared e2e config)
 - **Larger, less obvious, or you are not sure:** look up the workspace in [`.github/CODEOWNERS`](https://github.com/redhat-developer/rhdh-plugin-export-overlays/blob/main/.github/CODEOWNERS) (`/workspaces/<name>`) and ask the owners to review. For an umbrella issue, ping every affected workspace's owners.
 - **Wrong approach or you want a different implementation:** do not fight the existing diff by hand first -- use [`/fs-fix`](#redirecting-a-fullsend-pr-fs-fix) to have the fix agent update the PR.
 
-Once the PR is merged, close the GitHub issue.
+Once the PR is merged, close the GitHub issue and its Jira.
 
 #### `product_bug`
 
 The bug is in plugin or product code, which the overlay repository does not contain. Fullsend will not "fix" the product; it skips the test in nightly mode so the suite stops failing for the same reason every night.
 
 1. Review the skip PR. The skip should be gated on `E2E_NIGHTLY_MODE` so PR checks still exercise the test where that is useful.
-2. **File a Jira bug** with the **`ci-fail`** label for the underlying product defect and assign it to the owning team. Link the Jira from the GitHub issue and the skip PR.
+2. **File an RHDHBUGS Jira bug** with the **`ci-fail`** label for the underlying product defect and assign it to the owning team. Link the Jira from the GitHub issue and the skip PR.
 3. **Merge the skip PR** so upcoming overlay nightlies do not keep alerting on a known product bug.
 4. Keep the GitHub issue open (or comment with the Jira key) until the product bug is fixed and the skip can come out.
 
 #### `environment` and `infra_flake`
 
-- **`environment`:** the GitHub issue is the tracker. Fix the CI environment (Vault secrets, expired cloud keys, quota) or escalate. There will not be a useful test-code PR. If it is a standing failure, also file a Jira **`ci-fail`** issue.
+- **`environment`:** file an RHDHBUGS Jira **`ci-fail`** issue next to the GitHub issue, then fix the CI environment (GSM secrets, expired cloud keys, quota) or escalate. There will not be a useful test-code PR.
 - **`infra_flake`:** transient cluster/DNS/network. A typical example is global setup failing with `EAI_AGAIN` and zero tests executed. Re-trigger if you want confirmation; do not open test issues.
 
 ### When the analysis is wrong
