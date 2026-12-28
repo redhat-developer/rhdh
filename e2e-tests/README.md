@@ -194,7 +194,7 @@ Disconnected Operator and Helm nightlies can be started only via `local-run.sh` 
 | `-t, --tag`          | Image tag (e.g., `next`, `latest`, `1.5`)                                                                                     |
 | `-p, --pr`           | PR number (sets repo to `rhdh-community/rhdh`, tag to `pr-<number>`)                                                          |
 | `-i, --runner-image` | Override the runner image (default: `quay.io/rhdh-community/rhdh-e2e-runner:main`)                                            |
-| `-s, --skip-tests`   | Deploy only, skip running tests                                                                                               |
+| `-s, --skip-tests`   | Deploy only, skip running tests; OCP runtime and localization jobs reject it because Playwright deploys the runtime           |
 | `-d, --deployment`   | K8s jobs only: `showcase`, `showcase-rbac`, or `all` (CLI default); the interactive deploy-only prompt defaults to `showcase` |
 | `-c, --cleanup`      | Delete the kept namespaces (`showcase`, `showcase-rbac`), `rhdh-keycloak` and the tester service account                      |
 | `-h, --help`         | Show help message                                                                                                             |
@@ -405,18 +405,20 @@ In CI, set the `PLAYWRIGHT_GREP` environment variable (consumed by
 Log in to the target OpenShift cluster with `oc login`, or configure your Kubernetes
 kubeconfig so `kubectl cluster-info` reaches the target cluster.
 
-| Option | JOB_NAME Pattern                      | Description                             |
-| ------ | ------------------------------------- | --------------------------------------- |
-| 1      | `*pull*ocp*helm*`                     | OCP Helm PR tests                       |
-| 2      | `*ocp*helm*nightly*`                  | OCP Helm Nightly tests                  |
-| 3      | `*ocp*operator*nightly*`              | OCP Operator Nightly tests              |
-| 4      | `*ocp*helm*upgrade*nightly*`          | OCP Helm Upgrade tests                  |
-| 5      | `*aks*helm*nightly*`                  | AKS Helm Nightly tests                  |
-| 6      | `*eks*helm*nightly*`                  | EKS Helm Nightly tests                  |
-| 7      | `*gke*helm*nightly*`                  | GKE Helm Nightly tests                  |
-| 8      | `*ocp*disconnected*operator*nightly*` | Disconnected OCP Operator Nightly tests |
-| 9      | `*ocp*disconnected*helm*nightly*`     | Disconnected OCP Helm Nightly tests     |
-| 10     | Custom                                | Enter the full Prow JOB_NAME            |
+| Option | JOB_NAME Pattern                          | Description                             |
+| ------ | ----------------------------------------- | --------------------------------------- |
+| 1      | `*pull*ocp*helm*`                         | OCP Helm PR tests                       |
+| 2      | `*ocp*helm*nightly*`                      | OCP Helm Nightly tests                  |
+| 3      | `*ocp*operator*nightly*`                  | OCP Operator Nightly tests              |
+| 4      | `*ocp*helm*upgrade*nightly*`              | OCP Helm Upgrade tests                  |
+| 5      | `*aks*helm*nightly*`                      | AKS Helm Nightly tests                  |
+| 6      | `*eks*helm*nightly*`                      | EKS Helm Nightly tests                  |
+| 7      | `*gke*helm*nightly*`                      | GKE Helm Nightly tests                  |
+| 8      | `*ocp*disconnected*operator*nightly*`     | Disconnected OCP Operator Nightly tests |
+| 9      | `*ocp*disconnected*helm*nightly*`         | Disconnected OCP Helm Nightly tests     |
+| 10     | `*ocp*helm*runtime*localization*nightly*` | OCP Helm Runtime + Localization Nightly |
+| 11     | `*ocp*operator*runtime*nightly*`          | OCP Operator Runtime Nightly            |
+| 12     | Custom                                    | Enter the full Prow JOB_NAME            |
 
 **Other supported patterns** (use Custom option):
 

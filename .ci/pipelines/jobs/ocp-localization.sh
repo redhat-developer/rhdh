@@ -16,14 +16,10 @@ source "$DIR"/lib/testing.sh
 # shellcheck source=.ci/pipelines/playwright-projects.sh
 source "$DIR"/playwright-projects.sh
 
-handle_ocp_localization() {
+run_ocp_localization_suite() {
   export NAME_SPACE="${NAME_SPACE:-showcase-localization-nightly}"
 
-  common::oc_login
-
-  K8S_CLUSTER_ROUTER_BASE=$(oc get route console -n openshift-console -o=jsonpath='{.spec.host}' | sed 's/^[^.]*\.//')
-  export K8S_CLUSTER_ROUTER_BASE
-
+  # The runtime handler has already logged in and discovered the router base.
   keycloak::deploy || return 1
 
   base_deployment "${PW_PROJECT_SHOWCASE}"

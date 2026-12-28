@@ -121,11 +121,27 @@ main() {
       handle_ocp_helm_upgrade
       ;;
     *ocp*helm*localization*nightly*)
-      log::info "Sourcing ocp-localization.sh"
-      # shellcheck source=.ci/pipelines/jobs/ocp-localization.sh
-      source "${DIR}/jobs/ocp-localization.sh"
-      log::info "Calling handle_ocp_localization"
-      handle_ocp_localization
+      # Runs runtime, then localization. Keep this before the runtime-only
+      # pattern: *helm-runtime-localization-nightly matches both.
+      log::info "Sourcing ocp-runtime.sh"
+      # shellcheck source=.ci/pipelines/jobs/ocp-runtime.sh
+      source "${DIR}/jobs/ocp-runtime.sh"
+      log::info "Calling handle_ocp_helm_runtime_localization"
+      handle_ocp_helm_runtime_localization
+      ;;
+    *ocp*helm*runtime*nightly*)
+      log::info "Sourcing ocp-runtime.sh"
+      # shellcheck source=.ci/pipelines/jobs/ocp-runtime.sh
+      source "${DIR}/jobs/ocp-runtime.sh"
+      log::info "Calling handle_ocp_helm_runtime"
+      handle_ocp_helm_runtime
+      ;;
+    *ocp*operator*runtime*nightly*)
+      log::info "Sourcing ocp-runtime.sh"
+      # shellcheck source=.ci/pipelines/jobs/ocp-runtime.sh
+      source "${DIR}/jobs/ocp-runtime.sh"
+      log::info "Calling handle_ocp_operator_runtime"
+      handle_ocp_operator_runtime
       ;;
     *ocp*disconnected*helm*nightly*)
       log::info "Sourcing ocp-disconnected-helm.sh"

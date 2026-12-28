@@ -117,6 +117,7 @@ Nightly tests are run to ensure the stability and reliability of our codebase ov
 
 - **OCP Nightly Tests:** Run on ephemeral OpenShift clusters provisioned via Hive cluster pools on AWS. Multiple OCP versions are tested.
 - **OCP Operator Nightly Tests:** Same as OCP nightly but deploy RHDH using the Operator instead of Helm.
+- **OCP Runtime and Localization Nightly Tests:** Dedicated jobs run `showcase-runtime` with Helm or the Operator; the Helm job also runs the localization projects. See [Runtime Tests](#runtime-tests).
 - **AKS Nightly Tests:** Nightly tests on Azure Kubernetes Service (AKS) using ephemeral clusters provisioned by [Mapt](https://github.com/redhat-developer/mapt). AKS is exclusively used for nightly runs (no PR checks).
 - **EKS Nightly Tests:** Nightly tests on AWS Elastic Kubernetes Service (EKS) using ephemeral clusters provisioned by Mapt.
 - **GKE Nightly Tests:** Nightly tests on Google Kubernetes Engine using a long-running shared cluster.
@@ -132,15 +133,40 @@ The nightly job for the `main` branch also runs against three OpenShift Containe
 
 ### Localization Tests
 
-Localization tests verify that the RHDH UI displays correctly translated strings for supported languages. These tests run in a dedicated `e2e-ocp-helm-localization-nightly` nightly job.
+Localization tests verify that the RHDH UI displays correctly translated strings for supported languages. They run after the runtime suite in the combined Helm flow described in [Runtime Tests](#runtime-tests), against a separate Helm showcase deployment in `NAME_SPACE` (`showcase`).
 
 - **Supported Languages:** German (de), Spanish (es), French (fr), Italian (it), and Japanese (ja)
-- **When They Run:** Localization tests run in their own nightly job with a dedicated showcase deployment.
+- **When They Run:** After runtime in the combined Helm runtime and localization nightly job.
 - **Playwright Projects:** `showcase-localization-de`, `showcase-localization-es`, `showcase-localization-fr`, `showcase-localization-it`, `showcase-localization-ja`
 
-The localization test implementation is in `.ci/pipelines/jobs/ocp-localization.sh` (`run_localization_tests()` function).
+The localization implementation is in `.ci/pipelines/jobs/ocp-localization.sh` (`run_ocp_localization_suite()` and `run_localization_tests()`). Each locale is a separate Playwright invocation with its own artifacts directory; a failure in runtime or in one locale is recorded without preventing the remaining suites from running.
 
 Those projects seed `localStorage.language` and keep deploy `defaultLanguage: en`. Coverage for a non-English `defaultLanguage` (no stored language) lives in the cluster-free harness — see [default-language.md](./default-language.md).
+
+### Runtime Tests
+
+Runtime tests deploy RHDH from the Playwright process (`RUNTIME_AUTO_DEPLOY=true`) into `NAME_SPACE_RUNTIME` (`showcase-runtime`) with internal PostgreSQL, so they run in dedicated jobs rather than the regular OCP Helm and Operator nightlies:
+
+| Job                                                                                                                        | Handler                                | Playwright projects (in order)                          |
+| -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------- |
+| `e2e-ocp-helm-runtime-localization-nightly` (formerly `e2e-ocp-helm-localization-nightly`, which selects the same handler) | `handle_ocp_helm_runtime_localization` | `showcase-runtime`, then the five localization projects |
+| `e2e-ocp-helm-runtime-nightly` (not configured; kept for a future split from localization)                                 | `handle_ocp_helm_runtime`              | `showcase-runtime`                                      |
+| `e2e-ocp-operator-runtime-nightly`                                                                                         | `handle_ocp_operator_runtime`          | `showcase-runtime`                                      |
+
+The dispatcher matches localization job names before the runtime-only pattern, so both combined Helm names select the same handler. The handlers are in [`.ci/pipelines/jobs/ocp-runtime.sh`](../../.ci/pipelines/jobs/ocp-runtime.sh).
+
+The runtime handler logs in, exports `RUNTIME_AUTO_DEPLOY`, and invokes Playwright without a `BASE_URL`; the global setup deploys the instance and its internal PostgreSQL once, and later specs reuse it (one worker, no retries). The project covers ConfigMap changes and `pluginDivisionMode: schema` against that deployment, plus RDS, Azure, and Cloud SQL TLS and persistence specs that each deploy their own database target. Operator runtime jobs run `prepare_operator` first.
+
+The combined Helm handler then clears `RUNTIME_AUTO_DEPLOY` and runs `run_ocp_localization_suite()`: Keycloak, a Helm showcase deployment in `NAME_SPACE` (`showcase`), and the five localization projects. Runtime and localization failures all aggregate into the job result. Runtime runs share the external database hosts across jobs and branches; each run retires only databases older than `RUNTIME_RUN_MAX_AGE_MS`, so overlapping runs are tolerated.
+
+The standard Helm and Operator nightlies, including version-specific OCP, OSD-GCP, and ARM64 variants, no longer run `showcase-runtime`; they run only `showcase`/`showcase-rbac` (`showcase-operator`/`showcase-operator-rbac`). Runtime coverage is therefore no longer repeated across the full OCP version matrix.
+
+To run either job locally, run the full flow from `e2e-tests` and omit `-s`: the runner rejects deploy-only runs for these jobs because Playwright creates the runtime deployment. See [Managing E2E Secrets](./managing-e2e-secrets.md#running-with-secrets).
+
+```bash
+./local-run.sh -j periodic-ci-redhat-developer-rhdh-main-e2e-ocp-helm-runtime-localization-nightly -r rhdh-community/rhdh -t next
+./local-run.sh -j periodic-ci-redhat-developer-rhdh-main-e2e-ocp-operator-runtime-nightly -r rhdh-community/rhdh -t next
+```
 
 ### ARM64 Nightly Jobs
 
